@@ -800,6 +800,12 @@ def trailer(params, handle):
         tag.setMediaType('video')
     except Exception:
         pass
+    # v5.10.621 (issue #30): a YouTube trailer (IMDb refused) plays through inputstream.adaptive
+    for name, value in (stream.get('props') or {}).items():
+        try:
+            item.setProperty(name, str(value))
+        except Exception:
+            pass
     item.setProperty('dexhub.trailer', '1')
     if xbmc.getCondVisibility('System.Platform.TVOS'):
         item.setProperty('dexhub.playercore', 'VideoPlayer')

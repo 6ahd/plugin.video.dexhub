@@ -42,6 +42,14 @@ _HEIGHTS = {'DEF_2160p': 2160, 'DEF_1080p': 1080, 'DEF_720p': 720,
             'DEF_480p': 480, 'DEF_360p': 360, 'DEF_SD': 272}
 
 _URL_TTL = 20 * 60
+# v5.10.621 (issue #30): IMDb answers some networks with 403 for every title (a Mac on Kodi 21,
+# Nov 2026): the trailer comes from TMDb's YouTube list then, and IMDb is not asked again for a while
+_REFUSED_FOR = 6 * 3600
+_IMDB_REFUSED = {'until': 0.0}
+_YT_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
+_PLEX_RES = {'4k': 2160, '2160': 2160, '1080': 1080, '720': 720, '576': 576, '480': 480, 'sd': 360}
+_REGIONAL = re.compile(r'\((?:[^)]*\b)?(?:uk|australia|international|canada|india|in|nz|ireland)\b')
+_YT_TYPES = {'Trailer': 3, 'Teaser': 2, 'Clip': 1, 'Featurette': 1}
 _VIDEO_TTL = 7 * 24 * 3600
 _MISS_TTL = 24 * 3600
 _CANDIDATES = 3       # videos tried before a title counts as "no trailer"
@@ -257,35 +265,59 @@ class TrailerResolver(object):
             return None
         result = None
         self.last_error = ''
-        try:
-            for attempt in range(2):
-                try:
-                    video_id = row.get('vid') if now - float(row.get('t') or 0) < _VIDEO_TTL else ''
-                    if video_id and _VIDEO_RE.match(str(video_id)):
-                        result = self._from_video(video_id, row.get('name') or '', timeout)
-                    if not result:
-                        result = self._discover(imdb_id, season, timeout)
-                    break
-                except Exception as exc:
-                    # v5.10.411: one more try after a network or IMDb hiccup
-                    if attempt:
-                        raise
-                    self._log('trailer lookup for %s, trying again: %s' % (imdb_id, exc))
-                    time.sleep(_RETRY_WAIT)
-        except Exception as exc:
-            self._log('trailer lookup failed for %s: %s' % (imdb_id, exc))
-            # v5.10.598: why, for the log line of the page (a refusal is not "no trailer")
-            self.last_error = 'IMDb refused this network (403)' if '403' in str(exc) else str(exc)[:80]
-            # Network trouble is not "no trailer": keep no negative entry.
+        if not _IMDB_REFUSED['until']:
             with self._lock:
-                self._mem[mkey] = (time.monotonic() + 60, None)
-            return None
+                _IMDB_REFUSED['until'] = float((self._load().get('_imdb_refused') or {}).get('until') or 0) or -1.0
+        # v5.10.621: Plex's trailers first, for an account linked in Dex Hub (direct MP4, the IMDb
+        # way: an answer in under a second, no YouTube add-on)
+        result = self._plex(imdb_id, season, row, timeout)
+        if not result:
+            refused = time.time() < _IMDB_REFUSED['until']
+            try:
+                if refused:
+                    raise ValueError('IMDb refused this network (403), asked again later')
+                for attempt in range(2):
+                    try:
+                        video_id = row.get('vid') if now - float(row.get('t') or 0) < _VIDEO_TTL else ''
+                        if video_id and _VIDEO_RE.match(str(video_id)):
+                            result = self._from_video(video_id, row.get('name') or '', timeout)
+                        if not result:
+                            result = self._discover(imdb_id, season, timeout)
+                        break
+                    except Exception as exc:
+                        # v5.10.411: one more try after a network or IMDb hiccup (a refusal is none)
+                        if attempt or '403' in str(exc):
+                            raise
+                        self._log('trailer lookup for %s, trying again: %s' % (imdb_id, exc))
+                        time.sleep(_RETRY_WAIT)
+            except Exception as exc:
+                if not refused:
+                    self._log('trailer lookup failed for %s: %s' % (imdb_id, exc))
+                    if '403' in str(exc):
+                        _IMDB_REFUSED['until'] = time.time() + _REFUSED_FOR
+                        with self._lock:
+                            # kept on disk: a Kodi start does not ask IMDb again first
+                            self._load()['_imdb_refused'] = {'until': _IMDB_REFUSED['until'], 't': 4102444800}
+                            self._changed_locked()
+                # v5.10.598: why, for the log line of the page (a refusal is not "no trailer")
+                self.last_error = 'IMDb refused this network (403)' if '403' in str(exc) else str(exc)[:80]
+                result = self._youtube(imdb_id, season, row, timeout)
+                if not result:
+                    # Network trouble is not "no trailer": keep no negative entry.
+                    with self._lock:
+                        self._mem[mkey] = (time.monotonic() + 60, None)
+                    return None
+                self.last_error = ''
+            if not result:
+                result = self._youtube(imdb_id, season, row, timeout)
         with self._lock:
             disk = self._load()
             if result:
                 fresh = {'vid': result.get('video_id') or '', 'name': result.get('title') or ''}
+                if result.get('plex'):
+                    fresh['plex'] = result['plex']
                 old = disk.get(key) or {}
-                if (old.get('vid'), old.get('name')) != (fresh['vid'], fresh['name']) or \
+                if (old.get('vid'), old.get('name'), old.get('plex')) != (fresh['vid'], fresh['name'], fresh.get('plex')) or \
                         now - float(old.get('t') or 0) > _VIDEO_TTL / 2:
                     fresh['t'] = now
                     disk[key] = fresh
@@ -344,3 +376,122 @@ class TrailerResolver(object):
             if packed:
                 return packed
         return None
+
+    # ------------------------------------------------------------ Plex
+    def _plex(self, imdb_id, season, row, timeout):
+        """v5.10.621: the title's trailer from Plex's metadata service (its "extras"), for an
+        account linked in Dex Hub, or None. The answer carries each trailer's direct MP4 address
+        (Internet Video Archive, no Plex key in it), so Kodi never sees the account's key.
+        Never raises."""
+        if self._request != self._post:
+            return None                     # a test's own IMDb answers: no network here
+        try:
+            from .. import plex_client as P
+            token = (P.account() or {}).get('token') or ''
+            if not token:
+                return None
+            guid = str(row.get('plex') or '')
+            if not guid.startswith('plex://'):
+                guid = ''
+                for kind in (('series', 'movie') if season else ('movie', 'series')):
+                    guid = P.plex_guid_for_ids({'imdb_id': imdb_id}, media_type=kind)
+                    if guid:
+                        break
+            if not guid:
+                return None
+            key = guid.rsplit('/', 1)[-1]
+            root = P._xml(P._request('%s/library/metadata/%s/extras' % (P.MATCH_BASE, key),
+                                     token=token, timeout=timeout))
+            best, best_score = None, None
+            for order, video in enumerate(list(root)):
+                if str(video.get('subtype') or '') != 'trailer':
+                    continue
+                medias = [m for m in video.findall('Media') if str(m.get('url') or '').startswith('https://')]
+                if not medias:
+                    continue
+
+                def height(media):
+                    return (_PLEX_RES.get(str(media.get('videoResolution') or '').lower())
+                            or int(media.get('height') or 0))
+                fitting = [m for m in medias if height(m) <= self._quality]
+                media = max(fitting, key=height) if fitting else min(medias, key=height)
+                title = str(video.get('title') or '')
+                low = title.lower()
+                score = (_score_trailer({'name': {'value': title}}, season)[0], min(height(media), self._quality),
+                         not _REGIONAL.search(low), 'teaser' not in low, -order)
+                if best_score is None or score > best_score:
+                    best, best_score = (media, title), score
+            if not best:
+                self._log('trailer: Plex has no trailer for %s' % imdb_id)
+                return None
+            media, title = best
+            self._log('trailer: Plex trailer "%s" (%s) for %s' % (title, media.get('videoResolution'), imdb_id))
+            return {'url': media.get('url'), 'mime': 'video/mp4', 'title': title or 'Trailer',
+                    'video_id': 'plex:%s' % key, 'plex': guid}
+        except Exception as exc:
+            self._log('trailer: Plex trailer of %s failed: %s' % (imdb_id, str(exc)[:120]))
+            return None
+
+    # ------------------------------------------------------------ YouTube
+    def _youtube(self, imdb_id, season, row, timeout):
+        """v5.10.621 (issue #30): the title's YouTube trailer from TMDb's video list, played
+        through the YouTube add-on, or None. Never raises."""
+        if self._request != self._post:
+            return None                     # a test's own IMDb answers: no network here
+        try:
+            vid = str(row.get('vid') or '')
+            known = vid[3:] if vid.startswith('yt:') and time.time() - float(row.get('t') or 0) < _VIDEO_TTL else ''
+            videos = [(known, row.get('name') or '')] if _YT_RE.match(known) else []
+            if not videos:
+                videos = self._tmdb_youtube(imdb_id, season, timeout)
+            if not videos:
+                self._log('trailer: no YouTube trailer on TMDb for %s' % imdb_id)
+                return None
+            from .. import youtube_feed
+            # the next videos when YouTube will not play one (age-restricted: "Please sign in")
+            for key, name in videos[:_CANDIDATES]:
+                stream = youtube_feed.trailer_stream(key, name)
+                if stream:
+                    self._log('trailer: YouTube trailer %s for %s' % (key, imdb_id))
+                    return stream
+                self._log('trailer: YouTube trailer %s of %s did not play (is the YouTube add-on on?)'
+                          % (key, imdb_id))
+            if known:
+                # the one kept from last time no longer plays: TMDb's list again
+                return self._youtube(imdb_id, season, {}, timeout)
+            return None
+        except Exception as exc:
+            self._log('trailer: YouTube trailer of %s failed: %s' % (imdb_id, exc))
+            return None
+
+    @staticmethod
+    def _tmdb_youtube(imdb_id, season, timeout):
+        """[(YouTube key, name)] of the title's trailers on TMDb, the best first; [] when none."""
+        from .. import tmdb_direct as T
+        found = T._request('/find/%s' % imdb_id, {'external_source': 'imdb_id'},
+                           timeout=timeout, max_attempts=1) or {}
+        paths = []
+        movie = (found.get('movie_results') or [{}])[0] or {}
+        show = (found.get('tv_results') or [{}])[0] or {}
+        if movie.get('id'):
+            paths.append('/movie/%s/videos' % movie['id'])
+        elif show.get('id'):
+            if season:
+                paths.append('/tv/%s/season/%s/videos' % (show['id'], int(season)))
+            paths.append('/tv/%s/videos' % show['id'])
+        for path in paths:
+            data = T._request(path, {'include_video_language': 'en,null'},
+                              timeout=timeout, max_attempts=1) or {}
+            videos = [v for v in (data.get('results') or []) if isinstance(v, dict)
+                      and v.get('site') == 'YouTube' and _YT_RE.match(str(v.get('key') or ''))
+                      and v.get('type') in _YT_TYPES]
+            if not videos:
+                continue
+
+            def score(v):
+                return (_YT_TYPES.get(v.get('type'), 0), bool(v.get('official')),
+                        (v.get('iso_639_1') or 'en') == 'en', int(v.get('size') or 0),
+                        str(v.get('published_at') or ''))
+            videos.sort(key=score, reverse=True)
+            return [(v['key'], str(v.get('name') or '')) for v in videos]
+        return []

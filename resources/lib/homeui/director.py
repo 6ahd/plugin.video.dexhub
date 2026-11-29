@@ -210,6 +210,19 @@ def _plain(url):
     return str(url or '').split('|', 1)[0]
 
 
+# v5.10.621: the parts of an address that change for the same video (a signed link's expiry and
+# signature); everything else after '?' says which video it is
+_SIGNING = ('expires', 'expire', 'signature', 'sig', 'lsig', 'key-pair-id', 'policy', 'token')
+
+
+def _identity(url):
+    from urllib.parse import parse_qsl
+    base, _, query = _plain(url).partition('?')
+    kept = sorted((k, v) for k, v in parse_qsl(query, keep_blank_values=True)
+                  if k.lower() not in _SIGNING and not k.lower().startswith('x-amz-'))
+    return base, kept
+
+
 def _same_url(current, url):
     if not current or not url:
         return False
@@ -218,8 +231,16 @@ def _same_url(current, url):
     # a live stream carries its request headers after '|'; Kodi may report
     # the address with or without them
     current, url = _plain(current), _plain(url)
-    base = url.split('?', 1)[0]
-    return current == url or current.split('?', 1)[0] == base or base in current
+    if current == url:
+        return True
+    # v5.10.621: the address without its signing, not without everything after '?'. Every YouTube
+    # trailer has one address (the add-on's manifest/dash?file=<video>.mpd): Street Fighter's
+    # trailer was taken for Schindler's List's, which went on playing under its name (Mac, 29 Nov 2026)
+    base_url, query_url = _identity(url)
+    base_current, query_current = _identity(current)
+    if base_current == base_url:
+        return query_current == query_url
+    return not query_url and base_url in current
 
 
 def _same_alias(current, alias):

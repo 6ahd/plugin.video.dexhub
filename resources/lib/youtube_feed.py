@@ -1622,6 +1622,43 @@ def player_item(video_id, title=''):
     return item
 
 
+_TRAILER_LOCK = threading.Lock()
+_TRAILER_SETUP = [0.0]
+
+
+def trailer_stream(video_id, title=''):
+    """v5.10.621 (issue #30): a film's YouTube trailer as a stream for Dex Hub's trailer player
+    ({'url', 'mime', 'props', 'title', 'video_id'}), or None. Used when IMDb refuses the network
+    (403) or has no trailer; it needs the YouTube add-on, as TMDb Helper's trailers do."""
+    if not re.match(r'^[A-Za-z0-9_-]{6,20}$', str(video_id or '')) or not addon_ready(install=False):
+        return None
+    # one at a time: the add-on's client is not made for several threads, and the Home looks up
+    # up to three titles at once while the cursor moves
+    with _TRAILER_LOCK:
+        if time.time() - _TRAILER_SETUP[0] > 600:
+            _TRAILER_SETUP[0] = time.time()
+            try:
+                quiet_setup()
+            except Exception:
+                pass
+        item = player_item(video_id, title)
+    if item is None:
+        return None
+    url = item.getPath()
+    if not url:
+        return None
+    props = {}
+    for name in ('inputstream', '%s.stream_selection_type' % ISA, '%s.manifest_headers' % ISA,
+                 '%s.stream_headers' % ISA):
+        value = item.getProperty(name)
+        if value:
+            props[name] = value
+    mime = 'application/dash+xml' if props.get('inputstream') and '.m3u8' not in url else (
+        'application/vnd.apple.mpegurl' if '.m3u8' in url or 'hls' in url.lower() else 'video/mp4')
+    return {'url': url, 'mime': mime, 'props': props, 'title': title or 'Trailer',
+            'video_id': 'yt:%s' % video_id}
+
+
 _ISA_OK = []
 
 
