@@ -315,8 +315,49 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
                 li = xbmcgui.ListItem(query)
                 li.setProperty('query', query)
                 items.append(li)
+        items = items[:9]
+        if items:
+            # v5.10.621 (issue #31): the history could not be cleared from the page; its last
+            # chip clears it, and the context menu (or a held OK) on a search removes that one
+            li = xbmcgui.ListItem(u'\u2715  ' + self.tr('مسح الكل'))
+            li.setProperty('clear', '1')
+            items.append(li)
         ctrl.reset()
-        ctrl.addItems(items[:9])
+        ctrl.addItems(items)
+
+    def _forget_recent(self, everything=False, query=''):
+        try:
+            from .. import search_history
+            if everything:
+                if not xbmcgui.Dialog().yesno('Dex Hub', self.tr('مسح كل سجل البحث؟')):
+                    return
+                search_history.clear_all()
+            elif query:
+                search_history.remove(query)
+            else:
+                return
+        except Exception as exc:
+            self._log('search history change failed: %s' % exc, xbmc.LOGWARNING)
+            return
+        self._fill_recent()
+        ctrl = self._ctrl(RECENT)
+        if ctrl is None or not ctrl.size():
+            self.setFocusId(getattr(self, '_home', KEYS))
+
+    def _recent_menu(self):
+        ctrl = self._ctrl(RECENT)
+        item = ctrl.getSelectedItem() if ctrl is not None else None
+        if item is None:
+            return
+        query = item.getProperty('query')
+        if not query:
+            self._forget_recent(everything=True)
+            return
+        choice = xbmcgui.Dialog().contextmenu([self.tr('حذف من السجل'), self.tr('مسح سجل البحث')])
+        if choice == 0:
+            self._forget_recent(query=query)
+        elif choice == 1:
+            self._forget_recent(everything=True)
 
     # ------------------------------------------------------------- filters
     def _fill_filters(self, counts=None):
@@ -911,6 +952,9 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
         if cid == RECENT:
             ctrl = self._ctrl(RECENT)
             item = ctrl.getSelectedItem() if ctrl is not None else None
+            if item is not None and item.getProperty('clear'):
+                self._forget_recent(everything=True)
+                return
             if item is not None:
                 self.query = item.getProperty('query')
                 if _arabic(self.query) and self.mode != 'ar':
@@ -986,6 +1030,9 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
                 self.setFocusId(FIELD)
                 self._schedule()
                 return
+        if aid == 117 and self.getFocusId() == RECENT and self.collection is None:
+            self._recent_menu()             # the context menu, or a held OK, on a past search
+            return
         if aid in A_BACK:
             if self.collection is not None:
                 self._close_collection()
@@ -1129,6 +1176,10 @@ def open_search(app, query=''):
     while True:
         window = SearchWindow(ui_size.xml('dexhub_search.xml'), app.addon_path, 'Default', '1080i',
                               app=app, query=query)
+        # v5.10.621: the page's colour before it shows. Its background is a white picture
+        # tinted with it, and onInit comes after the first frames: every opening (and every
+        # Back from a title to the search) flashed white behind the page
+        window.setProperty('tone', PAGE_TONE)
         app._show(window)
         tile, query = window.next, window.query
         del window

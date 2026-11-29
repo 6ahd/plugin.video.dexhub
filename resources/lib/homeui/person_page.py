@@ -312,6 +312,7 @@ def open_person(app, params):
         return
     window = PersonWindow(ui_size.xml('dexhub_person.xml'), app.addon_path, 'Default', '1080i',
                           app=app, person_id=person_id, name=params.get('name') or '')
+    window.setProperty('tone', PAGE_TONE)      # v5.10.621: no white flash before onInit (search_window)
     app._show(window)
     tile = window.next
     del window
