@@ -332,19 +332,26 @@ def install_missing():
 
 # ================================================================ the menu
 def menu():
+    # v5.10.623: Settings' cards (an icon, the name, and its whole line under it): in the list the
+    # line sat beside the name and was cut ("…يد يصير نفس القديم")
     from .homeui.options import choose
+    import xbmcaddon
+
+    def icon(name):
+        return os.path.join(xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path'),
+                            'resources', 'media', 'menu', name + '.png')
     options = [
-        (_t('نسخة كاملة لكودي', 'Full Kodi backup'),
-         _t('كل شي: الإضافات والإعدادات والمكتبة. جهاز جديد يصير نفس القديم', 'Everything: add-ons, settings, the library. A new device becomes the old one')),
-        (_t('نسخة إعدادات كودي كلها', 'All of Kodi\'s settings'),
-         _t('إعدادات كودي وكل الإضافات وبياناتها، بدون الإضافات نفسها', 'Kodi\'s settings and every add-on\'s settings and data, without the add-ons')),
-        (_t('نسخة Dex Hub فقط', 'Dex Hub only'),
-         _t('إعدادات Dex Hub ومصادره وحساباته، جزء جزء', 'Dex Hub\'s settings, sources and accounts, part by part')),
-        (_t('استرجاع من نسخة', 'Restore from a backup'),
+        (_t('نسخة كاملة لكودي', 'Full Kodi backup'), '', icon('box-archive'),
+         _t('كل شي: الإضافات والإعدادات والمكتبة', 'Everything: add-ons, settings, library')),
+        (_t('نسخة إعدادات كودي كلها', 'All of Kodi\'s settings'), '', icon('gears'),
+         _t('إعدادات كودي وبيانات الإضافات، بدون الإضافات', 'Kodi\'s settings and add-on data only')),
+        (_t('نسخة Dex Hub فقط', 'Dex Hub only'), '', icon('layer-group'),
+         _t('إعداداته ومصادره وحساباته، جزء جزء', 'Its settings, sources and accounts')),
+        (_t('استرجاع من نسخة', 'Restore a backup'), '', icon('clock-rotate-left'),
          _t('أي نسخة من الثلاث (ZIP أو JSON)', 'Any of the three (ZIP or JSON)')),
     ]
     pick = choose(_t('النسخ الاحتياطي', 'Backup'), options,
-                  subtitle=_t('اختر وش تحفظ', 'Pick what to keep'))
+                  subtitle=_t('اختر وش تحفظ — الكاملة تخلي جهاز جديد نفس القديم', 'Pick what to keep — a full backup makes a new device the old one'), layout='menu')
     if pick == 0:
         return bool(create('full'))
     if pick == 1:
