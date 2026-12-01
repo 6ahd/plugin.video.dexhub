@@ -1508,6 +1508,10 @@ class Context(object):
                 return 'run', C.url('home_setup')
             if (tile.get('command') or '') == 'srv_refresh':
                 return 'run', C.url('srv_refresh')       # v5.10.198: the servers' waiting row
+            from ..homeui.dex_sections import action_of
+            page = action_of(tile.get('command'))
+            if page:
+                return 'run', C.url(page)       # v5.10.624: a Dex Hub section
             return '', ''
         if kind == 'folder' and tile.get('catalog_node'):
             from ..catalog_navigation import folder_ref

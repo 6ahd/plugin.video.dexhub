@@ -208,7 +208,9 @@ class HeroFocus(threading.Thread):
         now = time.monotonic()
         if now - getattr(self, '_tone_checked', -1e9) > 2.0:
             self._tone_checked = now
-            self._tone_wanted = xbmc.getInfoLabel('Skin.String(dh.pagetone)') == 'artwork'
+            # v5.10.624: and the focus ring "follows the title" (Skin.String(dh.kodifocus))
+            self._tone_wanted = 'artwork' in (xbmc.getInfoLabel('Skin.String(dh.pagetone)'),
+                                              xbmc.getInfoLabel('Skin.String(dh.kodifocus)'))
         # v5.10.560: an IPTV title's page always takes its art's colour (its
         # poster when the provider has no backdrop)
         title_page = guistate.video_info_up()

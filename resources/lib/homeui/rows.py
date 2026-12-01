@@ -47,7 +47,7 @@ WORK_MEDIATYPES = frozenset(('movie', 'tvshow', 'episode', 'season', 'musicvideo
 
 SHAPES = ('poster', 'landscape', 'square', 'wide', 'ranked', 'tall', 'tall_ranked', 'collage', 'wide_ranked',
           'mosaic', 'stack', 'shelf', 'poster_large', 'feature', 'landscape_info',
-          'collection_spotlight', 'collection_compact', 'collection_ranking', 'circle')
+          'collection_spotlight', 'collection_compact', 'collection_ranking', 'circle', 'pill', 'tile')
 
 
 def _txt(value):
@@ -706,6 +706,8 @@ OWN_ROWS = {
     # v5.10.576: Recommended for you, by the viewer's AI (ai_search.picks_rows)
     'ai_movies': ({'action': 'lib_ai_picks', 'media': 'movie'}, 'movie', 'poster'),
     'ai_shows': ({'action': 'lib_ai_picks', 'media': 'series'}, 'series', 'poster'),
+    # v5.10.624: Dex Hub's sections as Dex Hub Home shows them (dex_sections.py)
+    'dex_sections': ({'action': 'dex_sections'}, '', 'tile'),
 }
 OWN_KEYS = frozenset(('continue', 'nextup')) | frozenset(OWN_ROWS)
 _PROGRESS_LOCK = threading.Lock()

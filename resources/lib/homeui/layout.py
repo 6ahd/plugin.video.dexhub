@@ -27,7 +27,7 @@ import uuid
 PAGES = ('all', 'movie', 'series')
 SHAPE_CHOICES = ('poster', 'landscape', 'wide', 'square', 'ranked', 'tall', 'tall_ranked', 'collage', 'wide_ranked',
                  'mosaic', 'stack', 'poster_large', 'feature', 'landscape_info',
-                 'collection_spotlight', 'collection_compact', 'collection_ranking', 'circle')
+                 'collection_spotlight', 'collection_compact', 'collection_ranking', 'circle', 'pill', 'tile')
 
 
 # v5.10.448: the gallery shows the styles by kind, each card with its kind's
@@ -57,6 +57,9 @@ def style_choices(tr, media_path, only=None):
             ('square', 'مربع', 'بطاقات مربعة، للقنوات والمجموعات', 'cards'),
             # v5.10.429 (skin 3.28.159): the logo, or the picture, in a circle
             ('circle', 'دوائر الشعارات', 'للمنصات والشبكات والممثلين، الشعار أو الصورة في دائرة', 'cards'),
+            # v5.10.624 (skin tools/pill_shape.py): Dex Hub Home's Continue watching capsules
+            ('pill', 'كبسولات مثل Dex Hub Home', 'كبسولة زجاجية، الصورة في دائرة وحولها كم شفت، والاسم والحلقة جنبها', 'cards'),
+            ('tile', 'مربعات صغيرة مثل Dex Hub Home', 'بطاقات صغيرة بالصورة بس، والاسم فوق في الواجهة، للأقسام والمنصات', 'cards'),
             ('wide', 'بانر كبير مع الشعار', 'خلفية كبيرة والشعار وكم باقي، مثل Apple TV', 'banners'),
             ('feature', 'بانر سينمائي ضخم', 'صورة عريضة ضخمة مع الشعار وتقدم المشاهدة', 'banners'),
             ('ranked', 'توب 10 بالأرقام', 'بوسترات مرقمة، الرقم جنب البوستر', 'numbers'),
@@ -78,7 +81,7 @@ def suggested_styles(title, collection=False, progress=False):
     circles and banners, a progress row its big banners."""
     import re
     if progress:
-        return ('wide', 'feature')
+        return ('wide', 'feature', 'pill')
     if collection:
         return ('circle', 'landscape', 'collection_spotlight')
     name = str(title or '')

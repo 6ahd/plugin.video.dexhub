@@ -26,6 +26,10 @@ from .. import lazy_tb as traceback
 VIEWS = {101: 'today', 102: 'mine', 103: 'tables', 104: 'follow'}
 DAYS, LEAGUES, GAMES, TABLE, TEAMS = 110, 120, 130, 400, 500
 HERO, MY_GAMES = 140, 131        # v5.10.541: My games: the big card, the rest under it
+# v5.10.624: the Games view as Dex Hub TV (Android) draws it (tools/sport_android.py): a row
+# of game cards per league (301..310 in the grouplist 300), the focused game large beside them
+ROW_LIST, ROW_FIRST, ROW_MAX, PV_TABLE = 300, 301, 10, 610
+A_MENU = (117, 101)
 HERO_MAX = 1
 DAY_BACK, DAY_AHEAD = 2, 6
 A_LEFT, A_RIGHT = 1, 2
@@ -99,6 +103,9 @@ class SportWindow(xbmcgui.WindowXMLDialog):
         self._live_at = 0.0
         self._threads = []
         self._hero_shown = None
+        self._rows = []             # [(league, [games])] of the Games view
+        self._tables = {}           # league -> its table rows
+        self._pv_id = None
 
     # ---------------------------------------------------------- lifecycle
     def onInit(self):
@@ -110,6 +117,9 @@ class SportWindow(xbmcgui.WindowXMLDialog):
                           ('follow', _t('المتابعة', 'Follow')), ('rank', '#'), ('team', _t('الفريق', 'Team')),
                           ('played', _t('لعب', 'P')), ('won', _t('فاز', 'W')), ('drawn', _t('تعادل', 'D')),
                           ('lost', _t('خسر', 'L')), ('diff', _t('الفارق', 'GD')), ('points', _t('نقاط', 'Pts')),
+                          ('channels', _t('القنوات', 'Channels')), ('table', _t('الترتيب', 'Table')),
+                          ('loading', _t('يجيب مباريات اليوم…', 'Loading the games…')),
+                          ('hold', _t('اضغط مطولاً للقنوات كلها وتفاصيل المباراة', 'Hold OK for every channel and the game details')),
                           ('source', _t('النتائج من ESPN وFotMob · القنوات من دليل قنواتك', 'Scores from ESPN and FotMob · channels from your own guide'))):
             self.setProperty('sw.t.%s' % key, text)
         self.setProperty('tone', '402F6DE0')
@@ -280,6 +290,149 @@ class SportWindow(xbmcgui.WindowXMLDialog):
         if rows and self.view == 'mine' and self.getFocusId() in (MY_GAMES, 102):
             take_focus(self, HERO)
 
+    def _card(self, game, data):
+        line, kind = game_state(game)
+        home, away = game.get('home') or {}, game.get('away') or {}
+        channels = F.channels_for(game, self.guide)
+        if channels:
+            first = channels[0]
+            more = len(channels) - 1
+            channelline = first['name'] + (('  +%d' % more) if more > 0 else '')
+        else:
+            channelline = ''
+        return _item(F.league_name(game['league']), game.get('venue') or '', None, when=line, statekind=kind,
+                     home=F.team_name(home.get('name') or '') or game.get('title') or '',
+                     away=F.team_name(away.get('name') or ''), homelogo=home.get('logo') or '',
+                     awaylogo=away.get('logo') or '', homescore=(home.get('score') or '0') if kind != 'soon' else '',
+                     awayscore=(away.get('score') or '0') if kind != 'soon' else '', channelline=channelline,
+                     channel=channels[0]['name'] if channels else '',
+                     sure='1' if channels and channels[0]['score'] == F.SURE else '',
+                     bell='1' if game['id'] in data['reminders'] else '', mine='1' if F.is_mine(game, data) else '')
+
+    def _paint_rows(self, data):
+        """v5.10.624: the Games view: a row per league, in the order of the leagues shown."""
+        order = list(data['leagues'] or F.DEFAULT_LEAGUES)
+        groups = {}
+        for game in self.games:
+            groups.setdefault(game['league'], []).append(game)
+        keys = sorted(groups, key=lambda k: (order.index(k) if k in order else len(order),
+                                             0 if any(g.get('state') == 'in' for g in groups[k]) else 1))
+        self._rows = [(k, groups[k]) for k in keys][:ROW_MAX]
+        for n in range(ROW_MAX):
+            cid = ROW_FIRST + n
+            try:
+                control = self.getControl(cid)
+            except RuntimeError:
+                continue
+            if n < len(self._rows):
+                key, games = self._rows[n]
+                live = sum(1 for g in games if g.get('state') == 'in')
+                name = F.league_name(key) + (('   ·   ' + _t('%d مباشر', '%d live') % live) if live else '')
+                self.setProperty('sw.row.%d' % (n + 1), name)
+                self.setProperty('sw.row.%d.logo' % (n + 1), F.league_logo(key) if hasattr(F, 'league_logo') else '')
+                pos = control.getSelectedPosition()
+                control.reset()
+                control.addItems([self._card(g, data) for g in games])
+                if 0 <= pos < len(games):
+                    control.selectItem(pos)
+            else:
+                self.setProperty('sw.row.%d' % (n + 1), '')
+                control.reset()
+        if not self._rows:
+            self._clear_preview()
+        elif self.getFocusId() not in range(ROW_FIRST, ROW_FIRST + ROW_MAX):
+            self._preview(self._rows[0][1][0])
+
+    def _focused_game(self):
+        cid = self.getFocusId()
+        n = cid - ROW_FIRST
+        if not 0 <= n < len(self._rows):
+            return None
+        pos = self.getControl(cid).getSelectedPosition()
+        games = self._rows[n][1]
+        return games[pos] if 0 <= pos < len(games) else None
+
+    def _clear_preview(self):
+        self.setProperty('sw.pv.title', '')
+        self._pv_id = None
+
+    def _preview(self, game):
+        """The game large beside the rows (Android's GamePreview): its league, the two
+        sides, the score or the kick-off, its channels and the league's table."""
+        if not game:
+            return
+        line, kind = game_state(game)
+        home, away = game.get('home') or {}, game.get('away') or {}
+        values = {'title': F.game_line(game) or ' ', 'league': F.league_name(game['league']),
+                  'leaguelogo': F.league_logo(game['league']) if hasattr(F, 'league_logo') else '',
+                  'kind': kind, 'when': line,
+                  'home': F.team_name(home.get('name') or '') or game.get('title') or '',
+                  'away': F.team_name(away.get('name') or ''), 'homelogo': home.get('logo') or '',
+                  'awaylogo': away.get('logo') or '', 'homescore': home.get('score') or '0',
+                  'awayscore': away.get('score') or '0'}
+        channels = F.channels_for(game, self.guide)
+        words = {F.SURE: '', F.LIKELY: _t('  ·  غالبًا', '  ·  likely'), F.MAYBE: _t('  ·  ممكن', '  ·  maybe')}
+        for i in range(3):
+            if i < len(channels):
+                row = channels[i]
+                text = row['name'] + words.get(row['score'], '')
+                if row['score'] == F.SURE:
+                    text = '[COLOR FFFFD66B]★[/COLOR]  ' + text
+            elif i == 0:
+                text = _t('ما لقينا قناة لها في دليلك — اضغط للقنوات الرياضية', 'No channel found in your guide — press OK for the sports channels')
+            else:
+                text = ''
+            if i == 2 and len(channels) > 3:
+                text += '   +%d' % (len(channels) - 3)
+            values['ch%d' % (i + 1)] = text
+        for key, value in values.items():
+            self.setProperty('sw.pv.%s' % key, str(value))
+        same = self._pv_id == game['id']
+        self._pv_id = game['id']
+        if not same:
+            self._paint_table(game)
+
+    def _paint_table(self, game):
+        key = game['league']
+        ids = set(str((game.get(side) or {}).get('id') or '') for side in ('home', 'away')) - {''}
+        names = set((game.get(side) or {}).get('name') or '' for side in ('home', 'away')) - {''}
+
+        def fill(rows):
+            if self._closing or self._pv_id != game['id']:
+                return
+            mine = [i for i, row in enumerate(rows) if str(row.get('id') or '') in ids or row.get('name') in names]
+            at = max(0, (mine[0] if mine else 0) - 2)
+            last = mine[-1] if mine else 0
+            span = max(8, last - at + 3)
+            window = rows[at:at + span][:8]
+            items = [_item(F.team_name(row['name']), row['rank'], {'thumb': row.get('logo') or ''}, played=row['played'],
+                           diff=row['diff'], points=row['points'],
+                           lit='1' if (str(row.get('id') or '') in ids or row.get('name') in names) else '')
+                     for row in window]
+            try:
+                control = self.getControl(PV_TABLE)
+            except RuntimeError:
+                return
+            control.reset()
+            control.addItems(items)
+
+        if key in self._tables:
+            fill(self._tables[key])
+            return
+        try:
+            self.getControl(PV_TABLE).reset()
+        except RuntimeError:
+            pass
+
+        def job():
+            try:
+                rows = F.table(key) or []
+            except Exception:
+                rows = []
+            self._tables[key] = rows
+            fill(rows)
+        self._later(job)
+
     def _paint_games(self):
         with self._lock:
             data = F.load()
@@ -299,6 +452,12 @@ class SportWindow(xbmcgui.WindowXMLDialog):
                                    bell='1' if game['id'] in data['reminders'] else '',
                                    mine='1' if F.is_mine(game, data) else ''))
             self._paint_hero()
+            if self.view == 'today':
+                self._paint_rows(data)
+                self.setProperty('sw.empty', '' if self.games else _t('ما فيه مباريات في هذا اليوم', 'No games on this day'))
+                live = sum(1 for game in self.games if game.get('state') == 'in')
+                self.setProperty('sw.count', _t('%d مباشر', '%d live') % live if live else '')
+                return
             try:
                 control = self.getControl(self._games_id())
             except RuntimeError:
@@ -402,6 +561,13 @@ class SportWindow(xbmcgui.WindowXMLDialog):
         if aid in A_BACK:
             self.close_window()
             return
+        if self.view == 'today' and ROW_FIRST <= self.getFocusId() < ROW_FIRST + ROW_MAX:
+            if aid in A_MENU:
+                game = self._focused_game()
+                if game:
+                    self._game_menu(game=game)
+                return
+            self._preview(self._focused_game())
         if aid in (A_LEFT, A_RIGHT):
             focus = self.getFocusId()
             if VIEWS.get(focus) not in (None, self.view):
@@ -411,11 +577,17 @@ class SportWindow(xbmcgui.WindowXMLDialog):
             elif focus == LEAGUES:
                 self._leagues_moved()
 
+    def onFocus(self, cid):
+        if self.view == 'today' and ROW_FIRST <= cid < ROW_FIRST + ROW_MAX:
+            self._preview(self._focused_game())
+
     def onClick(self, cid):
         if cid in VIEWS:
             self._show_view(VIEWS[cid], focus=True)
         elif cid == DAYS:
-            self.setFocusId(GAMES)
+            self.setFocusId(ROW_LIST if self._rows else DAYS)
+        elif ROW_FIRST <= cid < ROW_FIRST + ROW_MAX:
+            self._card_click()
         elif cid == LEAGUES:
             if self.view == 'follow':
                 self._toggle_league()
@@ -427,6 +599,20 @@ class SportWindow(xbmcgui.WindowXMLDialog):
             self._toggle_team()
 
     # ---------------------------------------------------------- doing
+    def _card_click(self):
+        """Android's OK on a game: its channel at once when exactly one was found for
+        it before or during the game; else its channels to pick from."""
+        game = self._focused_game()
+        if not game:
+            return
+        channels = F.channels_for(game, self.guide)
+        sure = [row for row in channels if row['score'] == F.SURE]
+        if game.get('state') in ('pre', 'in') and len(channels) == 1 or len(sure) == 1 and game.get('state') in ('pre', 'in'):
+            self.next_tile = (sure or channels)[0]['tile']
+            self.close_window()
+            return
+        self._game_menu(game=game)
+
     def _toggle_league(self):
         key = self.league
         state = F.toggle_league(key)
@@ -442,13 +628,14 @@ class SportWindow(xbmcgui.WindowXMLDialog):
             F.toggle_team(self.team_rows[pos], self.league)
             self._paint_teams()
 
-    def _game_menu(self, cid=GAMES):
+    def _game_menu(self, cid=GAMES, game=None):
         from .options import choose
-        pos = self.getControl(cid).getSelectedPosition()
-        games = self.hero if cid == HERO else self.games
-        if not 0 <= pos < len(games):
-            return
-        game = games[pos]
+        if game is None:
+            pos = self.getControl(cid).getSelectedPosition()
+            games = self.hero if cid == HERO else self.games
+            if not 0 <= pos < len(games):
+                return
+            game = games[pos]
         data = F.load()
         channels = F.channels_for(game, self.guide)
         words = {F.SURE: _t('مؤكد', 'Sure'), F.LIKELY: _t('غالبًا', 'Likely'), F.MAYBE: _t('ممكن', 'Maybe')}

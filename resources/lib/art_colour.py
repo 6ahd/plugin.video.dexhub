@@ -383,6 +383,9 @@ def colour(url):
 # glow. A worker of the service works it out; the newest title wins.
 PROP_TONE = 'dhs.art.tone'
 PROP_GLOW = 'dhs.art.glow'
+# v5.10.624: the focus ring and its glow on Home (Skin.String(dh.kodifocus) = artwork)
+PROP_ACCENT = 'dhs.art.accent'
+PROP_HALO = 'dhs.art.halo'
 _WANT = {'url': None, 'shown': None}
 _AHEAD = []                     # neighbours' pictures, worked out while idle
 _WAKE = threading.Event()
@@ -395,9 +398,12 @@ def _publish(found):
     if found:
         home.setProperty(PROP_TONE, found['tone'])
         home.setProperty(PROP_GLOW, found['glow'])
+        accent = str(found.get('accent') or '')
+        home.setProperty(PROP_ACCENT, accent)
+        home.setProperty(PROP_HALO, ('CC' + accent[2:]) if len(accent) == 8 else '')
     else:
-        home.clearProperty(PROP_TONE)
-        home.clearProperty(PROP_GLOW)
+        for prop in (PROP_TONE, PROP_GLOW, PROP_ACCENT, PROP_HALO):
+            home.clearProperty(prop)
 
 
 def _work():

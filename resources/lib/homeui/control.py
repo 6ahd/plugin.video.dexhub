@@ -57,7 +57,9 @@ SKIN_PICKS = {
     'page_tone': ('dh.pagetone', (('', 'كحلي'), ('artwork', 'يتبع لون العمل'), ('theme', 'لون خلفية الثيم'), ('black', 'أسود'),
                                   ('plum', 'بنفسجي غامق'), ('wine', 'عنابي'), ('forest', 'أخضر غامق'),
                                   ('slate', 'رمادي أزرق'), ('warm', 'بني دافئ'))),
-    'kodi_focus': ('dh.kodifocus', (('', 'بلون التحديد'), ('white', 'أبيض مثل Nuvio'))),
+    # v5.10.624: the skin reads '' as white; 'artwork' = ring and glow in the title's colour (Dex Hub Home)
+    'kodi_focus': ('dh.kodifocus', (('white', 'أبيض مثل Nuvio'), ('accent', 'بلون التحديد'),
+                                    ('artwork', 'يتبع لون العمل'))),
 }
 #   key: (skin string, its value when on, on by default)
 SKIN_TOGGLES = {'amoled': ('dh.amoled', 'on', False), 'focus_glow': ('dh.focusglow', '', True),

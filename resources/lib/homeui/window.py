@@ -61,7 +61,8 @@ SHAPE_OFFSET = {'poster': 0, 'landscape': 1, 'square': 2, 'wide': 3, 'ranked': 0
                 'tall_ranked': 4, 'collage': 5, 'wide_ranked': 3, 'mosaic': 5, 'stack': 5, 'shelf': 5,
                 'poster_large': 0, 'feature': 3, 'landscape_info': 1,
                 'collection_spotlight': 5, 'collection_compact': 5, 'collection_ranking': 5,
-                'circle': 2}     # the add-on's own Home draws circles as squares
+                'circle': 2,     # the add-on's own Home draws circles as squares
+                'pill': 1, 'tile': 1}   # and the pills and tiles as banners (v5.10.624)
 RANKED_SHAPES = ('ranked', 'tall_ranked', 'wide_ranked')     # the place beside each card
 COLLAGE_SHAPES = ('collage', 'mosaic', 'stack', 'collection_spotlight', 'collection_compact', 'collection_ranking')
 ROW_A_BASE, ROW_B_BASE, GRID_BASE = 5000, 5100, 6000
@@ -3788,6 +3789,14 @@ class BrowseWindow(_BaseWindow):
                               priority=1, loader=self._progress_loader('nextup', media),
                               meta={'params': {'action': 'nextup'},
                                     'default_hidden': not self.s.flag('homeui_show_nextup', False)}))
+        if media == 'all':
+            # v5.10.624: Dex Hub's sections, as Dex Hub Home has them
+            from . import dex_sections
+            from ..i18n import is_english as _english
+            dex_sections.place_once()
+            rows.append(R.Row(dex_sections.KEY, dex_sections.title(_english()), shape='tile', kind='catalog',
+                              priority=1, loader=self._progress_loader(dex_sections.KEY, media),
+                              meta={'params': dict(R.OWN_ROWS[dex_sections.KEY][0])}))
         # v5.10.204: rows the user can show from Arrange Home rows
         if media == 'all':
             for key, title in (('continue_movies', 'متابعة المشاهدة • أفلام'),
@@ -4911,6 +4920,11 @@ class BrowseWindow(_BaseWindow):
         # recently watched films or series, as rows of their own
         route, only, shape = R.OWN_ROWS.get(action, ({'action': action}, '', 'landscape'))
         playing = route.get('action') not in ('recently_watched', 'lib_because', 'lib_ai_picks')
+        if route.get('action') == 'dex_sections':
+            def sections(patience=0.0):
+                from . import dex_sections
+                return dex_sections.tiles(), False
+            return sections
 
         def load(patience=0.0):
             # v5.10.117: one read serves the all, movies and series tabs
@@ -6458,6 +6472,11 @@ class BrowseWindow(_BaseWindow):
                 self.open_setup()
             elif command.startswith('live:'):
                 self.live_action(command[5:])
+            elif command.startswith('section:'):
+                from .dex_sections import action_of
+                page = action_of(command)
+                if page:
+                    xbmc.executebuiltin('RunPlugin(plugin://plugin.video.dexhub/?action=%s)' % page)
             return
         if kind == 'query':
             if tile.get('query'):
