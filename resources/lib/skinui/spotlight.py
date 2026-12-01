@@ -109,6 +109,15 @@ def _has_items(container):
         return False
 
 
+
+def tv_look():
+    """skin.dexhub with Dex Hub TV's look (Skin.String(dh.tvlook), on unless 'off')."""
+    try:
+        return (xbmc.getSkinDir() == 'skin.dexhub'
+                and (xbmc.getInfoLabel('Skin.String(dh.tvlook)') or '').strip().lower() != 'off')
+    except Exception:
+        return False
+
 class _Host(object):
     """What the director needs of an app: a profile folder, a stop event, a
     log, a timer thread and the trailer resolver."""
@@ -690,14 +699,16 @@ class Spotlight(threading.Thread):
                 or guistate.active() == guistate.VIDEOS or (C.prop('dhs.fr') or '0') != '0'):
             compact = True
         after = float(settings.get('immersive_after') or 16.0)
-        want = bool(not compact and settings.get('immersive') and showing
+        # v5.10.625: with Dex Hub TV's look the trailer plays behind a page that stays put
+        still = tv_look()
+        want = bool(not compact and not still and settings.get('immersive') and showing
                     and time.monotonic() - self.visible_since > after and idle >= int(after))
         if want != self.immersive:
             self.immersive = want
             C.set_prop('dhs.immersive', '1' if want else '')
         # v5.10.176: first the big stage (the hero's text and the rows slide
         # down, the trailer takes most of the screen), as Apple TV does
-        stage = bool(not compact and showing and not want and time.monotonic() - self.visible_since > 1.5 and idle >= 3)
+        stage = bool(not compact and not still and showing and not want and time.monotonic() - self.visible_since > 1.5 and idle >= 3)
         if stage != getattr(self, '_stage', False):
             self._stage = stage
             C.set_prop('dhs.stage', '1' if stage else '')

@@ -88,6 +88,18 @@ def api():
     return _API[0]
 
 
+
+def chip_width(text):
+    """The width of the chip behind a card's words (skin.dexhub's tvcard
+    draws one of 100..220 px): about 9 px a letter at dh_tiny, and room."""
+    if not text:
+        return ''
+    need = 28 + 9 * len(text)
+    for w in (100, 120, 140, 160, 180, 200):
+        if need <= w:
+            return str(w)
+    return '220'
+
 class HeadlessApp(object):
     """What the Home's row code needs from homeui.app.App, without its threads."""
 
@@ -1701,6 +1713,29 @@ class Context(object):
             return self.tr(_WORK_TYPES[media])
         return ''
 
+    def left_chip(self, tile):
+        """Dex Hub TV's words for a card's progress (formatContinueWatchingProgressLabel):
+        1 h 35 min left, 14 min left, or 37 % watched when the length is unknown."""
+        try:
+            pct = float(tile.get('progress') or 0)
+        except (TypeError, ValueError):
+            pct = 0.0
+        if not 0 < pct < 100:
+            return ''
+        try:
+            total = float(tile.get('total') or tile.get('duration') or 0)
+            resume = float(tile.get('resume') or 0)
+        except (TypeError, ValueError):
+            total, resume = 0.0, 0.0
+        if total > 60:
+            left = total - resume if resume > 0 else total * (100.0 - pct) / 100.0
+            minutes = max(1, int(left // 60))
+            hours, minutes = divmod(minutes, 60)
+            if hours:
+                return self.tr('متبقي %d س %d د') % (hours, minutes)
+            return self.tr('متبقي %d د') % minutes
+        return self.tr('تمت مشاهدة %d%%') % max(1, int(round(pct)))
+
     def remaining(self, tile):
         progress = int(tile.get('progress') or 0)
         if progress and tile.get('total'):
@@ -1827,6 +1862,7 @@ class Context(object):
             except Exception:
                 pass
         hero_title = show if (media == 'episode' and show) else title
+        left_chip = self.left_chip(tile)
         props = {
             'kind': kind,
             'hide_title': '1' if tile.get('hide_title') else '',
@@ -1850,6 +1886,9 @@ class Context(object):
             'dhs.sub': hero_sub,
             'dhs.epname': self.episode_name(tile),
             'dhs.remaining': self.remaining(tile),
+            # v5.10.625: Dex Hub TV's chip on a Continue watching card (row shape 'tvcard')
+            'dhs.left': left_chip,
+            'dhs.left_w': chip_width(left_chip),
             'dhs.long': '1' if len(hero_title) > 26 else '',
             # v5.10.144: a server copy's facts, drawn as badges by the hero
             'dhs.facts': tile.get('facts_line') or '',

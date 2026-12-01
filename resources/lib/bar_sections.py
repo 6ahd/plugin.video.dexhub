@@ -25,6 +25,10 @@ KEYS = (('movie', 'الأفلام', 'Movies'), ('series', 'المسلسلات', 
         ('dexworld', 'DexWorld', 'DexWorld'), ('youtube', 'YouTube', 'YouTube'),   # v5.10.496, .497
         ('addons', 'الإضافات', 'Add-ons'))   # v5.10.551: back on the bar (it was in no menu)
 CUSTOM = ('c1', 'c2', 'c3')
+# v5.10.625: Dex Hub TV's look starts with the app's short bar (Home, Movies,
+# Series, Live TV, DexWorld, YouTube); these start hidden until the bar is
+# edited once with the look on (then the saved list is the user's: 'tv_set')
+TV_HIDDEN = ('servers', 'discover', 'library', 'addons')
 # the bar's own icons a section can take (skin.dexhub's dexhub/nav/<name>.png);
 # v5.10.481: any picture too (Dex Hub's menu icons, Arctic Fuse 3's icons when
 # that skin is installed, a picture of yours): dhs.custom.<n>.icon is its path
@@ -70,12 +74,24 @@ def read():
         data = {}
     data['hidden'] = [k for k in data.get('hidden') or [] if k in dict((k, 1) for k, _a, _e in KEYS)]
     data['custom'] = [c for c in data.get('custom') or [] if isinstance(c, dict) and c.get('name')][:len(CUSTOM)]
+    if not data.get('tv_set') and _tv_look():
+        data['hidden'] = data['hidden'] + [k for k in TV_HIDDEN if k not in data['hidden']]
     return data
+
+
+def _tv_look():
+    try:
+        from .skinui.spotlight import tv_look
+        return tv_look()
+    except Exception:
+        return False
 
 
 def write(data):
     path = _path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
+    if _tv_look():
+        data['tv_set'] = True      # the sections as the user left them with the look on
     tmp = '%s.%s.tmp' % (path, uuid.uuid4().hex)
     with open(tmp, 'w', encoding='utf-8') as handle:
         json.dump(data, handle, ensure_ascii=False)

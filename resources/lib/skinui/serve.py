@@ -335,6 +335,12 @@ def row(params):
             # v5.10.448: the collection page numbers its titles (its Top 10 tabs)
             for n, item in enumerate(items, 1):
                 item.setdefault('props', {})['dhs.n'] = str(n)
+        if params.get('rtl') == '1' and row_id != 'spot' and tab != 'fold' and not params.get('af3'):
+            # v5.10.625: Dex Hub TV's look right to left: the row's first title at its right end (rtl_rows.py)
+            items = list(reversed(items))
+        if not params.get('af3') and row_id != 'spot':
+            from .rtl_rows import count_prop
+            C.set_prop(count_prop(tab, row_id), str(len(items)))
         from . import items as I
         # Arctic Fuse 3 clicks its widgets' items itself (items.kodi_click)
         I.directory(handle, items, tab=tab, content=_content(data), row='%s:%s' % (tab, row_id),

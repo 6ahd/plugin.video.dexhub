@@ -616,7 +616,7 @@ class App(object):
 
     def open_grid(self, params, title='', shape='poster', page_tile=None):
         from .window import GridWindow
-        if shape in ('wide', 'wide_ranked', 'feature', 'landscape_info', 'pill', 'tile'):
+        if shape in ('wide', 'wide_ranked', 'feature', 'landscape_info', 'pill', 'tile', 'tvcard'):
             shape = 'landscape'     # the grid has no big banner cards
         elif shape == 'circle':
             shape = 'square'

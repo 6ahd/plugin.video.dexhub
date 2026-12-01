@@ -314,6 +314,15 @@ class Worker(object):
                 self.ratings.start()
             except Exception:
                 C.log('ratings off:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
+        self.rtl = None
+        if self.mode == 'dexhub':
+            # v5.10.625: the rows right to left with Dex Hub TV's look in Arabic
+            try:
+                from .rtl_rows import RtlRows
+                self.rtl = RtlRows(self.monitor)
+                self.rtl.start()
+            except Exception:
+                C.log('right to left rows off:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
         self.catalog_follow = None
         if self.mode == 'dexhub':
             from .catalog_follow import Controller
@@ -322,6 +331,8 @@ class Worker(object):
         try:
             self._loop(rows)
         finally:
+            if self.rtl is not None:
+                self.rtl.stop()
             if self.catalog_follow is not None:
                 self.catalog_follow.stop()
             if self.listing is not None:

@@ -27,7 +27,7 @@ import uuid
 PAGES = ('all', 'movie', 'series')
 SHAPE_CHOICES = ('poster', 'landscape', 'wide', 'square', 'ranked', 'tall', 'tall_ranked', 'collage', 'wide_ranked',
                  'mosaic', 'stack', 'poster_large', 'feature', 'landscape_info',
-                 'collection_spotlight', 'collection_compact', 'collection_ranking', 'circle', 'pill', 'tile')
+                 'collection_spotlight', 'collection_compact', 'collection_ranking', 'circle', 'pill', 'tile', 'tvcard')
 
 
 # v5.10.448: the gallery shows the styles by kind, each card with its kind's
@@ -59,6 +59,8 @@ def style_choices(tr, media_path, only=None):
             ('circle', 'دوائر الشعارات', 'للمنصات والشبكات والممثلين، الشعار أو الصورة في دائرة', 'cards'),
             # v5.10.624 (skin tools/pill_shape.py): Dex Hub Home's Continue watching capsules
             ('pill', 'كبسولات مثل Dex Hub Home', 'كبسولة زجاجية، الصورة في دائرة وحولها كم شفت، والاسم والحلقة جنبها', 'cards'),
+            # v5.10.625 (skin tools/tv_look.py): Dex Hub TV's Continue watching card
+            ('tvcard', 'بطاقات مثل Dex Hub TV', 'بطاقة عريضة، كم باقي في زاويتها، والاسم والحلقة تحت مع شريط رفيع، مثل متابعة المشاهدة في Dex Hub TV', 'cards'),
             ('tile', 'مربعات صغيرة مثل Dex Hub Home', 'بطاقات صغيرة بالصورة بس، والاسم فوق في الواجهة، للأقسام والمنصات', 'cards'),
             ('wide', 'بانر كبير مع الشعار', 'خلفية كبيرة والشعار وكم باقي، مثل Apple TV', 'banners'),
             ('feature', 'بانر سينمائي ضخم', 'صورة عريضة ضخمة مع الشعار وتقدم المشاهدة', 'banners'),
@@ -81,7 +83,7 @@ def suggested_styles(title, collection=False, progress=False):
     circles and banners, a progress row its big banners."""
     import re
     if progress:
-        return ('wide', 'feature', 'pill')
+        return ('tvcard', 'wide', 'feature', 'pill')
     if collection:
         return ('circle', 'landscape', 'collection_spotlight')
     name = str(title or '')

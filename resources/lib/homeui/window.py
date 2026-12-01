@@ -62,7 +62,7 @@ SHAPE_OFFSET = {'poster': 0, 'landscape': 1, 'square': 2, 'wide': 3, 'ranked': 0
                 'poster_large': 0, 'feature': 3, 'landscape_info': 1,
                 'collection_spotlight': 5, 'collection_compact': 5, 'collection_ranking': 5,
                 'circle': 2,     # the add-on's own Home draws circles as squares
-                'pill': 1, 'tile': 1}   # and the pills and tiles as banners (v5.10.624)
+                'pill': 1, 'tile': 1, 'tvcard': 1}   # and the pills and tiles as banners (v5.10.624)
 RANKED_SHAPES = ('ranked', 'tall_ranked', 'wide_ranked')     # the place beside each card
 COLLAGE_SHAPES = ('collage', 'mosaic', 'stack', 'collection_spotlight', 'collection_compact', 'collection_ranking')
 ROW_A_BASE, ROW_B_BASE, GRID_BASE = 5000, 5100, 6000

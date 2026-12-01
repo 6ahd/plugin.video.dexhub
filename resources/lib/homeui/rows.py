@@ -47,7 +47,7 @@ WORK_MEDIATYPES = frozenset(('movie', 'tvshow', 'episode', 'season', 'musicvideo
 
 SHAPES = ('poster', 'landscape', 'square', 'wide', 'ranked', 'tall', 'tall_ranked', 'collage', 'wide_ranked',
           'mosaic', 'stack', 'shelf', 'poster_large', 'feature', 'landscape_info',
-          'collection_spotlight', 'collection_compact', 'collection_ranking', 'circle', 'pill', 'tile')
+          'collection_spotlight', 'collection_compact', 'collection_ranking', 'circle', 'pill', 'tile', 'tvcard')
 
 
 def _txt(value):

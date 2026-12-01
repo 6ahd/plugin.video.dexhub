@@ -1577,7 +1577,7 @@ def row_facet(params, handle):
             xbmc.executebuiltin('SetFocus(%d)' % C.layout().row_list(slot, tab))
 
 
-_PLAIN_STYLES = ('poster', 'landscape', 'square', 'wide', 'tall', 'poster_large', 'feature', 'landscape_info', 'circle', 'pill', 'tile')
+_PLAIN_STYLES = ('poster', 'landscape', 'square', 'wide', 'tall', 'poster_large', 'feature', 'landscape_info', 'circle', 'pill', 'tile', 'tvcard')
 
 
 def row_shape(params, handle):
