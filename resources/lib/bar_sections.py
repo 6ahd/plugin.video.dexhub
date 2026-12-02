@@ -64,7 +64,7 @@ def _path():
     return profile_scope.path('homeui/bar_sections.json')
 
 
-def read():
+def _load():
     try:
         with open(_path(), encoding='utf-8') as handle:
             data = json.load(handle)
@@ -72,10 +72,34 @@ def read():
         data = {}
     if not isinstance(data, dict):
         data = {}
-    data['hidden'] = [k for k in data.get('hidden') or [] if k in dict((k, 1) for k, _a, _e in KEYS)]
+    known = dict((k, 1) for k, _a, _e in KEYS)
+    if data.pop('tv_set', None) and 'tv_hidden' not in data:
+        # v5.10.625 kept one list, edited with the look on: that is the look's,
+        # and the classic bar gets the look's four sections back
+        data['tv_hidden'] = list(data.get('hidden') or [])
+        data['hidden'] = [k for k in data.get('hidden') or [] if k not in TV_HIDDEN]
+    for key in ('hidden', 'tv_hidden'):
+        if key in data:
+            data[key] = [k for k in data.get(key) or [] if k in known]
     data['custom'] = [c for c in data.get('custom') or [] if isinstance(c, dict) and c.get('name')][:len(CUSTOM)]
-    if not data.get('tv_set') and _tv_look():
-        data['hidden'] = data['hidden'] + [k for k in TV_HIDDEN if k not in data['hidden']]
+    return data
+
+
+def read():
+    """The bar's sections as they show now. v5.10.626: the classic bar and
+    Dex Hub TV's look each keep their own hidden list ('hidden', 'tv_hidden'),
+    so switching the look off brings the classic bar back as it was, even
+    after the bar was edited with the look on; the look starts with its
+    short bar (TV_HIDDEN) until it is edited."""
+    data = _load()
+    look = _tv_look()
+    if look:
+        data['hidden'] = list(data['tv_hidden']) if 'tv_hidden' in data else (
+            list(data.get('hidden') or []) + [k for k in TV_HIDDEN if k not in (data.get('hidden') or [])])
+    else:
+        data['hidden'] = list(data.get('hidden') or [])
+    data.pop('tv_hidden', None)
+    data['_look'] = look
     return data
 
 
@@ -88,13 +112,22 @@ def _tv_look():
 
 
 def write(data):
+    """data as read() gave it: its hidden list goes to the bar it was read for."""
     path = _path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    if _tv_look():
-        data['tv_set'] = True      # the sections as the user left them with the look on
+    look = data.get('_look', _tv_look())
+    saved = _load()
+    out = dict((k, v) for k, v in data.items() if not k.startswith('_') and k not in ('hidden', 'tv_hidden'))
+    if look:
+        out['tv_hidden'] = list(data.get('hidden') or [])
+        out['hidden'] = list(saved.get('hidden') or [])
+    else:
+        out['hidden'] = list(data.get('hidden') or [])
+        if 'tv_hidden' in saved:
+            out['tv_hidden'] = list(saved['tv_hidden'])
     tmp = '%s.%s.tmp' % (path, uuid.uuid4().hex)
     with open(tmp, 'w', encoding='utf-8') as handle:
-        json.dump(data, handle, ensure_ascii=False)
+        json.dump(out, handle, ensure_ascii=False)
     os.replace(tmp, path)
     publish(data)
 

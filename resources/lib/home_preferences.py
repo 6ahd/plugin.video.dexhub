@@ -1,7 +1,13 @@
 """Profile-scoped Home presentation, independent of the trailer service."""
 # v5.10.286: cinema (full screen) and netflix (hero and one row) join; the
 # first stays the fallback default
-MODES = ('cinematic', 'two_rows', 'spotlight_posters', 'cinema', 'netflix', 'shelf', 'legacy')
+MODES = ('cinematic', 'two_rows', 'spotlight_posters', 'cinema', 'netflix', 'shelf', 'legacy', 'dexhub_tv')
+# v5.10.626: Dex Hub TV (the Android app) is a Home mode of its own beside the
+# others: skin.dexhub's look (Skin.String(dh.tvlook)) on the full-screen
+# Home, with the app's smaller posters (its tvcard rows are drawn for this)
+TV_MODE = 'dexhub_tv'
+TV_BASE = 'cinema'
+TV_POSTERS = 0.91
 NAV_POSITIONS = ('top', 'side')
 
 
@@ -39,8 +45,14 @@ def publish():
         xbmc.executebuiltin('Skin.Reset(DexHub.CardSize)')
     # Two complete rows must fit; keep the user's larger preference for the
     # cinematic/Spotlight layouts and restore it when they switch back.
-    if addon.getSetting('homeui_layout_mode') == 'two_rows':
+    _tv_mode_once(addon)
+    mode = addon.getSetting('homeui_layout_mode')
+    if mode == 'two_rows':
         scale = min(scale, 100)
+    tv = mode == TV_MODE
+    _tv_look(tv)
+    if tv:
+        scale = max(50, int(round(scale * TV_POSTERS)))
     home.setProperty('dhs.home.poster_scale', str(scale))
     try:
         # v5.10.479: the bar's sections (hidden ones, your own)
@@ -53,7 +65,42 @@ def publish():
         ('homeui_nav_position', 'dhs.home.nav', NAV_POSITIONS),
     ):
         value = addon.getSetting(key)
-        home.setProperty(prop, value if value in choices else choices[0])
+        value = value if value in choices else choices[0]
+        if value == TV_MODE:
+            value = TV_BASE         # the skin draws the look on its full-screen Home
+        home.setProperty(prop, value)
+
+
+def _tv_look(on):
+    """skin.dexhub's Dex Hub TV look, on in the Dex Hub TV mode only."""
+    import xbmc
+    try:
+        if xbmc.getSkinDir() != 'skin.dexhub':
+            return
+        off = (xbmc.getInfoLabel('Skin.String(dh.tvlook)') or '').strip().lower() == 'off'
+        if on and off:
+            xbmc.executebuiltin('Skin.Reset(dh.tvlook)', True)
+        elif not on and not off:
+            xbmc.executebuiltin('Skin.SetString(dh.tvlook,off)', True)
+    except Exception:
+        pass
+
+
+def _tv_mode_once(addon):
+    """5.10.624/625 had the look as its own switch, on by default, over any
+    mode: a Home that shows it keeps it as the Dex Hub TV mode (once)."""
+    if addon.getSetting('tv_mode_v626') == 'true':
+        return
+    import xbmc
+    from .trailer_preferences import write_setting as save
+    try:
+        if (xbmc.getSkinDir() == 'skin.dexhub'
+                and (xbmc.getInfoLabel('Skin.String(dh.tvlook)') or '').strip().lower() != 'off'
+                and addon.getSetting('homeui_layout_mode') != TV_MODE):
+            save('homeui_layout_mode', TV_MODE)
+        save('tv_mode_v626', 'true')
+    except Exception:
+        pass
 
 
 def write_setting(key, value):
@@ -64,6 +111,20 @@ def write_setting(key, value):
     save(key, value)
     publish()
     if key == 'homeui_layout_mode':
+        # v5.10.626: the Dex Hub TV mode has its own card size; the user's own
+        # choice loads it at once (apply_pending_scale waits for an idle Home,
+        # never while a trailer plays)
+        try:
+            import xbmc
+            import xbmcgui
+            home = xbmcgui.Window(10000)
+            loaded = home.getProperty('dhs.scale.loaded')
+            if (loaded and loaded != (home.getProperty('dhs.home.poster_scale') or '100')
+                    and xbmc.getSkinDir() == 'skin.dexhub'):
+                home.setProperty('dhs.scale.reload_at', str(__import__('time').time()))
+                xbmc.executebuiltin('ReloadSkin()')
+        except Exception:
+            pass
         # v5.10.286: the rows are published again (the Wide card shelf opens on big cards)
         try:
             from .homeui.layout import _skin_follows

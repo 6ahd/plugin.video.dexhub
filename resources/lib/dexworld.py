@@ -412,6 +412,33 @@ def fold_sources(kit_id, first=''):
              {'action': 'dexworld_row', 'id': m['id'], 'title': m.get('title') or ''}) for m in members], members
 
 
+_COVER = re.compile(r'/covers/([^/?#"]+)')
+_LTR = {}           # 'names' -> (read at, cover file names the English page has too)
+
+
+def ltr_cover(url):
+    """v5.10.626: a cover the site draws the same in both languages (a
+    network's, a Top 10's: its logo on the left, posters on the right); the
+    skin swaps its halves right to left (tv_look.py patch_rtl_swap). The
+    Arabic page's own covers (with their Arabic names) are drawn right to
+    left already. English: every cover is drawn left to right."""
+    m = _COVER.search(url or '')
+    if not m:
+        return False
+    if lang() == 'en':
+        return True
+    held = _LTR.get('names')
+    if not held or time.time() - held[0] > 6 * 3600:
+        try:
+            names = set(_COVER.findall(json.dumps(_site_page('en') or {})))
+        except Exception as exc:
+            _log('covers: %s' % exc)
+            names = set()
+        held = (time.time(), names)
+        _LTR['names'] = held
+    return m.group(1) in held[1]
+
+
 def kit_tiles(row_id):
     """A collection (a kit: TV Networks, Documentaries) as cover cards for a Home
     collection row (v5.10.505), each opening its list; [] when it is a list."""
@@ -438,6 +465,7 @@ def kit_tiles(row_id):
         tiles.append({'kind': 'folder', 'catalog_node': True, 'catalog_banner': True, 'folder': True, 'path': path,
                       'label': full.get('title') or '', 'title': full.get('title') or '',
                       'hide_title': bool(full.get('cover')), 'shape': 'landscape',
+                      'cover_ltr': ltr_cover(full.get('cover') or ''),
                       'poster': first.get('poster') or cover, 'landscape': cover,
                       'fanart': first.get('backdrop') or cover, 'clearlogo': logo,
                       'group_title': owner.get('title') or '', 'group_fanart': '',

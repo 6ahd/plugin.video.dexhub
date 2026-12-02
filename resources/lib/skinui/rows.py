@@ -1731,6 +1731,8 @@ class Context(object):
             left = total - resume if resume > 0 else total * (100.0 - pct) / 100.0
             minutes = max(1, int(left // 60))
             hours, minutes = divmod(minutes, 60)
+            if hours and not minutes:
+                return self.tr('متبقي %d س') % hours
             if hours:
                 return self.tr('متبقي %d س %d د') % (hours, minutes)
             return self.tr('متبقي %d د') % minutes
@@ -1897,6 +1899,9 @@ class Context(object):
             # v5.10.448: a collection whose cover carries its name: a big
             # banner card shows that cover, alone
             'dhs.cover': '1' if (kind == 'folder' and tile.get('hide_title') and landscape) else '',
+            # v5.10.626: a cover drawn left to right (dexworld.ltr_cover): its halves swapped right to left
+            'dhs.cover_ltr': '1' if tile.get('cover_ltr') else '',
+            'dhs.fanart_ltr': '1' if tile.get('cover_ltr') and '/covers/' in fanart else '',
             'dhs.lgmeta': self.lg_meta(tile) if kind == 'work' else '',
         }
         from ..catalog_follow import target_for

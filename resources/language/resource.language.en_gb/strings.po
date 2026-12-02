@@ -1533,6 +1533,10 @@ msgctxt "#32927"
 msgid "Legacy"
 msgstr ""
 
+msgctxt "#32940"
+msgid "Like the Dex Hub TV app"
+msgstr ""
+
 # v5.10.326: Trailer place
 msgctxt "#32928"
 msgid "Trailer place"

@@ -7,6 +7,8 @@ Kodi zooms to fill the screen: normal (the 1080 design as it was), large
 homeui_size picks the file a window opens with: dexhub_browse.xml,
 dexhub_browse_l.xml or dexhub_browse_xl.xml.
 """
+import os
+
 import xbmcaddon
 
 ADDON_ID = 'plugin.video.dexhub'
@@ -37,9 +39,27 @@ def xml(name):
     except Exception:
         pass
     suffix = SUFFIX[current()]
-    if not suffix or not name.endswith('.xml'):
+    if not name.endswith('.xml'):
         return name
-    return name[:-4] + suffix + '.xml'
+    if suffix:
+        name = name[:-4] + suffix + '.xml'
+    return rtl(name)
+
+
+def rtl(name):
+    """v5.10.626: the window mirrored ('dexhub_control_rtl.xml') while
+    skin.dexhub is right to left (an Arabic viewer, or Control Centre's
+    direction), when there is one (work-general/tools/rtl_windows.py)."""
+    try:
+        from ..skinui import rtl_rows
+        if not rtl_rows.active():
+            return name
+        mirrored = name[:-4] + '_rtl.xml'
+        path = os.path.join(xbmcaddon.Addon(ADDON_ID).getAddonInfo('path'),
+                            'resources', 'skins', 'skin.dexhub', 'xml', mirrored)
+        return mirrored if os.path.exists(path) else name
+    except Exception:
+        return name
 
 
 def choose(tr):

@@ -88,6 +88,8 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(CollectionWindow, self).__init__(*args)
         self.app = kwargs.get('app')
+        from .rtl_lists import RtlLists
+        self.rtl = RtlLists(args[0] if args else '', args[1] if len(args) > 1 else '')
         self.params = dict(kwargs.get('params') or {})
         self.state = kwargs.get('state') if isinstance(kwargs.get('state'), dict) else {}
         self.media = self.state.get('media') or 'all'
@@ -365,7 +367,11 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
         rows_ = [row for row in found if self.media == 'all' or row['kind'] == self.media]
         ranked = n in self.ranked
         items = []
-        for index, row in enumerate(rows_):
+        # v5.10.626: right to left the row runs from the right (its first title at the right end)
+        count = len(rows_)
+        rows_ = self.rtl.order(rows_)
+        for at, row in enumerate(rows_):
+            index = self.rtl.position(at, count)
             art = {'thumb': row['poster'] or row['fanart'], 'fanart': row['fanart'] or row['poster'],
                    'clearlogo': row.get('logo') or ''}
             watched = '1' if row['key'] in self.watched else ''
@@ -380,10 +386,11 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
             if self._closing:
                 return
             self.shown[n] = rows_
-            control = self.getControl((460 if ranked else 400) + n)
-            pos = control.getSelectedPosition()
+            cid = (460 if ranked else 400) + n
+            control = self.getControl(cid)
+            pos = control.getSelectedPosition() if control.size() else -1
             control.reset()
-            control.addItems(items)
+            self.rtl.fill(cid, control, items, keep=pos)
             if 0 <= pos < len(items):
                 control.selectItem(pos)
             self.setProperty('dw.s%d.off' % n, '' if rows_ else '1')
@@ -466,11 +473,11 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
         with self._lock:
             if self._closing:
                 return
-            self.shown[ALL] = list(self.specs)
+            self.shown[ALL] = self.rtl.order(list(self.specs))
             control = self.getControl(400 + ALL)
-            pos = control.getSelectedPosition()
+            pos = control.getSelectedPosition() if control.size() else -1
             control.reset()
-            control.addItems(cards)
+            self.rtl.fill(400 + ALL, control, self.rtl.order(cards), keep=pos)
             if 0 <= pos < len(cards):
                 control.selectItem(pos)
             self._wire()

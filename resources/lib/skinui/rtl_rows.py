@@ -16,6 +16,7 @@ here and in serve.row:
 The direction: Skin.String(dh.direction) '' (Dex Hub's language), 'rtl' or
 'ltr' (Control Centre > the look), with Dex Hub TV's look only."""
 import threading
+import time
 
 import xbmc
 import xbmcgui
@@ -35,7 +36,7 @@ WIDTHS = {
     'poster_large': (240, 240, 192, 192), 'circle': (240, 240, 192, 192), 'feature': (664, 664, 531, 531),
     'landscape_info': (376, 376, 301, 301), 'collection_spotlight': (1124, 1124, 899, 899),
     'collection_compact': (664, 664, 531, 531), 'collection_ranking': (664, 664, 531, 531),
-    'pill': (504, 504, 504, 504), 'tile': (336, 336, 336, 336), 'tvcard': (336, 336, 336, 336),
+    'pill': (504, 504, 504, 504), 'tile': (336, 336, 336, 336), 'tvcard': (369, 369, 369, 369),     # drawn 1/0.91 bigger: the Dex Hub TV mode's Home is at 91 %
 }
 
 
@@ -90,6 +91,10 @@ class RtlRows(threading.Thread):
         self._halt = threading.Event()
         self.applied = {}       # list id -> what was placed there
         self.base = {}          # list id -> its own (x, y, width) as the skin placed it
+        self.touched = set()    # rows the viewer moved through since they were placed
+        self.set_x = {}         # list id -> where it was put last
+        self.shape_key = None   # the Home's layout and card size the bases were read for
+        self._bar_reload = -1e9 # when the bar's order last reloaded the skin
 
     def stop(self):
         self._halt.set()
@@ -98,15 +103,25 @@ class RtlRows(threading.Thread):
         return self._halt.is_set() or self.monitor.abortRequested()
 
     def run(self):
+        # v5.10.626: a tenth of a second only on the Home right to left; a
+        # second elsewhere (left to right, another window, a video), where
+        # nothing is read but the direction and the window
         beat = 0
         while not self.done():
+            busy = False
             try:
-                self.tick(only_focused=beat % 5 != 0)
+                busy = self.tick(only_focused=beat % 5 != 0)
             except Exception as exc:
                 C.log('right to left rows: %s' % exc, xbmc.LOGDEBUG)
             beat += 1
-            if self.monitor.waitForAbort(0.1):
+            if self.monitor.waitForAbort(0.15 if busy else 1.0):
                 break
+
+    def forget(self):
+        self.base.clear()
+        self.applied.clear()
+        self.touched.clear()
+        self.set_x.clear()
 
     def restore(self):
         window = xbmcgui.Window(guistate.HOME)
@@ -117,17 +132,53 @@ class RtlRows(threading.Thread):
                 pass
         self.base.clear()
         self.applied.clear()
+        self.touched.clear()
+        self.set_x.clear()
+
+    def bar_order(self):
+        """v5.10.626: the bar's sections run from the right in Arabic (Home
+        next to the badge). Kodi cannot turn a row of buttons round, so the
+        skin builds its row one way or the other when it loads, as the saved
+        Skin.String(dh.rtlbar) says; it is set here and the skin reloaded once
+        when the direction changes (never on a plain start: the setting stays)."""
+        if not C.prop('dhs.s.lang'):
+            return False            # the language is not known yet
+        want = active()
+        have = (xbmc.getInfoLabel('Skin.String(dh.rtlbar)') or '') == 'on'
+        if want == have or xbmc.getCondVisibility('Player.HasVideo'):
+            return False
+        now = time.monotonic()
+        if now - self._bar_reload < 30.0:
+            return False
+        self._bar_reload = now
+        xbmc.executebuiltin('Skin.SetString(dh.rtlbar,on)' if want else 'Skin.Reset(dh.rtlbar)', True)
+        # v5.10.626: the Home is built anew, each row at its own place: the
+        # rows held here are forgotten untouched (moving a control of the Home
+        # being unloaded crashed Kodi)
+        self.forget()
+        C.log('bar order %s: skin reloaded' % ('right to left' if want else 'left to right'))
+        xbmc.executebuiltin('ReloadSkin()')
+        return True
 
     def tick(self, only_focused=False):
+        """True while it has work: the Home shown right to left."""
+        if guistate.active() != guistate.HOME:
+            return False
+        if self.bar_order() or time.monotonic() - self._bar_reload < 6.0:
+            return False        # the skin is loading again: its controls are not to be touched
         if not active():
             if self.base:
                 self.restore()
-            return
-        if guistate.active() != guistate.HOME:
-            return
+            return False
         tab = C.prop('dhs.tab') or 'all'
         if tab not in C.TABS:
-            return
+            return True
+        # another layout or card size: each row back to its own place, read again
+        shape_key = (C.prop('dhs.home.layout'), C.prop('dhs.home.poster_scale'))
+        if shape_key != self.shape_key:
+            if self.base:
+                self.restore()
+            self.shape_key = shape_key
         layout = C.layout()
         window = xbmcgui.Window(guistate.HOME)
         info = xbmc.getInfoLabel
@@ -164,21 +215,31 @@ class RtlRows(threading.Thread):
                 ctrl = window.getControl(cid)
             except Exception:
                 continue
-            # what the row should look like, checked every pass: Kodi puts a row
-            # back at its first item and its own place whenever it loads it again
             if cid not in self.base:
                 self.base[cid] = (ctrl.getX(), ctrl.getY(), ctrl.getWidth())
             x, y, width = self.base[cid]
             count = int(n)
             shape = C.prop('dhs.%s.%d.shape' % (tab, slot)) or 'poster'
             want = int(x) + right_shift(int(width), count, shape, focused=cid == focus)
-            if ctrl.getX() != want:
-                ctrl.setPosition(want, int(y))
             placed = '%s|%s|%s|%s' % (tab, key, C.prop('dhs.sv.%s.%s' % (tab, key)), n)
-            if count > 1 and info('Container(%d).CurrentItem' % cid) == '1' and cid != focus:
-                if self.applied.get(cid) != placed or self.applied.get(-cid) != '1':
-                    ctrl.selectItem(count - 1)      # the row's first title, at its right end
-                self.applied[-cid] = '1'
-            else:
-                self.applied[-cid] = ''
+            now_x = ctrl.getX()
+            # not where it was put: Kodi built the row again (its own place and
+            # its first item back); new titles in it: the same
+            fresh = (self.applied.get(cid) != placed
+                     or (cid in self.set_x and now_x != self.set_x[cid]))
+            if fresh:
+                self.touched.discard(cid)
+            if now_x != want:
+                ctrl.setPosition(want, int(y))
+            self.set_x[cid] = want
+            # v5.10.626: placed once at its first title (its right end), also
+            # when it has the focus as it loads; then the viewer's: left at its
+            # last title (the left end, item 1) it stays there, as a row left to
+            # right does
+            if (count > 1 and cid not in self.touched and (cid != focus or fresh)
+                    and info('Container(%d).CurrentItem' % cid) == '1'):
+                ctrl.selectItem(count - 1)
+            if cid == focus:
+                self.touched.add(cid)
             self.applied[cid] = placed
+        return True
