@@ -211,6 +211,7 @@ FONT_NAMES = {
     'hacenpromoterbold': ('حسن عريض', 'Hacen Promoter Bold'), 'hacenpromoter': ('حسن', 'Hacen Promoter'),
     'iphone': ('آيفون عريض', 'iPhone Arabic Bold'), 'iphoneregular': ('آيفون', 'iPhone Arabic'),
     'monadibold': ('منادي عريض', 'Monadi Bold'), 'tonosbold': ('تونس عريض', 'Tonos Bold'),
+    'alnile': ('النيل', 'Al Nile'),
 }
 
 
@@ -368,9 +369,11 @@ def preset(params):
 # ------------------------------------------------------------------ fonts
 # The skin's Arabic faces offered to subtitles too: Kodi lists the fonts of
 # userdata/media/Fonts in its subtitle font setting (read when Kodi starts).
+# v5.10.627: Al Nile, a subtitle face of Dex Hub TV (skin 3.28.246 carries it);
+# the new mark lets the copy run once more (files already there are kept)
 FONTS = ('InterArabic-Bold.ttf', 'InterArabic-Regular.ttf', 'Jazeerah bold.ttf', 'MOHANDbold.ttf',
-         'iphone.ttf', 'Hacen-Promoter -Bold.ttf')
-_MARK = '.dexhub-fonts-v1'
+         'iphone.ttf', 'Hacen-Promoter -Bold.ttf', 'AlNile.ttf')
+_MARK = '.dexhub-fonts-v2'
 
 
 def _user_fonts():

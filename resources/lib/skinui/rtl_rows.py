@@ -166,6 +166,18 @@ class RtlRows(threading.Thread):
             return False
         if self.bar_order() or time.monotonic() - self._bar_reload < 6.0:
             return False        # the skin is loading again: its controls are not to be touched
+        # v5.10.627: a reload asked elsewhere (a new card size: a Home mode,
+        # the size option): the rows held here are forgotten untouched, as for
+        # the bar's (a Home mode leaving the look restored them on the Home
+        # being unloaded, and Kodi crashed)
+        try:
+            asked = float(C.prop('dhs.scale.reload_at') or 0)
+        except ValueError:
+            asked = 0.0
+        if asked and time.time() - asked < 8.0:
+            if self.base:
+                self.forget()
+            return False
         if not active():
             if self.base:
                 self.restore()

@@ -68,6 +68,8 @@ def publish():
         value = value if value in choices else choices[0]
         if value == TV_MODE:
             value = TV_BASE         # the skin draws the look on its full-screen Home
+        if key == 'homeui_nav_position' and tv:
+            value = 'top'           # v5.10.627: the app's bar is at the top (the side bar is the other modes')
         home.setProperty(prop, value)
 
 
@@ -108,20 +110,36 @@ def write_setting(key, value):
     choices = {'homeui_layout_mode': MODES, 'homeui_nav_position': NAV_POSITIONS}
     if key not in choices or value not in choices[key]:
         raise ValueError('Invalid Home presentation')
+    import time
+    import xbmc
+    import xbmcaddon
+    import xbmcgui
+    home = xbmcgui.Window(10000)
+    reload_skin = False
+    if key == 'homeui_layout_mode' and xbmc.getSkinDir() == 'skin.dexhub':
+        # v5.10.627: into or out of the Dex Hub TV mode the Home is built
+        # again (the look's bar, the rows' direction, the card size). Asked
+        # before anything changes: the right-to-left rows (skinui/rtl_rows.py)
+        # are then left alone, never moved on a Home being unloaded (a crash)
+        before = xbmcaddon.Addon('plugin.video.dexhub').getSetting('homeui_layout_mode')
+        reload_skin = (before == TV_MODE) != (value == TV_MODE)
     save(key, value)
     publish()
     if key == 'homeui_layout_mode':
-        # v5.10.626: the Dex Hub TV mode has its own card size; the user's own
-        # choice loads it at once (apply_pending_scale waits for an idle Home,
-        # never while a trailer plays)
+        # v5.10.626: a mode with another card size loads it at once too
+        # (apply_pending_scale waits for an idle Home, never while a trailer plays)
         try:
-            import xbmc
-            import xbmcgui
-            home = xbmcgui.Window(10000)
             loaded = home.getProperty('dhs.scale.loaded')
-            if (loaded and loaded != (home.getProperty('dhs.home.poster_scale') or '100')
+            if (not reload_skin and loaded and loaded != (home.getProperty('dhs.home.poster_scale') or '100')
                     and xbmc.getSkinDir() == 'skin.dexhub'):
-                home.setProperty('dhs.scale.reload_at', str(__import__('time').time()))
+                reload_skin = True
+            if reload_skin and xbmc.getCondVisibility('System.HasActiveModalDialog'):
+                # asked from a dialog (the Control Centre): once it is closed
+                # (apply_pending_scale); a skin reloaded under a Python dialog
+                # left it on a dead window
+                home.setProperty('dhs.mode.reload', '1')
+            elif reload_skin:
+                home.setProperty('dhs.scale.reload_at', str(time.time()))
                 xbmc.executebuiltin('ReloadSkin()')
         except Exception:
             pass
@@ -237,6 +255,18 @@ def apply_pending_scale():
     home = xbmcgui.Window(10000)
     desired = home.getProperty('dhs.home.poster_scale') or '100'
     loaded = home.getProperty('dhs.scale.loaded')
+    if home.getProperty('dhs.mode.reload') == '1':
+        # v5.10.627: a Home mode chosen in a dialog: built again once it is closed
+        # (a trailer on the Home does not wait it; a film or episode playing does)
+        if (xbmc.getSkinDir() == 'skin.dexhub' and xbmc.getCondVisibility('Window.IsActive(home)')
+                and not xbmc.getCondVisibility('System.HasActiveModalDialog')
+                and not xbmc.getCondVisibility('Player.HasVideo + String.IsEmpty(Window(Home).Property(dexhub.trailer.active))')):
+            home.clearProperty('dhs.mode.reload')
+            import time as _time
+            home.setProperty('dhs.scale.reload_at', str(_time.time()))
+            xbmc.executebuiltin('ReloadSkin()')
+            return True
+        return False
     if not loaded or desired == loaded or not profile_scope.is_current():
         return False
     if (xbmc.getSkinDir() != 'skin.dexhub' or
