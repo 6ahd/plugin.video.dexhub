@@ -4,7 +4,7 @@
 	<animation effect="fade" start="0" end="100" time="240">WindowOpen</animation>
 	<animation effect="fade" start="100" end="0" time="180">WindowClose</animation>
 	<backgroundcolor>FF0A0F16</backgroundcolor>
-	<controls><!--DHLIVEBG--><control type="videowindow"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))</visible></control><control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="B8000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/white.png</texture><visible>Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))</visible></control>
+	<controls>
 		<control type="group">
 			<left>0</left>
 			<top>0</top>
@@ -18,17 +18,17 @@
 				<height>831</height>
 				<texture colordiffuse="FF0B0D12">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/white.png</texture>
 				<visible>String.IsEmpty(Window(Home).Property(dexhub.tvos.theme.surface))</visible>
-			<visible>![Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))]</visible></control>
+			</control>
 			<control type="image">
 				<left>812</left>
 				<top>-457</top>
 				<width>1033</width>
 				<height>914</height>
 				<texture colordiffuse="$INFO[Window(Home).Property(dexhub.tvos.theme.glow)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/glow.png</texture>
-			<visible>![Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))]</visible></control>
-			<control type="image"><left>0</left><top>0</top><width>1477</width><height>831</height><texture colordiffuse="$INFO[Window(Home).Property(dexhub.tvos.theme.glow)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/guide_aurora.png</texture><visible>![Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))]</visible></control>
-			<control type="image"><left>0</left><top>0</top><width>1477</width><height>831</height><texture>$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/guide_vignette.png</texture><visible>![Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))]</visible></control>
-		<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/live_bloom.png</texture><visible>![Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))]</visible></control>
+			</control>
+			<control type="image"><left>0</left><top>0</top><width>1477</width><height>831</height><texture colordiffuse="$INFO[Window(Home).Property(dexhub.tvos.theme.glow)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/guide_aurora.png</texture></control>
+			<control type="image"><left>0</left><top>0</top><width>1477</width><height>831</height><texture>$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/guide_vignette.png</texture></control>
+		<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/live_bloom.png</texture></control>
 			<control type="group" id="800">
 				<left>128</left>
 				<top>0</top>
@@ -50,7 +50,7 @@
 						<height>149</height>
 						<aspectratio>keep</aspectratio>
 						<texture diffuse="special://home/addons/plugin.video.dexhub/resources/media/homeui/dw_logo_mask.png">$INFO[Window.Property(g.ch.logo)]</texture>
-						<visible>String.IsEmpty(Window.Property(dh.trailer.visible))</visible>
+						<visible>![!String.IsEmpty(Window.Property(dh.trailer.visible)) | [Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))]]</visible>
 					</control>
 					<control type="label">
 						<left>24</left>
@@ -62,14 +62,14 @@
 						<align>center</align>
 						<aligny>center</aligny>
 						<label>$INFO[Window.Property(g.ch.name)]</label>
-						<visible>String.IsEmpty(Window.Property(dh.trailer.visible)) + String.IsEmpty(Window.Property(g.ch.logo))</visible>
+						<visible>![!String.IsEmpty(Window.Property(dh.trailer.visible)) | [Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))]] + String.IsEmpty(Window.Property(g.ch.logo))</visible>
 					</control>
 					<control type="videowindow" id="30">
 						<left>0</left>
 						<top>28</top>
 						<width>443</width>
 						<height>249</height>
-						<visible>!String.IsEmpty(Window.Property(dh.trailer.on))</visible>
+						<visible>[!String.IsEmpty(Window.Property(dh.trailer.on)) | Player.HasVideo]</visible>
 					</control>
 					<control type="image">
 						<left>0</left>
@@ -77,7 +77,7 @@
 						<width>443</width>
 						<height>249</height>
 						<texture border="24" colordiffuse="$INFO[Window(Home).Property(dexhub.tvos.theme.surface)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/guide_frame.png</texture>
-						<visible>!String.IsEmpty(Window.Property(dh.trailer.visible))</visible>
+						<visible>[!String.IsEmpty(Window.Property(dh.trailer.visible)) | [Player.HasVideo + String.IsEmpty(Window.Property(dh.trailer.on))]]</visible>
 					</control>
 					<control type="image"><left>0</left><top>28</top><width>443</width><height>249</height><texture colordiffuse="1FFFFFFF" border="18">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/guide_ring.png</texture></control><control type="image">
 						<left>16</left>
