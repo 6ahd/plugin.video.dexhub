@@ -1,8 +1,9 @@
 # -*- coding: utf-8 -*-
 """The end-of-episode panel (v5.10.217), as in the Nuvio and Netflix apps.
 
-When the credits of an episode start, the video goes on in a frame on the
-left and the next episode waits on the right, with a countdown that plays it
+When the credits of an episode start, the video goes on full screen behind
+the panel (5.10.629; it was a frame on the left before) and the next episode
+waits on the right, with a countdown that plays it
 when it runs out. After a film the right side offers three titles like it
 instead. «Watch credits» (or Back) gives the video its whole screen again.
 
@@ -21,8 +22,8 @@ the panel on, Up Next is not told (v5.10.218): one prompt, not two. The
 credits start where TheIntroDB says, else at a chapter named for them, else
 at the timing above.
 
-The panel is a full window, not a dialog: only a window's videowindow makes
-the playing video smaller (dexhub_credits.xml).
+The panel is a full window, not a dialog (dexhub_credits.xml); its
+videowindow keeps the video full screen.
 """
 import threading
 import time

@@ -4,14 +4,14 @@
 	<defaultcontrol always="false">100</defaultcontrol>
 	<animation effect="fade" start="0" end="100" time="320" tween="sine">WindowOpen</animation>
 	<animation effect="fade" start="100" end="0" time="200">WindowClose</animation>
-	<controls>
+	<controls><!--DHCREDITSFULL--><control type="videowindow"><left>0</left><top>0</top><width>1920</width><height>1080</height><visible>Player.HasVideo</visible></control><control type="group"><visible>Player.HasVideo</visible><control type="image"><left>700</left><top>0</top><width>1220</width><height>1080</height><texture colordiffuse="F2000000" flipx="true">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/grad_left.png</texture></control><control type="image"><left>0</left><top>0</top><width>1920</width><height>320</height><texture colordiffuse="B3000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/grad_top.png</texture></control><control type="image"><left>0</left><top>620</top><width>1920</width><height>460</height><texture colordiffuse="D9000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/grad_bottom.png</texture></control></control>
 		<control type="image">
 			<left>0</left>
 			<top>0</top>
 			<width>1920</width>
 			<height>1080</height>
 			<texture colordiffuse="FF07080B">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/white.png</texture>
-		</control>
+		<visible>!Player.HasVideo</visible></control>
 		<control type="image">
 			<left>0</left>
 			<top>0</top>
@@ -20,48 +20,25 @@
 			<aspectratio>scale</aspectratio>
 			<texture background="true">$INFO[Window.Property(cp.backdrop)]</texture>
 			<fadetime>400</fadetime>
-		</control>
+		<visible>!Player.HasVideo</visible></control>
 		<control type="image">
 			<left>0</left>
 			<top>0</top>
 			<width>1920</width>
 			<height>1080</height>
 			<texture colordiffuse="E6060709">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/white.png</texture>
-		</control>
+		<visible>!Player.HasVideo</visible></control>
 		<control type="image">
 			<left>864</left>
 			<top>-486</top>
 			<width>1536</width>
 			<height>1188</height>
 			<texture colordiffuse="$INFO[Window(Home).Property(dexhub.tvos.theme.glow)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/glow.png</texture>
-		</control>
-		<control type="group">
-			<visible>Player.HasVideo</visible>
-			<animation effect="zoom" start="140" end="100" center="96,168" time="420" tween="cubic" easing="out">WindowOpen</animation>
-			<control type="image">
-				<left>90</left>
-				<top>162</top>
-				<width>972</width>
-				<height>552</height>
-				<texture border="24" colordiffuse="40FFFFFF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/ring.png</texture>
-			</control>
-			<control type="image">
-				<left>96</left>
-				<top>168</top>
-				<width>960</width>
-				<height>540</height>
-				<texture colordiffuse="FF000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/white.png</texture>
-			</control>
-			<control type="videowindow">
-				<left>96</left>
-				<top>168</top>
-				<width>960</width>
-				<height>540</height>
-			</control>
-		</control>
+		<visible>!Player.HasVideo</visible></control>
+		
 		<control type="label">
 			<left>96</left>
-			<top>734</top>
+			<top>934</top>
 			<width>740</width>
 			<height>34</height>
 			<font>af3_font_mini</font>
@@ -73,7 +50,7 @@
 		</control>
 		<control type="label">
 			<left>836</left>
-			<top>734</top>
+			<top>934</top>
 			<width>220</width>
 			<height>34</height>
 			<font>af3_font_mini</font>
@@ -85,7 +62,7 @@
 		</control>
 		<control type="progress">
 			<left>96</left>
-			<top>778</top>
+			<top>978</top>
 			<width>960</width>
 			<height>6</height>
 			<texturebg colordiffuse="33FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/white.png</texturebg>
