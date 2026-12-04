@@ -20,6 +20,7 @@ SECTIONS = (
 ACTIONS = dict((key, action) for key, action, *_rest in SECTIONS)
 REV = 3        # in the pictures' names: Kodi keeps a picture by its path
 _ART_TTL = 3 * 3600
+_MEMO = {}     # key -> (until, value): the row is built at every Home refresh
 
 
 def title(english):
@@ -61,10 +62,17 @@ def _cache_path():
     return profile_scope.path('homeui/dex_sections_art.json')
 
 
-def _cached(key, make):
-    """A value worked out at most every few hours, kept on disk (the row is read often)."""
+def _cached(key, make, ttl=_ART_TTL):
+    """A value worked out at most every `ttl` seconds, kept in memory and on disk (the row is
+    built at every Home refresh: 1.3 to 3.4 s each time on a CoreELEC box, 4 Dec 2026, from
+    the sports, calendar and rows lookups). v5.10.631: an empty answer is kept too, so a day
+    without games is not asked again at every refresh."""
     import json
     import time
+    now = time.time()
+    hit = _MEMO.get(key)
+    if hit and now < hit[0]:
+        return hit[1]
     path = _cache_path()
     try:
         with open(path, encoding='utf-8') as f:
@@ -72,14 +80,16 @@ def _cached(key, make):
     except (OSError, ValueError):
         data = {}
     held = data.get(key) or {}
-    if held and time.time() - float(held.get('t') or 0) < _ART_TTL:
+    if 'v' in held and now - float(held.get('t') or 0) < ttl:
+        _MEMO[key] = (float(held.get('t') or 0) + ttl, held.get('v'))
         return held.get('v')
     try:
         value = make()
     except Exception:
         value = None
-    if value:
-        data[key] = {'t': time.time(), 'v': value}
+    _MEMO[key] = (now + (ttl if value else min(ttl, 600)), value if value else held.get('v'))
+    if value or 'v' not in held:
+        data[key] = {'t': now, 'v': value}
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path + '.tmp', 'w', encoding='utf-8') as f:
@@ -154,6 +164,7 @@ def tiles():
     import xbmcaddon
     from ..i18n import is_english
     english = is_english()
+    lang = 'en' if english else 'ar'
     folder = os.path.join(xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path'),
                           'resources', 'media', 'homeui', 'sections')
     try:
@@ -165,18 +176,18 @@ def tiles():
     for key, _action, ar, en, line_ar, line_en in SECTIONS:
         if key == 'live' and not iptv:
             continue        # Live TV is off in the settings: its tile would only say so
-        art = os.path.join(folder, '%s_%s_%d.png' % (key, 'en' if english else 'ar', REV))
+        art = os.path.join(folder, '%s_%s_%d.png' % (key, lang, REV))
         if not os.path.exists(art):
             art = os.path.join(folder, '%s_en_%d.png' % (key, REV))
         name = en if english else ar
         line = line_en if english else line_ar
         fanart = os.path.join(folder, 'bg_%s_%d.jpg' % (key, REV)) if key in ('live', 'sport') else ''
         if key == 'sport':
-            game = _next_game(english)
+            game = _cached('game_%s' % lang, lambda: _next_game(english), 600)
             if game:
                 name, line = game
         elif key == 'calendar':
-            found = _next_episode(english)
+            found = _cached('episode_%s' % lang, lambda: _next_episode(english), 1800)
             if found:
                 fanart, line = found[0] or fanart, found[1]
         elif key == 'youtube':
@@ -184,12 +195,24 @@ def tiles():
             if found:
                 fanart, line = found[0] or fanart, found[1]
         if not fanart:
-            fanart = _home_pick() or os.path.join(folder, 'bg_%s_%d.jpg' % (key, REV))
+            fanart = _cached('home_pick', _home_pick, 6 * 3600) or os.path.join(folder, 'bg_%s_%d.jpg' % (key, REV))
         out.append({'kind': 'action', 'command': 'section:' + key, 'title': name, 'label': name,
                     'hint': line, 'plot': line, 'landscape': art, 'thumb': art, 'poster': art,
+                    # v5.10.631: the banner carries the section's name: the card writes nothing over
+                    # it (skin.dexhub 3.28.247); the hero above still names it
+                    'hide_title': True,
                     'fanart': fanart,
                     'clearlogo': '', 'folder': False, 'id': 'dexsection:' + key})
     return out
+
+
+# v5.10.631: the row is banners, whole: the narrow styles (tile, tvcard, posters...) cut the
+# middle out of a banner ("spo tod", "my cale" on a CoreELEC box, 4 Dec 2026)
+BANNERS = ('landscape', 'wide', 'feature', 'landscape_info')
+
+
+def banner_shape(shape):
+    return shape if shape in BANNERS else 'landscape'
 
 
 def action_of(command):

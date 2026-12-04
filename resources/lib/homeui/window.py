@@ -3794,7 +3794,7 @@ class BrowseWindow(_BaseWindow):
             from . import dex_sections
             from ..i18n import is_english as _english
             dex_sections.place_once()
-            rows.append(R.Row(dex_sections.KEY, dex_sections.title(_english()), shape='tile', kind='catalog',
+            rows.append(R.Row(dex_sections.KEY, dex_sections.title(_english()), shape='landscape', kind='catalog',
                               priority=1, loader=self._progress_loader(dex_sections.KEY, media),
                               meta={'params': dict(R.OWN_ROWS[dex_sections.KEY][0])}))
         # v5.10.204: rows the user can show from Arrange Home rows

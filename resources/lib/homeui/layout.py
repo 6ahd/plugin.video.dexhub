@@ -441,6 +441,10 @@ class Layout(object):
             pick = shapes.get(getattr(row, 'key', ''))
             if pick in COLLECTION_STYLES and is_progress_row(row):
                 pick = ''       # v5.10.189: a progress row keeps its own cards
+            if getattr(row, 'key', '') == 'dex_sections':
+                # v5.10.631: the sections row is whole banners, whatever style was saved
+                from . import dex_sections
+                pick = dex_sections.banner_shape(pick or row.shape)
             if pick:
                 row.shape = pick
                 if isinstance(row.meta, dict):
