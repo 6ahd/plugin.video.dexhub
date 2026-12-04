@@ -114,8 +114,11 @@ def _ext(path):
     return os.path.splitext(p)[1].lower()
 
 
-def kodi_parts(video_path, sub_path):
-    """يرجّع (tokens، لغة، forced؟، الاسم المتوقع بدون (External)، يبدأ باسم الفيديو؟)."""
+def kodi_parts(video_path, sub_path, extra_lang=''):
+    """يرجّع (tokens، لغة، forced؟، الاسم المتوقع بدون (External)، يبدأ باسم الفيديو؟).
+    extra_lang (v5.10.632): رمز لغة ثلاثي قاله كودي وما هو بجداولنا: كودي 22 يعرف رموز أكثر
+    من جداول Omega ("Day" بـ Spider-Man Brand New Day صار لغة day وانشال من الاسم)."""
+    extra_lang = str(extra_lang or '').lower()
     video_base = _base_no_ext(video_path)
     to_parse = _base_no_ext(sub_path)
     prefixed = bool(video_base) and to_parse.lower().startswith(video_base.lower())
@@ -131,7 +134,7 @@ def kodi_parts(video_path, sub_path):
             forced = forced or low == 'forced'
             continue
         if not lang:
-            code = kodi_lang(tok)
+            code = kodi_lang(tok) or (low if extra_lang and low == extra_lang else '')
             if code:
                 lang = code
                 continue
@@ -357,7 +360,46 @@ def collect(media_url, since, own_dir, deep_since=None, network=True):
     return cands
 
 
-_WHERE_RANK = {'self': 6, 'item': 5, 'temp': 4, 'addon': 3, 'video': 2, 'custom': 2, 'item-url': 1}
+_WHERE_RANK = {'self': 6, 'item': 5, 'page': 5, 'temp': 4, 'addon': 3, 'video': 2, 'custom': 2, 'item-url': 1}
+
+PAGE_PICK = 'dexhub.subs.page_pick'
+PAGE_PICK_S = 900           # a file picked on Dex Hub's subtitle page counts this long
+
+
+def mark_page_pick(path, media):
+    """v5.10.632: Dex Hub's subtitle page tells AutoSync which file it just put on (it knows the
+    path; Kodi gives only a name, and Kodi 22 reads more of a name as a language than we do)."""
+    try:
+        import xbmcgui
+        xbmcgui.Window(10000).setProperty(PAGE_PICK, json.dumps(
+            {'path': str(path or ''), 'media': str(media or ''), 'at': time.time()}))
+    except Exception:
+        pass
+
+
+def page_pick(cur, media_url):
+    """The file Dex Hub's subtitle page put on for this video, when the subtitle playing is an
+    external one whose name's words are all in that file's name; else None."""
+    if not cur or not cur.get('external'):
+        return None
+    try:
+        import xbmcgui
+        hint = json.loads(xbmcgui.Window(10000).getProperty(PAGE_PICK) or '{}')
+    except Exception:
+        return None
+    path = str(hint.get('path') or '')
+    if not path or hint.get('media') != media_url or time.time() - float(hint.get('at') or 0) > PAGE_PICK_S:
+        return None
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    if st.st_size <= 0 or st.st_size > MAX_BYTES or os.path.splitext(path)[1].lower() not in SUB_EXTS:
+        return None
+    have = Counter(kodi_parts(media_url, path)[0])
+    if any(have[t] < n for t, n in Counter(cur.get('tokens') or []).items()):
+        return None
+    return {'path': path, 'name': os.path.basename(path), 'mtime': st.st_mtime, 'size': st.st_size, 'where': 'page'}
 
 
 def identify(cur, cands, media_url):
@@ -367,9 +409,11 @@ def identify(cur, cands, media_url):
     want_tokens = Counter(cur.get('tokens') or [])
     want_name = ' '.join(cur.get('tokens') or [])
     want_lang = cur.get('language') or ''
+    extra = want_lang if len(want_lang) == 3 else ''
     scored = []
     for c in cands:
-        tokens, lang, forced, name, prefixed = kodi_parts(media_url, c['name'] if c['where'] == 'item-url' else c['path'])
+        tokens, lang, forced, name, prefixed = kodi_parts(media_url, c['name'] if c['where'] == 'item-url' else c['path'],
+                                                          extra)
         if lang != want_lang:            # نفس اللغة اللي طلعها كودي من اسم الملف بالضبط
             continue
         if bool(cur.get('forced')) != forced:
@@ -578,6 +622,9 @@ class Watcher(object):
         cands = collect(media, since=self.start - 5, own_dir=self.own_dir, deep_since=self.start - 900)
         cands = [c for c in cands if c['where'] != 'item-url']  # الروابط للزر بس: ما نحمّل من الشبكة بالخلفية
         pick, why = identify(cur, cands, media)
+        page = page_pick(cur, media)
+        if page and (not pick or os.path.normcase(pick['path']) == os.path.normcase(page['path'])):
+            pick, why = page, ''        # the file Dex Hub's subtitle page put on: the viewer's choice
         if media != self.media:
             return
         if not pick:
@@ -614,7 +661,7 @@ class Watcher(object):
             return
         # watch: اخترتها أنت من نافذة الترجمات (نسخة جديدة بعد بداية التشغيل)، فتنبيه بأي نتيجة.
         # startup: جنب الفيديو أو أرفقتها إضافة لحالها، فتنبيه بس لو انضبطت.
-        if pick['where'] == 'temp' or self._disc_pick(pick) or \
+        if pick['where'] in ('temp', 'page') or self._disc_pick(pick) or \
                 (pick['where'] in ('video', 'custom') and pick['mtime'] > self.start + 1):
             origin = 'watch'
         else:

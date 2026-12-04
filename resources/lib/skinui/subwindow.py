@@ -306,6 +306,12 @@ def _toggle_passthrough():
 def _disc_offer(local):
     """v5.10.567: a subtitle file on a disc in its menus never shows; offer the main movie."""
     try:
+        # v5.10.632: AutoSync gets the file itself (it cannot always tell it by Kodi's name)
+        from ..subsync import dexwatch
+        dexwatch.mark_page_pick(local, xbmc.Player().getPlayingFile())
+    except Exception as exc:
+        C.log('subtitle page: pick mark: %s' % exc, xbmc.LOGDEBUG)
+    try:
         from .. import disc_menu
         disc_menu.offer(local, os.path.basename(local))
     except Exception as exc:

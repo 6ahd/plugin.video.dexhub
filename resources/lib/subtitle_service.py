@@ -445,6 +445,8 @@ def _sync_current():
     since = time.time() - 6 * 3600
     cands = dexwatch.collect(media, since=since, own_dir=autosync.TEMP_DIR, deep_since=since)
     pick = dexwatch.identify(cur, cands, media)[0] if cur else None
+    if not pick and cur:
+        pick = dexwatch.page_pick(cur, media)     # v5.10.632: picked on Dex Hub's subtitle page
     if pick and pick['where'] == 'self' and os.path.dirname(pick['path']) == autosync.CACHE_DIR:
         if _kodi_copies_to_temp(media):
             _note(tr('الترجمة الشغالة متزامنة من قبل'))
