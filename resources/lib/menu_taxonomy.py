@@ -30,6 +30,8 @@ _keys('library','library_split_media favorites_layout homeui_show_continue homeu
 _keys('skin','ui_language temporary_skin_on_launch af3_auto_layout homeui_size homeui_confirm_exit homeui_back_exit homeui_on_launch homeui_autostart homeui_ss_preload')
 _keys('maintenance','homeui_light_mode lightweight_mode')
 _keys('home','player_title_actions')
+_keys('home','homeui_show_clock alerts_enabled')
+_keys('library','continue_show_provider')
 _keys('player','use_service_upnext upnext_data_encoding auto_next_episode auto_next_prompt_seconds next_episode_same_source video_back_background native_skip_mode')
 
 ACTION_GROUP={}
@@ -164,3 +166,6 @@ _actions('player','av_settings')
 _actions('theme','interface_fonts')
 _controls('theme','interface_fonts')
 _keys('theme','interface_font interface_font_scale')
+
+_controls('home','nav_clock alerts')
+_controls('library','continue_provider')

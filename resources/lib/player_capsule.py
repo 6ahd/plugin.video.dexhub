@@ -460,7 +460,7 @@ def _show(token):
         except ValueError:
             seconds = 6.0
         # A start overlay or OSD must not use up the card's visible seconds.
-        remaining = max(1.0, min(seconds, 15.0))
+        remaining = max(1.0, min(seconds, 30.0))
         deadline = time.monotonic() + remaining + 30.0
         while remaining > 0 and time.monotonic() < deadline:
             if token != _SHOWN['token'] or not player.isPlayingVideo() or monitor.abortRequested():

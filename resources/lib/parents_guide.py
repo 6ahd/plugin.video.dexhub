@@ -5,8 +5,8 @@ frightening and intense scenes a title has (None, Mild, Moderate, Severe),
 as Nuvio shows it when a video starts.
 
 Read from IMDb's GraphQL API (the one imdb.com uses), kept 30 days per title
-(a title IMDb has no guide for, or a failed read, is asked again after a
-day). Shown on the title page (one line under the ratings) and for a few
+(a title IMDb has no guide for is asked again after a day; failed reads
+retry after a minute). Shown on the title page (one line under the ratings) and for a few
 seconds in the player's top left corner when a video starts.
 """
 import json
@@ -30,6 +30,7 @@ _HEADERS = {
 }
 KEEP = 30 * 86400
 KEEP_EMPTY = 86400
+KEEP_ERROR = 60
 _LOCK = threading.Lock()
 _MEMO = {}
 
@@ -82,7 +83,15 @@ def _load():
     try:
         with open(path, encoding='utf-8') as handle:
             data = json.load(handle)
-        return data if isinstance(data, dict) else {}
+        if not isinstance(data, dict):
+            return {}
+        if '_v633' not in data:
+            # Older versions saved request failures as empty guides for a day.
+            # Retry those once, preserving all known category data.
+            data = {k: v for k, v in data.items() if isinstance(v, dict) and v.get('g')}
+            data['_v633'] = {'t': 4102444800}
+            _save(data)
+        return data
     except Exception:
         return {}
 
@@ -133,6 +142,8 @@ def _ask(imdb, timeout):
             request = urllib.request.Request(url, data=body, headers=_HEADERS, method='POST')
             with urllib.request.urlopen(request, timeout=timeout) as answer:
                 data = json.loads(answer.read().decode('utf-8', 'replace'))
+            if data.get('errors') or not (data.get('data') or {}).get('title'):
+                raise ValueError('IMDb Parents Guide response is incomplete')
             title = (data.get('data') or {}).get('title') or {}
             cats = ((title.get('parentsGuide') or {}).get('categories')) or []
             out = []
@@ -161,16 +172,20 @@ def guide(imdb, timeout=6.0, network=True):
         hit = _MEMO.get(imdb)
         if hit is None:
             hit = _load().get(imdb)
-        if hit and now - hit.get('t', 0) < (KEEP if hit.get('g') else KEEP_EMPTY):
+        if hit and now - hit.get('t', 0) < (KEEP_ERROR if hit.get('error') else KEEP if hit.get('g') else KEEP_EMPTY):
             _MEMO[imdb] = hit
-            return list(hit.get('g') or [])
+            return None if hit.get('error') else list(hit.get('g') or [])
     if not network:
         return None
     try:
         found = _ask(imdb, timeout)
     except Exception as exc:
         xbmc.log('[DexHub] parents guide: %s not read: %s' % (imdb, exc), xbmc.LOGINFO)
-        found = None
+        # A timeout/refusal is not evidence that the title has no guide.
+        # Keep only a short in-memory retry delay, never a day-long empty row.
+        with _LOCK:
+            _MEMO[imdb] = {'t': now, 'error': True}
+        return None
     with _LOCK:
         data = _load()
         data[imdb] = {'t': now, 'g': found or []}

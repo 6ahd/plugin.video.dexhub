@@ -1397,6 +1397,8 @@ class Nuvio:
                 _log('nuvio library pull: %d item(s)' % len(remote_dex))
             else:
                 _log('nuvio library pull: %d item(s), unchanged' % len(remote_dex))
+                # Repair an old empty Home cache even when the database already matches.
+                favorites_store._library_changed('nuvio:' + str(fp_remote))
             merged = _merge_library(merged, remote_dex)
         if direction != 'pull':
             items = Nuvio._library_to_nuvio(local_for_push)

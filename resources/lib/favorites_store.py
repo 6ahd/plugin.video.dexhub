@@ -151,6 +151,17 @@ def _mark_sync_dirty():
         pass
 
 
+def _library_changed(revision=None):
+    """Invalidate saved-library cards after a committed local or cloud edit."""
+    try:
+        import json
+        import xbmcgui
+        xbmcgui.Window(10000).setProperty('dhs.favorites.changed', json.dumps(
+            {'scope': _scope.key(), 'revision': revision or uuid.uuid4().hex}))
+    except Exception:
+        pass
+
+
 def _queue_nuvio_change(conn, media_type, canonical_id, operation):
     cid = str(canonical_id or '').strip()
     if not cid or cid.startswith(('plex:', 'emby:', 'jellyfin:', 'silo:')):
@@ -244,6 +255,7 @@ def add(media_type, canonical_id, title, poster='', background='', clearlogo='',
         conn.close()
     if (source or 'local') != 'nuvio':      # never echo a pulled row back
         _mark_sync_dirty()
+    _library_changed()
 
 
 @_scope.bound
@@ -285,6 +297,7 @@ def remove(media_type, canonical_id, source=None):
     finally:
         conn.close()
     _mark_sync_dirty()
+    _library_changed()
 
 
 @_scope.bound
@@ -465,6 +478,7 @@ def replace_source_mirror(source, rows):
         raise
     finally:
         conn.close()
+    _library_changed()
 
 
 

@@ -635,8 +635,9 @@ def _fetch_marked(tab, row_id, spec, old, fresh, patience, started, stop=None):
             return old
         tiles, more = [], None
     had_titles = bool(old and old.get('items'))
+    local_library = (spec.get('params') or {}).get('action') in ('favorites', 'lib_favs', 'lib_watchlist')
     if (not tiles and had_titles and not gone and not (old or {}).get('choice_changed')
-            and not spec.get('own') and spec.get('kind') != 'collection'):
+            and not local_library and not spec.get('own') and spec.get('kind') != 'collection'):
         # a source that answers with nothing once (a timeout it swallowed,
         # a server waking up) does not empty a row that had titles: the
         # row stays until reads come back empty for EMPTY_GRACE

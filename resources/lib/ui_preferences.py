@@ -5,6 +5,9 @@ import xbmcgui
 
 # key: (default, choices, Arabic label, English label)
 OPTIONS = {
+    'homeui_show_clock': ('true', None, 'الساعة في الشريط', 'Clock in the top bar'),
+    'alerts_enabled': ('true', None, 'التنبيهات وزر الجرس', 'Alerts and bell button'),
+    'continue_show_provider': ('true', None, 'مصدر العمل في متابعة المشاهدة', 'Source name on Continue Watching cards'),
     'homeui_folder_view': ('catalogs', ('rows', 'catalogs'), 'طريقة فتح الكوليكشن', 'Open collections as'),
     'homeui_follow_works': ('false', None, 'توصيات الأعمال في صف تابع', 'Dependent rows for title recommendations'),
     'homeui_follow_rows': ('false', None, 'الصفوف التابعة عند الوقوف', 'Dependent rows on focus'),
@@ -79,7 +82,7 @@ OPTIONS = {
     'player_capsule': ('true', None, 'بطاقة التصنيف عند التشغيل', 'Rating card at the start'),
     'player_capsule_when': ('both', ('start', 'both', 'ok'), 'متى تظهر البطاقة', 'When the card shows'),
     'player_capsule_place': ('top_left', ('top_left', 'top_center', 'top_right'), 'مكان البطاقة', 'Card place'),
-    'player_capsule_time': ('6', ('4', '6', '10'), 'مدة البطاقة', 'Card time'),
+    'player_capsule_time': ('6', ('4', '6', '10', '15', '20', '30'), 'مدة البطاقة', 'Card time'),
     'player_logo_size': ('normal', ('small', 'normal', 'large'), 'حجم شعار العمل (Clear logo)', 'Clear logo size'),
     'player_show_plot': ('true', None, 'النبذة في المشغّل', 'Plot in player'),
     'player_plot_size': ('normal', ('small', 'normal', 'large'), 'حجم خط الوصف (Plot)', 'Plot text size'),
@@ -162,6 +165,7 @@ DISPLAY_ONLY = frozenset(('homeui_title_poster', 'homeui_startup_splash')) | fro
 # Source/player choices affect the next handoff, not catalog contents. The
 # service already invalidates settings and publishes player properties first.
 DISPLAY_ONLY |= frozenset(('homeui_show_row_source', 'homeui_title_style', 'homeui_background_style', 'homeui_poster_scale', 'homeui_layout_mode', 'homeui_nav_position', 'remember_last_source', 'source_resolution_mode',
+    'homeui_show_clock', 'alerts_enabled', 'continue_show_provider',
     'playback_open_mode', 'quick_same_source_play', 'continue_known_source_direct',
     'library_playback_mode', 'tmdbh_auto_play_first', 'tmdbh_poster_picker',
     'source_dedup_mode', 'quality_profile', 'min_quality', 'hide_cam_ts',
@@ -400,14 +404,22 @@ def sync_skin_place(reason='settings'):
             applied = dict((k, xbmc.getInfoLabel('Skin.String(%s)' % k) or empty[k]) for k in want)
             _remember_applied(applied)
         stale = [(k, v) for k, v in want.items() if applied.get(k, empty[k]) != v]
+        win = xbmcgui.Window(10000)
         if not stale:
+            win.clearProperty('dexhub.skin_strings.pending')
+            return False
+        win.setProperty('dexhub.skin_strings.pending', str(reason))
+        # The settings/appearance dialog is still executing this callback.
+        # Tearing it down with ReloadSkin can deadlock Kodi's GUI thread.
+        # The existing service worker retries once the user is back at Home.
+        if (xbmcgui.getCurrentWindowId() != 10000 or
+                xbmc.getCondVisibility('System.HasActiveModalDialog')):
             return False
         if xbmc.Player().isPlayingVideo():
             # v5.10.151: never reload the skin under a playing video (Kodi
             # pauses it and leaves the player for the reload); the next
             # settings change after playback does it
             return False
-        win = xbmcgui.Window(10000)
         import time
         try:
             last = float(win.getProperty('dexhub.skin_strings.reload') or 0)
@@ -421,6 +433,7 @@ def sync_skin_place(reason='settings'):
         applied.update(dict(stale))
         _remember_applied(applied)
         win.setProperty('dexhub.skin_strings.reload', '%.0f' % time.time())
+        win.clearProperty('dexhub.skin_strings.pending')
         xbmc.log('[DexHub] skin strings: %s changed (%s): reloading the skin' % (
             ', '.join('%s=%s' % kv for kv in stale), reason), xbmc.LOGINFO)
         xbmc.executebuiltin('ReloadSkin()')
@@ -486,6 +499,12 @@ def set_value(key, selected):
             _skin_follows()
         except Exception:
             pass
+    if key == 'continue_show_provider':
+        from .progress_events import changed
+        changed()
+    if key == 'alerts_enabled':
+        from . import alerts_prefs
+        alerts_prefs._MEMO['at'] = 0.0
     if key in ('player_osd_design', 'player_title_actions'):
         # v5.10.310: these two are read when the skin loads
         sync_skin_place('you changed %s' % key)
@@ -556,6 +575,8 @@ def edit(key, txt):
         'aura': txt('Aura · زجاج فوق الخلفية وتفاصيل الملف', 'Aura · glass over the artwork, file details'),
     }
     shown = [labels.get(v, v + txt(' ثوانٍ', ' seconds') if key.endswith(('delay', 'interval')) else v) for v in choices]
+    if key == 'player_capsule_time':
+        shown = [v + txt(' ثانية', ' seconds') for v in choices]
     if key == 'player_badges_opacity':  # v5.10.286
         shown = [v + '%' for v in choices]
     if key.startswith('player_osd_'):  # v5.10.298, v5.10.302: every player look key
