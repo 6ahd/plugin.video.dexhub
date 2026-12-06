@@ -1,4 +1,5 @@
 5.10.633
+Simkl: persist watched films and exact episode events that were never played in Dex Hub; refresh cached movie checkmarks after imports; keep newer local rewatches and original remote dates. History imports no longer stop after 1000 titles, and episode progress reads are scoped to the opened title.
 IMDb trailers: send the IMDb web client header; retry old refused lookups and isolate profile caches.
 Appearance: defer skin reloads until dialogs close; open Kodi settings without synchronous GUI waits.
 Library: refresh saved-library rows after successful changes, including an empty provider snapshot.

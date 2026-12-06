@@ -1493,6 +1493,10 @@ class Worker(object):
         """Continue Watching, Next Up and the other progress rows, after
         playback (also when empty and off the Home: a first play brings them)."""
         from . import rows
+        from .. import profile_scope
+        rows._WATCHED.pop(profile_scope.key(), None)
+        rows._PROGRESS.pop(profile_scope.key(), None)
+        seen, begun = rows._watched_index(), rows._progress_index()
         shown = C.prop('dhs.tab') or 'all'
         for tab in sorted(C.TABS, key=lambda name: name != shown):
             # v5.10.540: the tab on screen, and its own rows first. Continue
@@ -1501,6 +1505,20 @@ class Worker(object):
             for spec in sorted(rows.load_specs(tab), key=lambda row: not row.get('own')):
                 if self.stopped():
                     return
+                if not spec.get('progress') and not spec.get('own'):
+                    path = C.row_file(tab, spec['id'])
+                    with C.file_lock(path):
+                        before = C.read_row(path)
+                        if before:
+                            items = rows.watched_marks(before.get('items') or [], seen, begun)
+                            digest = C.content_hash(items)
+                            if digest != before.get('h'):
+                                data = dict(before, items=items, h=digest)
+                                C.write_json(path, data)
+                            else:
+                                data = None
+                    if before and data:
+                        self.changed(tab, spec['id'], spec, before, data)
                 if spec.get('progress') or spec.get('own'):
                     own_here = bool(spec.get('own')) and tab == shown
                     if (self.mode == 'dexhub' and not own_here

@@ -106,6 +106,7 @@ def _ensure_db():
             conn.execute('CREATE INDEX IF NOT EXISTS idx_nextup_hidden_group ON nextup_hidden(group_id)')
             conn.execute('CREATE INDEX IF NOT EXISTS idx_playback_updated ON playback(updated_at DESC)')
             conn.execute('CREATE INDEX IF NOT EXISTS idx_playback_percent ON playback(percent)')
+            conn.execute('CREATE INDEX IF NOT EXISTS idx_playback_canonical ON playback(canonical_id)')
             conn.execute('CREATE INDEX IF NOT EXISTS idx_playback_imdb ON playback(imdb_id, updated_at DESC)')
             conn.execute('CREATE INDEX IF NOT EXISTS idx_playback_tmdb ON playback(tmdb_id, updated_at DESC)')
             conn.execute('CREATE INDEX IF NOT EXISTS idx_playback_show_tmdb ON playback(show_tmdb_id, season, episode, updated_at DESC)')
@@ -381,23 +382,27 @@ def list_continue_items(limit=50):
 
 
 @_scope.bound
-def list_finished_items(limit=400):
+def list_finished_items(limit=400, media_types=None):
     """v5.10.236: the titles finished lately (watched percent, or a watched
     event): Continue Watching leaves out an older half-way row of the same
     episode or film kept under another id or by another service."""
     _ensure_db()
     conn = _connect()
-    rows = conn.execute(
-        """
+    sql = """
         SELECT media_type, canonical_id, video_id, season, episode, updated_at,
                tmdb_id, imdb_id, show_tmdb_id, title, show_title, native_server_id
         FROM playback
-        WHERE NOT (""" + WATCHED_SQL + """) OR LOWER(COALESCE(event_type,'')) IN ('watched', 'finished')
-        ORDER BY updated_at DESC
-        LIMIT ?
-        """,
-        (int(limit or 400),),
-    ).fetchall()
+        WHERE (NOT (""" + WATCHED_SQL + """) OR LOWER(COALESCE(event_type,'')) IN ('watched', 'finished'))
+        """
+    params = []
+    if media_types:
+        sql += ' AND media_type IN (%s)' % ','.join('?' for _ in media_types)
+        params.extend(media_types)
+    sql += ' ORDER BY updated_at DESC'
+    if limit:
+        sql += ' LIMIT ?'
+        params.append(int(limit))
+    rows = conn.execute(sql, params).fetchall()
     conn.close()
     return [{'media_type': r[0], 'canonical_id': r[1], 'video_id': r[2], 'season': r[3], 'episode': r[4],
              'updated_at': r[5], 'tmdb_id': r[6], 'imdb_id': r[7], 'show_tmdb_id': r[8],
@@ -447,7 +452,8 @@ def set_names(items):
 
 
 @_scope.bound
-def list_recent_items(limit=200, media_types=None, include_watched=True):
+def list_recent_items(limit=200, media_types=None, include_watched=True,
+                      canonical_id='', imdb_id='', tmdb_id=''):
     """Return recent playback rows without forcing the Continue Watching filter.
 
     Used by Next Up and diagnostics where fully watched episodes must remain
@@ -464,6 +470,15 @@ def list_recent_items(limit=200, media_types=None, include_watched=True):
             params.extend(mts)
     if not include_watched:
         where.append(WATCHED_SQL)
+    identities, identity_values = [], []
+    for name, value in (('canonical_id', canonical_id), ('imdb_id', imdb_id),
+                        ('tmdb_id', tmdb_id), ('show_tmdb_id', tmdb_id)):
+        if value:
+            identities.append(name + '=?')
+            identity_values.append(str(value))
+    if identities:
+        where.append('(' + ' OR '.join(identities) + ')')
+        params.extend(identity_values)
     sql = """
         SELECT media_type, canonical_id, video_id, title, provider_name, poster, background, clearlogo,
                season, episode, position, duration, percent, updated_at, event_type, stream_url,
@@ -473,8 +488,10 @@ def list_recent_items(limit=200, media_types=None, include_watched=True):
     """
     if where:
         sql += ' WHERE ' + ' AND '.join(where)
-    sql += " ORDER BY updated_at DESC, title COLLATE NOCASE ASC, canonical_id ASC, video_id ASC LIMIT ?"
-    params.append(int(limit or 200))
+    sql += " ORDER BY updated_at DESC, title COLLATE NOCASE ASC, canonical_id ASC, video_id ASC"
+    if limit:
+        sql += ' LIMIT ?'
+        params.append(int(limit))
     rows = conn.execute(sql, tuple(params)).fetchall()
     conn.close()
     out = []
@@ -845,6 +862,8 @@ def mark_remote_watched(entries):
         try:
             for row in entries:
                 canonical = row.get('canonical_id') or ''
+                if not canonical:
+                    continue
                 aliases, values = ['canonical_id=?'], [canonical]
                 for name in ('imdb_id', 'tmdb_id', 'tvdb_id'):
                     value = str(row.get(name) or '').strip()
@@ -854,14 +873,29 @@ def mark_remote_watched(entries):
                         if name == 'tmdb_id' and row.get('media_type') == 'series':
                             aliases.append('show_tmdb_id=?')
                             values.append(value)
-                where = '(' + ' OR '.join(aliases) + ') AND COALESCE(percent,0)<100'
+                identity = '(' + ' OR '.join(aliases) + ')'
                 series = row.get('media_type') == 'series'
                 if series:
-                    where += " AND media_type IN ('series','show','tv','anime','episode') AND season=? AND episode=?"
+                    if row.get('season') is None or not row.get('episode'):
+                        continue
+                    identity += " AND media_type IN ('series','show','tv','anime','episode') AND season=? AND episode=?"
                     values.extend([row['season'], row['episode']])
                 else:
-                    where += " AND media_type IN ('movie','movies','')"
+                    identity += " AND media_type IN ('movie','movies','')"
                 stamp = int(row.get('watched_at') or 0)
+                existing = conn.execute('SELECT 1 FROM playback WHERE ' + identity + ' LIMIT 1', values).fetchone()
+                if not existing:
+                    # A title watched on Simkl may never have been played here.
+                    # Persist that exact event without pushing it back as a local edit.
+                    event = dict(row, media_type='series' if series else 'movie',
+                                 video_id=('%s:%s:%s' % (canonical, row['season'], row['episode'])) if series else canonical,
+                                 provider_name='Simkl', percent=100.0, event_type='watched', ext_updated_at=stamp)
+                    params = list(_upsert_params(conn, event))
+                    params[15] = stamp  # an unknown remote date stays unknown, never "now"
+                    conn.execute(_UPSERT_SQL, params)
+                    counts[1 if series else 0] += 1
+                    continue
+                where = identity + ' AND COALESCE(percent,0)<100'
                 if stamp > 0:
                     where += ' AND updated_at<=?'
                     values.append(stamp)
@@ -870,7 +904,7 @@ def mark_remote_watched(entries):
                     # pause is stale. Only clear old synthetic suggestions.
                     where += " AND provider_name='Simkl' AND COALESCE(position,0)=0 AND COALESCE(percent,0)=0"
                 cursor = conn.execute(
-                    'UPDATE playback SET percent=100.0, updated_at=CASE WHEN ?>0 THEN ? ELSE updated_at END WHERE ' + where,
+                    "UPDATE playback SET percent=100.0, event_type='watched', updated_at=CASE WHEN ?>0 THEN ? ELSE updated_at END WHERE " + where,
                     [stamp, stamp] + values)
                 counts[1 if series else 0] += max(0, cursor.rowcount)
             conn.commit()
@@ -879,4 +913,7 @@ def mark_remote_watched(entries):
             raise
         finally:
             conn.close()
+    if any(counts):
+        from ..progress_events import changed
+        changed()
     return tuple(counts)

@@ -609,7 +609,7 @@ def _canonical_for(ids):
     return ''
 
 
-def import_watched(limit=1000, force=False):
+def import_watched(limit=0, force=False):
     """Import only episodes actually returned in Simkl's watched history.
 
     History is seeded once, then updated through activity-gated deltas. Remote
@@ -621,17 +621,20 @@ def import_watched(limit=1000, force=False):
     states = {kind: _snapshot_for_kind(kind, need_episodes=(kind != 'movies'))
               for kind in ('shows', 'movies', 'anime')}
     signature = tuple((kind, states[kind]['stamp']) for kind in KINDS)
-    account = _account_key()
+    from . import profile_scope
+    account = (profile_scope.key(), _account_key())
     if not force and _HISTORY_IMPORTED.get(account) == signature:
         return 0, 0
     events = []
     for kind in KINDS:
-        for row in states[kind]['rows'][:max(1, int(limit))]:
+        history = states[kind]['rows']
+        for row in (history[:max(1, int(limit))] if limit else history):
             ids = row.get('ids') or {}
             canonical = _canonical_for(ids)
             if not canonical:
                 continue
-            base = {'canonical_id': canonical, 'imdb_id': ids.get('imdb') or '',
+            base = {'canonical_id': canonical, 'title': row.get('title') or '', 'poster': row.get('poster') or '',
+                    'imdb_id': ids.get('imdb') or '',
                     'tmdb_id': ids.get('tmdb') or '', 'tvdb_id': ids.get('tvdb') or ''}
             if kind == 'movies':
                 if row.get('_status') == 'completed':
@@ -654,6 +657,10 @@ def import_watched(limit=1000, force=False):
                     events.append(dict(base, media_type='series', season=season, episode=episode,
                                        watched_at=_trakt._parse_trakt_ts(episode_row.get('watched_at'))))
     result = playback_store.mark_remote_watched(events)
+    if not any(result):
+        # Cached cards may still predate the imported history after a restart.
+        from .progress_events import changed
+        changed()
     _HISTORY_IMPORTED[account] = signature
     return result
 
