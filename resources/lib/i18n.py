@@ -4100,3 +4100,12 @@ STRINGS.update({  # v5.10.597: Control Centre
 
 # v5.10.610: the temporary skin installs a missing skin first
 STRINGS.setdefault('ما قدرت أثبت سكين Dex Hub، فتحت Dex Hub بدونه', "Couldn't install the Dex Hub skin; Dex Hub opened without it")
+
+STRINGS.update({
+    'الساعة في الشريط': 'Clock in the top bar',
+    'إظهار الساعة أو إخفاؤها بدون تغيير ترتيب الأقسام': 'Show or hide the clock without changing section order',
+    'التنبيهات وزر الجرس': 'Alerts and bell button',
+    'إخفاء الجرس وإيقاف تنبيهات Dex Hub': 'Hide the bell and disable Dex Hub alerts',
+    'مصدر العمل في متابعة المشاهدة': 'Source name on Continue Watching cards',
+    'إظهار اسم المصدر تحت بطاقة العمل أو إخفاؤه': 'Show or hide the source name below a title card',
+})

@@ -140,6 +140,7 @@ class Worker(object):
         self._republish_token = C.prop(C.PROP_REPUBLISH)
         self._progress_token = C.prop('dhs.progress.changed')
         self._progress_action_token = C.prop('dhs.progress.action')
+        self._favorites_token = ''
         self._playing = False
         self._real_since = 0.0
         self._progress_due = 0.0
@@ -430,6 +431,10 @@ class Worker(object):
                 except Exception:
                     C.log('theme:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
             self.watch_playback()
+            favorites_token = C.prop('dhs.favorites.changed')
+            if favorites_token and favorites_token != self._favorites_token:
+                self._favorites_token = favorites_token
+                self.refresh_favorites(favorites_token)
             now = time.time()
             self._check_progress_actions(now)
             if self._progress_due and now >= self._progress_due:
@@ -469,6 +474,9 @@ class Worker(object):
                 self.heal()
             from ..home_preferences import apply_pending_scale
             apply_pending_scale()
+            if C.prop('dexhub.skin_strings.pending'):
+                from ..ui_preferences import sync_skin_place
+                sync_skin_place('appearance dialog closed')
             if self.events.settings_changed:
                 self.events.settings_changed = False
                 self.apply_settings()
@@ -1455,10 +1463,40 @@ class Worker(object):
             self._manual_progress_refresh = False
         return True
 
+    def refresh_favorites(self, token):
+        """An imported library must not wait out a cached empty catalog."""
+        import json
+        from .. import profile_scope
+        from . import rows
+        try:
+            if json.loads(token).get('scope') != profile_scope.key():
+                return
+        except (ValueError, TypeError, AttributeError):
+            return
+        rows.publish(tabs=('library',), reason='saved library changed')
+        shown = C.prop('dhs.tab') or 'all'
+        for tab in sorted(C.TABS, key=lambda value: value != shown):
+            for spec in rows.load_specs(tab):
+                if (spec.get('params') or {}).get('action') not in ('favorites', 'lib_favs', 'lib_watchlist'):
+                    continue
+                path = C.row_file(tab, spec['id'])
+                with C.file_lock(path):
+                    data = C.read_json(path)
+                    if data:
+                        data['t'] = 0
+                        data.pop('fails', None)
+                        C.write_json(path, data)
+                if tab == shown and not self.player.isPlayingVideo():
+                    self.refresh(tab, spec['id'], spec)
+
     def refresh_progress(self):
         """Continue Watching, Next Up and the other progress rows, after
         playback (also when empty and off the Home: a first play brings them)."""
         from . import rows
+        from .. import profile_scope
+        rows._WATCHED.pop(profile_scope.key(), None)
+        rows._PROGRESS.pop(profile_scope.key(), None)
+        seen, begun = rows._watched_index(), rows._progress_index()
         shown = C.prop('dhs.tab') or 'all'
         for tab in sorted(C.TABS, key=lambda name: name != shown):
             # v5.10.540: the tab on screen, and its own rows first. Continue
@@ -1467,6 +1505,20 @@ class Worker(object):
             for spec in sorted(rows.load_specs(tab), key=lambda row: not row.get('own')):
                 if self.stopped():
                     return
+                if not spec.get('progress') and not spec.get('own'):
+                    path = C.row_file(tab, spec['id'])
+                    with C.file_lock(path):
+                        before = C.read_row(path)
+                        if before:
+                            items = rows.watched_marks(before.get('items') or [], seen, begun)
+                            digest = C.content_hash(items)
+                            if digest != before.get('h'):
+                                data = dict(before, items=items, h=digest)
+                                C.write_json(path, data)
+                            else:
+                                data = None
+                    if before and data:
+                        self.changed(tab, spec['id'], spec, before, data)
                 if spec.get('progress') or spec.get('own'):
                     own_here = bool(spec.get('own')) and tab == shown
                     if (self.mode == 'dexhub' and not own_here

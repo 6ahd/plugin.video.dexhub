@@ -48,7 +48,8 @@ def values():
 
 
 def on(key):
-    return values().get(key, True)
+    from .ui_preferences import enabled
+    return enabled('alerts_enabled') and values().get(key, True)
 
 
 def notice_on(kind):
@@ -56,11 +57,12 @@ def notice_on(kind):
     for key, kinds in COVERS.items():
         if kind in kinds:
             return on(key)
-    return True
+    from .ui_preferences import enabled
+    return enabled('alerts_enabled')
 
 
 def toggle(key):
-    value = not on(key)
+    value = not values().get(key, True)
     _addon().setSetting('alerts_%s' % key, 'true' if value else 'false')
     _MEMO['at'] = 0.0
     return value

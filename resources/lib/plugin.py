@@ -20120,6 +20120,11 @@ def _cw_show_source_facts():
         return True
 
 
+def _cw_source_label(row, facts):
+    from .ui_preferences import enabled
+    return (facts.get('label2') or row.get('provider_name') or '') if enabled('continue_show_provider') else ''
+
+
 def _cw_source_facts(row):
     """Where a Continue Watching row lives: server, library, quality, size, folder.
 
@@ -21412,7 +21417,7 @@ def continue_watching(page='0'):
         for _key, _value in _facts['props'].items():
             properties['dexhub.' + _key] = _value
         add_item(display_title, path, is_folder=path_is_folder, info=info, art=art, properties=properties, context_menu=context_menu,
-                 label2=_facts['label2'] or row.get('provider_name') or '')
+                 label2=_cw_source_label(row, _facts))
     if has_more:
         add_item(
             'المزيد',

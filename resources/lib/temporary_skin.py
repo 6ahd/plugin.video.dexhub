@@ -175,9 +175,11 @@ def recover():
 
 def open_kodi_addons():
     import xbmc
-    if leave():xbmc.executebuiltin('ActivateWindow(AddonBrowser)',wait=True)
+    xbmc.executebuiltin('Dialog.Close(all,true)')
+    if leave():xbmc.executebuiltin('ActivateWindow(AddonBrowser)')
 
 
 def open_kodi_settings():
     import xbmc
-    if leave():xbmc.executebuiltin('ActivateWindow(Settings)',wait=True)
+    xbmc.executebuiltin('Dialog.Close(all,true)')
+    if leave():xbmc.executebuiltin('ActivateWindow(Settings)')

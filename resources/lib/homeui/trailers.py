@@ -26,6 +26,7 @@ import re
 import threading
 import time
 from urllib.request import Request, urlopen
+from urllib.error import HTTPError
 
 ENDPOINT = 'https://api.graphql.imdb.com/'
 _HEADERS = {
@@ -35,6 +36,7 @@ _HEADERS = {
     'Origin': 'https://www.imdb.com',
     'Content-Type': 'application/json',
     'Accept': 'application/json',
+    'x-imdb-client-name': 'imdb-web-next',
 }
 _IMDB_RE = re.compile(r'^tt\d{5,10}$')
 _VIDEO_RE = re.compile(r'^vi\d{5,12}$')
@@ -44,8 +46,8 @@ _HEIGHTS = {'DEF_2160p': 2160, 'DEF_1080p': 1080, 'DEF_720p': 720,
 _URL_TTL = 20 * 60
 # v5.10.621 (issue #30): IMDb answers some networks with 403 for every title (a Mac on Kodi 21,
 # Nov 2026): the trailer comes from TMDb's YouTube list then, and IMDb is not asked again for a while
-_REFUSED_FOR = 6 * 3600
-_IMDB_REFUSED = {'until': 0.0}
+_REFUSED_FOR = 15 * 60
+_CLIENT_REV = 1
 _YT_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
 _PLEX_RES = {'4k': 2160, '2160': 2160, '1080': 1080, '720': 720, '576': 576, '480': 480, 'sd': 360}
 _REGIONAL = re.compile(r'\((?:[^)]*\b)?(?:uk|australia|international|canada|india|in|nz|ireland)\b')
@@ -161,6 +163,13 @@ class TrailerResolver(object):
             # throttled IMDb answer could put them there for a day)
             data = dict((k, v) for k, v in data.items() if not (isinstance(v, dict) and v.get('none')))
             data['_v374'] = {'t': 4102444800}     # a dict, kept by the trimming (newest first)
+        if not isinstance(data.get('_imdb_client'), dict) or data['_imdb_client'].get('v') != _CLIENT_REV:
+            # The old client header was refused for every title. Do not let
+            # its persisted six-hour block or negative entries mask recovery.
+            data = {k: v for k, v in data.items()
+                    if k != '_imdb_refused' and not (isinstance(v, dict) and v.get('none'))}
+            data['_imdb_client'] = {'v': _CLIENT_REV, 't': 4102444800}
+            _DIRTY.add(self._path)
         _DISK[self._path] = data
         return data
 
@@ -176,7 +185,6 @@ class TrailerResolver(object):
                 self._save_locked()
 
     def _save_locked(self):
-        _DIRTY.discard(self._path)
         _SAVED_AT[self._path] = time.monotonic()
         try:
             os.makedirs(os.path.dirname(self._path), exist_ok=True)
@@ -190,6 +198,7 @@ class TrailerResolver(object):
             with open(tmp, 'w', encoding='utf-8') as handle:
                 json.dump(data, handle, separators=(',', ':'))
             os.replace(tmp, self._path)
+            _DIRTY.discard(self._path)
         except Exception:
             pass
 
@@ -199,7 +208,7 @@ class TrailerResolver(object):
         return '%s:%s' % (imdb_id, season or '')
 
     def _mem_key(self, key):
-        return '%s|%d' % (key, self._quality)
+        return '%s|%s|%d' % (os.path.abspath(self._path), key, self._quality)
 
     def cached(self, imdb_id, season=None):
         """(known, stream): what is already known about the title, no network."""
@@ -265,14 +274,13 @@ class TrailerResolver(object):
             return None
         result = None
         self.last_error = ''
-        if not _IMDB_REFUSED['until']:
-            with self._lock:
-                _IMDB_REFUSED['until'] = float((self._load().get('_imdb_refused') or {}).get('until') or 0) or -1.0
         # v5.10.621: Plex's trailers first, for an account linked in Dex Hub (direct MP4, the IMDb
         # way: an answer in under a second, no YouTube add-on)
         result = self._plex(imdb_id, season, row, timeout)
         if not result:
-            refused = time.time() < _IMDB_REFUSED['until']
+            with self._lock:
+                until = float((self._load().get('_imdb_refused') or {}).get('until') or 0)
+            refused = time.time() < until
             try:
                 if refused:
                     raise ValueError('IMDb refused this network (403), asked again later')
@@ -286,21 +294,20 @@ class TrailerResolver(object):
                         break
                     except Exception as exc:
                         # v5.10.411: one more try after a network or IMDb hiccup (a refusal is none)
-                        if attempt or '403' in str(exc):
+                        if attempt or (isinstance(exc, HTTPError) and exc.code in (401, 403, 429)):
                             raise
                         self._log('trailer lookup for %s, trying again: %s' % (imdb_id, exc))
                         time.sleep(_RETRY_WAIT)
             except Exception as exc:
                 if not refused:
                     self._log('trailer lookup failed for %s: %s' % (imdb_id, exc))
-                    if '403' in str(exc):
-                        _IMDB_REFUSED['until'] = time.time() + _REFUSED_FOR
+                    if isinstance(exc, HTTPError) and exc.code == 403:
                         with self._lock:
                             # kept on disk: a Kodi start does not ask IMDb again first
-                            self._load()['_imdb_refused'] = {'until': _IMDB_REFUSED['until'], 't': 4102444800}
+                            self._load()['_imdb_refused'] = {'until': time.time() + _REFUSED_FOR, 't': 4102444800}
                             self._changed_locked()
                 # v5.10.598: why, for the log line of the page (a refusal is not "no trailer")
-                self.last_error = 'IMDb refused this network (403)' if '403' in str(exc) else str(exc)[:80]
+                self.last_error = 'IMDb refused this network (403)' if refused or (isinstance(exc, HTTPError) and exc.code == 403) else str(exc)[:80]
                 result = self._youtube(imdb_id, season, row, timeout)
                 if not result:
                     # Network trouble is not "no trailer": keep no negative entry.
@@ -354,6 +361,9 @@ class TrailerResolver(object):
                 packed = self._pack(trailer) if trailer.get('playbackURLs') else None
                 if packed:
                     return packed
+            except HTTPError as exc:
+                if exc.code in (401, 403, 429):
+                    raise
             except Exception:
                 pass
         data = self._request(_Q_STRIP, {'id': imdb_id}, timeout=timeout)

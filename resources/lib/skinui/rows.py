@@ -635,8 +635,9 @@ def _fetch_marked(tab, row_id, spec, old, fresh, patience, started, stop=None):
             return old
         tiles, more = [], None
     had_titles = bool(old and old.get('items'))
+    local_library = (spec.get('params') or {}).get('action') in ('favorites', 'lib_favs', 'lib_watchlist')
     if (not tiles and had_titles and not gone and not (old or {}).get('choice_changed')
-            and not spec.get('own') and spec.get('kind') != 'collection'):
+            and not local_library and not spec.get('own') and spec.get('kind') != 'collection'):
         # a source that answers with nothing once (a timeout it swallowed,
         # a server waking up) does not empty a row that had titles: the
         # row stays until reads come back empty for EMPTY_GRACE
@@ -850,7 +851,7 @@ def _watched_index():
         pass
     try:
         from .. import playback_store
-        for row in playback_store.list_finished_items(limit=5000):
+        for row in playback_store.list_finished_items(limit=0, media_types=('movie', 'movies')):
             if str(row.get('media_type') or '') != 'movie':
                 continue
             for value in (row.get('tmdb_id'), row.get('imdb_id'), row.get('canonical_id')):
@@ -925,6 +926,22 @@ def _seen(tile, seen):
     return False
 
 
+def watched_marks(items, seen, begun):
+    """Refresh movie marks from local history without fetching their catalog again."""
+    updated = []
+    for item in items:
+        tile = dict(item.get('src') or {})
+        if (item.get('props') or {}).get('kind') == 'work' and tile.get('media_type') in ('movie', ''):
+            active = _begun(tile, begun)
+            done = _seen(tile, seen) and not active
+            history_mark = (item.get('props') or {}).get('dhs.watched_history') == '1'
+            if done or (item.get('watched') and (active or history_mark)):
+                item = dict(item, watched=bool(done), progress=0 if done else active)
+                item['props'] = dict(item.get('props') or {}, **{'dhs.watched_history': '1' if done else ''})
+        updated.append(item)
+    return updated
+
+
 ROW_ITEMS = 40          # titles a Home row holds (See all lists the rest)
 ENRICH_ITEMS = 200      # all stored titles, processed in interruptible batches of six
 
@@ -953,7 +970,7 @@ def _store(tab, spec, tiles, more, enriched=False, old=None, src=None):
     for tile in tiles or []:
         if len(items) >= limit:
             break
-        done = bool(seen) and _seen(tile, seen)
+        done = bool(seen) and _seen(tile, seen) and not _begun(tile, begun or {})
         if history and not int(tile.get('progress') or 0) and str(tile.get('media_type') or 'movie') == 'movie':
             done = True                      # every film of the history is watched
         if done and watched_mode == 'hide':
@@ -965,6 +982,8 @@ def _store(tab, spec, tiles, more, enriched=False, old=None, src=None):
             continue
         if done and marks:
             item['watched'] = True
+            if not tile.get('playcount'):
+                item.setdefault('props', {})['dhs.watched_history'] = '1'
         elif marks and not done and not item.get('progress'):
             pct = _begun(tile, begun)
             if pct:

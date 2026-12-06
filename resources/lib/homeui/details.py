@@ -967,13 +967,15 @@ class DetailsWindow(W._BaseWindow):
     # -------------------------------------------------------------- progress
     def _load_progress(self):
         out = {}
-        try:
-            from ..dexhub import playback_store as P
-            rows = P.list_recent_items(limit=2000, include_watched=True)
-        except Exception:
-            rows = []
         imdb = str(self.hero.get('imdb_id') or '')
         tmdb = str(self.tmdb_id or self.hero.get('tmdb_id') or '')
+        try:
+            from ..dexhub import playback_store as P
+            rows = P.list_recent_items(limit=0, include_watched=True,
+                media_types=('series', 'episode', 'anime', 'tv', 'show') if self.series else ('movie', 'movies', ''),
+                canonical_id=self.canonical, imdb_id=imdb, tmdb_id=tmdb) if (self.canonical or imdb or tmdb) else []
+        except Exception:
+            rows = []
         for row in rows:
             same = (row.get('canonical_id') == self.canonical
                     or (imdb and str(row.get('imdb_id') or '') == imdb)
