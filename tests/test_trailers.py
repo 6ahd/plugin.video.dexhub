@@ -85,8 +85,22 @@ class Trailers(unittest.TestCase):
         r=self.resolver(request=refused)
         self.assertIsNone(r.resolve('tt0133093'))
         self.assertEqual(len(self.calls),1)
-        self.assertLessEqual(r._load()['_imdb_refused']['until']-time.time(),901)
+        self.assertAlmostEqual(r._load()['_imdb_refused']['until']-time.time(),21600,delta=2)
         self.assertNotIn('tt0133093:', r._load())
+
+    def test_refused_network_falls_back_immediately_and_stays_blocked_for_six_hours(self):
+        def refused(*a, **kw):
+            err=HTTPError(self.m.ENDPOINT,403,'Forbidden',{},io.BytesIO())
+            self.addCleanup(err.close)
+            raise err
+        r=self.resolver(request=refused)
+        r._youtube=unittest.mock.Mock(return_value={'url':'https://video.example/youtube','mime':'video/mp4'})
+        with patch.object(self.m.time,'sleep') as sleep:
+            self.assertIsNotNone(r.resolve('tt0133093'))
+            self.assertIsNotNone(r.resolve('tt1375666'))
+        sleep.assert_not_called()
+        self.assertEqual(r._youtube.call_count,2)
+        self.assertEqual(self.m._REFUSED_FOR,21600)
 
     def test_word_403_in_unrelated_exception_is_not_network_block(self):
         def failure(*args, **kwargs):raise ValueError('invalid video 403123')

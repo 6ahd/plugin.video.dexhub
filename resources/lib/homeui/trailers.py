@@ -46,7 +46,7 @@ _HEIGHTS = {'DEF_2160p': 2160, 'DEF_1080p': 1080, 'DEF_720p': 720,
 _URL_TTL = 20 * 60
 # v5.10.621 (issue #30): IMDb answers some networks with 403 for every title (a Mac on Kodi 21,
 # Nov 2026): the trailer comes from TMDb's YouTube list then, and IMDb is not asked again for a while
-_REFUSED_FOR = 15 * 60
+_REFUSED_FOR = 6 * 3600
 _CLIENT_REV = 1
 _YT_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
 _PLEX_RES = {'4k': 2160, '2160': 2160, '1080': 1080, '720': 720, '576': 576, '480': 480, 'sd': 360}

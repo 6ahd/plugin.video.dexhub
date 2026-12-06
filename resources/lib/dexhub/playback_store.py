@@ -453,7 +453,7 @@ def set_names(items):
 
 @_scope.bound
 def list_recent_items(limit=200, media_types=None, include_watched=True,
-                      canonical_id='', imdb_id='', tmdb_id=''):
+                      canonical_id='', imdb_id='', tmdb_id='', include_remote_history=True):
     """Return recent playback rows without forcing the Continue Watching filter.
 
     Used by Next Up and diagnostics where fully watched episodes must remain
@@ -470,6 +470,12 @@ def list_recent_items(limit=200, media_types=None, include_watched=True,
             params.extend(mts)
     if not include_watched:
         where.append(WATCHED_SQL)
+    if not include_remote_history:
+        # Imported completions are evidence for checkmarks, not new activity.
+        # This also recognizes synthetic history rows written by 5.10.633.
+        where.append("NOT (LOWER(COALESCE(provider_name,''))='simkl' "
+                     "AND COALESCE(percent,0)>=100 AND COALESCE(position,0)=0 "
+                     "AND COALESCE(duration,0)=0 AND COALESCE(stream_url,'')='')")
     identities, identity_values = [], []
     for name, value in (('canonical_id', canonical_id), ('imdb_id', imdb_id),
                         ('tmdb_id', tmdb_id), ('show_tmdb_id', tmdb_id)):

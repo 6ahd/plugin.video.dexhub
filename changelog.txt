@@ -1,10 +1,3 @@
-5.10.633
-Simkl: persist watched films and exact episode events that were never played in Dex Hub; refresh cached movie checkmarks after imports; keep newer local rewatches and original remote dates. History imports no longer stop after 1000 titles, and episode progress reads are scoped to the opened title.
-IMDb trailers: send the IMDb web client header; retry old refused lookups and isolate profile caches.
-Appearance: defer skin reloads until dialogs close; open Kodi settings without synchronous GUI waits.
-Library: refresh saved-library rows after successful changes, including an empty provider snapshot.
-New controls: hide the top clock, alerts/bell, or Continue Watching source names. Rating card durations now include 15, 20 and 30 seconds; transient Parents Guide failures retry after one minute.
-
 5.10.610
 أول ما تفتح Dex Hub من أيقونته وسكين Dex Hub مو مثبت: يثبته لحاله ثم يفتح فيه كسكين مؤقت، بدل رسالة «ثبّت سكين Dex Hub أولًا». يثبته من المستودع اللي عندك، ولو ما عندك مستودع فيه السكين (ثبّت Dex Hub من ملف zip بس) ينزّله من مستودع DexWorld مباشرة. لو ما قدر يفتح Dex Hub بدونه، وما يحاول مرة ثانية لين تعيد تشغيل كودي.
 Opening Dex Hub from its icon with the Dex Hub skin not installed: it installs the skin and opens in it as the temporary skin, instead of saying "Install the Dex Hub skin first". The skin comes from your repositories, or straight from DexWorld's repository when none of them carries it (Dex Hub installed from its zip alone). When it cannot, Dex Hub opens without it and does not try again until Kodi restarts.
