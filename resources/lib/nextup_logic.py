@@ -9,6 +9,8 @@ from .nextup_state import Snapshot, coordinate, show_keys, watched, history, vis
 
 NEXTUP_CACHE_KEY = 'dexhub.nextup_cache'
 NEXTUP_CACHE_TS_KEY = 'dexhub.nextup_cache_ts'
+NEXTUP_CACHE_REV_KEY = 'dexhub.nextup_cache_rev'
+NEXTUP_CACHE_REV = 2
 SERIES_CACHE_TTL = 3600
 NEXTUP_CACHE_TTL = 600  # fresh for 10 min
 NEXTUP_STALE_TTL = 7 * 86400  # serve stale cache while refreshing in background
@@ -31,7 +33,7 @@ def _read_file_cache():
     try:
         with open(path, 'r', encoding='utf-8') as fh:
             data = json.load(fh)
-        items = data.get('items') if isinstance(data, dict) else None
+        items = data.get('items') if isinstance(data, dict) and data.get('rev') == NEXTUP_CACHE_REV else None
         ts = int(data.get('ts') or 0) if isinstance(data, dict) else 0
         if isinstance(items, list) and ts:
             return items, ts
@@ -49,7 +51,7 @@ def _write_file_cache(items):
         # rebuildable, but consistency means a corrupt next-up cache no
         # longer blocks the home screen on reload.
         from .dexhub.safe_io import write_json as _safe_write_json
-        _safe_write_json(path, {'ts': int(time.time()), 'items': items or []})
+        _safe_write_json(path, {'rev': NEXTUP_CACHE_REV, 'ts': int(time.time()), 'items': items or []})
     except Exception:
         pass
 
@@ -142,7 +144,7 @@ def _build_nextup_items(limit, trakt_mod, playback_store_mod, series_videos_load
     try:
         # Lower than the previous 300. We only need enough recent shows to fill
         # the visible NextUp screen; the large scan was the main delay on open.
-        activity_rows = playback_store_mod.list_recent_items(limit=max(40, min(120, limit * 2)), media_types=['series', 'anime', 'tv', 'show', 'episode'], include_watched=True) or []
+        activity_rows = playback_store_mod.list_recent_items(limit=max(40, min(120, limit * 2)), media_types=['series', 'anime', 'tv', 'show', 'episode'], include_watched=True, include_remote_history=False) or []
     except Exception:
         activity_rows = []
 
@@ -268,7 +270,7 @@ def nextup_items_cached(limit=40, *, window, trakt_mod, playback_store_mod, seri
         cached_ts = int(window.getProperty(NEXTUP_CACHE_TS_KEY) or '0')
     except Exception:
         cached_ts = 0
-    cached_raw = window.getProperty(NEXTUP_CACHE_KEY) or ''
+    cached_raw = (window.getProperty(NEXTUP_CACHE_KEY) or '') if window.getProperty(NEXTUP_CACHE_REV_KEY) == str(NEXTUP_CACHE_REV) else ''
     cached = None
     if cached_raw and cached_ts:
         try:
@@ -288,6 +290,7 @@ def nextup_items_cached(limit=40, *, window, trakt_mod, playback_store_mod, seri
             try:
                 window.setProperty(NEXTUP_CACHE_KEY, json.dumps(file_cached))
                 window.setProperty(NEXTUP_CACHE_TS_KEY, str(file_ts))
+                window.setProperty(NEXTUP_CACHE_REV_KEY, str(NEXTUP_CACHE_REV))
             except Exception:
                 pass
 
@@ -302,6 +305,7 @@ def nextup_items_cached(limit=40, *, window, trakt_mod, playback_store_mod, seri
             now = int(time.time())
             window.setProperty(NEXTUP_CACHE_KEY, json.dumps(fresh))
             window.setProperty(NEXTUP_CACHE_TS_KEY, str(now))
+            window.setProperty(NEXTUP_CACHE_REV_KEY, str(NEXTUP_CACHE_REV))
             _write_file_cache(fresh)
             # Refresh only progress shelves; never reload Home or its hero.
             from .skinui import common as C, board
@@ -328,6 +332,7 @@ def nextup_items_cached(limit=40, *, window, trakt_mod, playback_store_mod, seri
         now = int(time.time())
         window.setProperty(NEXTUP_CACHE_KEY, json.dumps(items))
         window.setProperty(NEXTUP_CACHE_TS_KEY, str(now))
+        window.setProperty(NEXTUP_CACHE_REV_KEY, str(NEXTUP_CACHE_REV))
         _write_file_cache(items)
     except Exception:
         pass

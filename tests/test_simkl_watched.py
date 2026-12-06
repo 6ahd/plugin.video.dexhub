@@ -1,5 +1,6 @@
 """Simkl history persists new titles and paints cached cards without remote writes."""
 import ast
+import json
 from contextlib import closing
 from pathlib import Path
 import re
@@ -55,6 +56,69 @@ class SimklWatched(unittest.TestCase):
         e={'canonical_id':'tt1234567','imdb_id':'tt1234567','media_type':'series','season':2,'episode':4,'watched_at':30}
         self.assertEqual(self.m.mark_remote_watched([e]),(0,1))
         r=self.rows()[0];self.assertEqual((r['season'],r['episode'],r['video_id']),(2,4,'tt1234567:2:4'))
+
+    def nextup(self):
+        import importlib.util
+        spec=importlib.util.spec_from_file_location('_nextupqa',LIB/'nextup_state.py')
+        state=importlib.util.module_from_spec(spec);spec.loader.exec_module(state)
+        env={name:getattr(state,name)for name in ('Snapshot','history','show_keys','coordinate')}
+        loader=Mock(return_value=[{'season':1,'episode':n,'id':'ep'+str(n)}for n in (1,2,3)])
+        m=functions('nextup_logic.py',['_build_nextup_items'],
+                    xbmc=NS(log=Mock(),LOGDEBUG=0),_scope=NS(capture=lambda f:f),**env)
+        self.m.nextup_history=lambda rows:self.m.list_recent_items(limit=0)
+        return m._build_nextup_items(10,NS(sync_enabled=lambda:False),self.m,loader),loader
+
+    def test_imported_history_keeps_checks_without_seeding_nextup(self):
+        self.m.mark_remote_watched([{'canonical_id':'tt1234567','media_type':'series',
+            'season':1,'episode':1,'watched_at':100}])
+        items,loader=self.nextup()
+        self.assertEqual(items,[]);loader.assert_not_called()
+        self.assertEqual(self.rows()[0]['percent'],100)
+
+    def test_real_playback_still_seeds_nextup_and_imports_skip_watched_episodes(self):
+        self.put(cid='tt1234567',video='local:1',kind='series',season=1,episode=1,percent=100,imdb='tt1234567')
+        self.m.mark_remote_watched([{'canonical_id':'tt1234567','media_type':'series',
+            'season':1,'episode':2,'watched_at':200}])
+        items,loader=self.nextup()
+        self.assertEqual([(r['season'],r['episode'])for r in items],[(1,3)])
+        loader.assert_called_once()
+
+    def test_history_excluded_before_limit_does_not_crowd_out_local_activity(self):
+        self.put(cid='tt1234567',video='local:1',kind='series',season=1,episode=1,percent=100,imdb='tt1234567')
+        self.m.mark_remote_watched([{'canonical_id':'tt'+str(2000000+n),'media_type':'series',
+            'season':1,'episode':1,'watched_at':200+n}for n in range(200)])
+        rows=self.m.list_recent_items(limit=1,media_types=('series',),include_remote_history=False)
+        self.assertEqual([r['canonical_id']for r in rows],['tt1234567'])
+        self.assertEqual(len(self.m.list_recent_items(limit=0)),201)
+
+    def test_current_simkl_continue_suggestion_is_not_filtered(self):
+        self.put(cid='tt1234567',video='tt1234567:1:2',kind='series',season=1,episode=2,percent=0,provider='Simkl')
+        with closing(sqlite3.connect(self.db))as c:
+            c.execute('UPDATE playback SET position=0,duration=0');c.commit()
+        rows=self.m.list_recent_items(include_remote_history=False)
+        self.assertEqual(len(rows),1);self.assertEqual(rows[0]['percent'],0)
+
+    def test_legacy_nextup_disk_cache_is_rejected(self):
+        cache=Path(self.tmp.name)/'nextup.json'
+        cache.write_text(json.dumps({'ts':int(time.time()),'items':[{'title':'Old suggestion'}]}))
+        m=functions('nextup_logic.py',['_read_file_cache'],_cache_file_path=lambda:str(cache),json=json,NEXTUP_CACHE_REV=2)
+        self.assertEqual(m._read_file_cache(),(None,0))
+        cache.write_text(json.dumps({'rev':2,'ts':100,'items':[]}))
+        self.assertEqual(m._read_file_cache(),([],100))
+
+    def test_legacy_window_cache_is_rebuilt_once_then_reused(self):
+        props={'items':json.dumps([{'title':'Old suggestion'}]),'ts':str(int(time.time()))}
+        window=NS(getProperty=lambda k:props.get(k,''),setProperty=props.__setitem__)
+        build=Mock(return_value=[{'title':'Current suggestion'}])
+        m=functions('nextup_logic.py',['nextup_items_cached'],
+            NEXTUP_CACHE_KEY='items',NEXTUP_CACHE_TS_KEY='ts',NEXTUP_CACHE_REV_KEY='rev',NEXTUP_CACHE_REV=2,
+            NEXTUP_CACHE_TTL=600,NEXTUP_STALE_TTL=604800,json=json,time=time,
+            _read_file_cache=lambda:(None,0),_write_file_cache=Mock(),_build_nextup_items=build,
+            visible=lambda rows,store:rows,_scope=NS(require_current=Mock()))
+        for _ in range(2):
+            items=m.nextup_items_cached(window=window,trakt_mod=None,playback_store_mod=None,series_videos_loader=None)
+            self.assertEqual(items,[{'title':'Current suggestion'}])
+        build.assert_called_once();self.assertEqual(props['rev'],'2')
 
     def test_newer_local_rewatch_is_preserved_without_parallel_remote_row(self):
         self.put(cid='plex:123',video='plex:123',stamp=300)
