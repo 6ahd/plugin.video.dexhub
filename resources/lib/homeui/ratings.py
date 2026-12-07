@@ -329,3 +329,150 @@ def free_ratings(tmdb_id='', imdb_id='', media_type='movie', have=None):
         _FREE_CACHE.clear()
     _FREE_CACHE[key] = dict(out)
     return out
+
+
+# v5.10.636: the title page's Ratings section (one page only), the way Nuvio
+# Legacy 2.1 shows it (notasfontes.c, notasui.c): every source's score on one
+# 0..100 scale, their average, critics against audience, and a card per
+# source with its score as the site writes it, how far it is from the
+# average and a bar in the source's colour (a white mark at the average).
+# MDBList's own score is an average of the others: shown, never counted.
+SECTION_PREFIX = 'dhs.tp.rv.'
+SCALE = {'imdb': 10, 'tmdb': 10, 'trakt': 10, 'mal': 10, 'letterboxd': 5,
+         'rt_crit': 100, 'rt_aud': 100, 'metacritic': 100, 'mdblist': 100}
+CRITICS = ('rt_crit', 'metacritic')
+AGGREGATE = ('mdblist',)
+# the brand colours (Legacy's table), for the card's corner light and bar
+BRAND = {'imdb': 'FFF5C518', 'tmdb': 'FF01B4E4', 'rt_crit': 'FFFA320A', 'rt_aud': 'FFFA320A',
+         'metacritic': 'FFFFCC34', 'trakt': 'FFED1C24', 'letterboxd': 'FF40BCF4', 'mdblist': 'FF1FB5A8',
+         'mal': 'FF2E51A2'}
+# Rotten Tomatoes' own names for its two scores (the full name runs into the value on a card)
+CARD_NAMES = dict(NAMES, rt_crit='Tomatometer', rt_aud='Popcornmeter')
+
+
+def norm100(key, value):
+    """A score on 0..100 (0: none). A value above its own scale (5 % slack)
+    came as a percentage: read as one (Legacy's nf_norm100)."""
+    number = _number(value)
+    if number is None or number <= 0:
+        return 0
+    scale = SCALE.get(key, 100)
+    if scale != 100 and number > scale * 1.05:
+        return int(min(100, round(number)))
+    return int(min(100, int(number * 100.0 / scale + 0.5)))
+
+
+def _shown_value(key, value, score):
+    """The score as its site writes it: percentages for Rotten Tomatoes, TMDb
+    and Trakt, Metacritic and MDBList bare, Letterboxd out of 5."""
+    number = _number(value)
+    if number is None:
+        return ''
+    scale = SCALE.get(key, 100)
+    if key in ('rt_crit', 'rt_aud', 'tmdb', 'trakt') or (scale != 100 and number > scale * 1.05):
+        return '%d%%' % score
+    if key in ('metacritic', 'mdblist'):
+        return '%d' % score
+    if key == 'letterboxd':
+        return '%.1f/5' % number
+    return '%.1f' % number
+
+
+def _half_up(total, count):
+    return (total * 2 + count) // (count * 2)
+
+
+def summary(ratings):
+    """Legacy's nf_resumo: {'n', 'avg', 'low', 'high', 'critics', 'audience', 'diff'}
+    over the sources that count (not MDBList's own score); None without any."""
+    rows = [(key, norm100(key, (ratings or {}).get(key))) for key in ORDER if key not in AGGREGATE]
+    rows = [(key, score) for key, score in rows if score > 0]
+    if not rows:
+        return None
+    crit = [s for k, s in rows if k in CRITICS]
+    aud = [s for k, s in rows if k not in CRITICS]
+    out = {'n': len(rows), 'avg': _half_up(sum(s for _k, s in rows), len(rows)),
+           'low': min(rows, key=lambda r: r[1]), 'high': max(rows, key=lambda r: r[1]),
+           'critics': _half_up(sum(crit), len(crit)) if crit else -1,
+           'audience': _half_up(sum(aud), len(aud)) if aud else -1}
+    out['diff'] = out['audience'] - out['critics'] if crit and aud else None
+    return out
+
+
+def _logo(key, score):
+    if key == 'rt_crit':
+        return 'dexhub/ratings/%s.png' % ('rt_fresh' if score >= FRESH else 'rt_rotten')
+    if key == 'rt_aud':
+        return 'dexhub/ratings/%s.png' % ('rt_pop_fresh' if score >= FRESH else 'rt_pop_rotten')
+    return 'dexhub/ratings/%s.png' % key
+
+
+def section(ratings, title_id, tr=None):
+    """Window properties for the section (prefix dhs.tp.rv.): its title id
+    last of all (the skin shows the section while it names the page's title),
+    the summary card's lines and, per source, the card's value, name, logo,
+    distance from the average, bar and colour."""
+    tr = tr or (lambda ar, en: en)
+    P = SECTION_PREFIX
+    out = dict((P + name, '') for name in section_keys())
+    ratings = ratings or {}
+    shown = [key for key in ORDER if norm100(key, ratings.get(key)) > 0]
+    if not shown or not title_id:
+        return out
+    sm = summary(ratings)
+    avg = sm['avg'] if sm else 0
+    many = bool(sm and sm['n'] > 1)
+    for key in shown:
+        score = norm100(key, ratings.get(key))
+        out[P + key] = _shown_value(key, ratings.get(key), score)
+        out[P + key + '.name'] = CARD_NAMES.get(key, key)
+        out[P + key + '.logo'] = _logo(key, score)
+        out[P + key + '.fill'] = str(max(3, score))
+        out[P + key + '.color'] = BRAND.get(key, 'FFFFFFFF')
+        out[P + key + '.glow'] = '38' + BRAND.get(key, 'FFFFFFFF')[2:]
+        if many and key not in AGGREGATE:
+            d = score - avg
+            out[P + key + '.diff'] = '+%d' % d if d > 0 else ('−%d' % -d if d < 0 else '0')
+            out[P + key + '.tone'] = 'up' if d > 0 else ('down' if d < 0 else 'even')
+            out[P + key + '.mark'] = str(max(1, min(99, avg)))
+    out[P + 'head'] = tr('التقييمات', 'Ratings')
+    if sm:
+        out[P + 'avg'] = str(avg)
+        out[P + 'of'] = tr('من 100', 'out of 100')
+        out[P + 'count'] = (tr('متوسط %d مصادر', 'Average of %d sources') % sm['n'] if many
+                            else tr('مصدر واحد بس عنده تقييم', 'Only one source has a score'))
+        if sm['diff'] is not None:
+            out[P + 'critics'] = str(sm['critics'])
+            out[P + 'audience'] = str(sm['audience'])
+            out[P + 'critics.label'] = tr('النقاد', 'Critics')
+            out[P + 'audience.label'] = tr('الجمهور', 'Audience')
+            share = sm['critics'] * 100.0 / max(1, sm['critics'] + sm['audience'])
+            out[P + 'split'] = str(int(max(5, min(95, round(share)))))
+            gap = abs(sm['diff'])
+            if gap <= 3:
+                out[P + 'verdict'] = tr('النقاد والجمهور متفقين عليه', 'Critics and audience agree')
+            elif sm['diff'] > 0:
+                out[P + 'verdict'] = tr('الجمهور أعلى من النقاد بـ %d نقطة',
+                                        'The audience rates it %d points higher than critics') % gap
+            else:
+                out[P + 'verdict'] = tr('النقاد أعلى من الجمهور بـ %d نقطة',
+                                        'Critics rate it %d points higher than the audience') % gap
+        if many:
+            (lk, ls), (hk, hs) = sm['low'], sm['high']
+            out[P + 'range'] = tr('الأقل: %s %d  ·  الأعلى: %s %d', 'Lowest: %s %d  ·  Highest: %s %d') % (
+                CARD_NAMES.get(lk, lk), ls, CARD_NAMES.get(hk, hk), hs)
+    else:
+        out[P + 'count'] = tr('بس تقييم MDBList المجمّع وصل، ما فيه شي نقارنه',
+                              'Only the MDBList aggregate came; nothing to compare')
+    out[P + 'id'] = title_id
+    return out
+
+
+def section_keys():
+    """Every property name of the section (without the prefix), to clear them."""
+    names = ['id', 'head', 'avg', 'of', 'count', 'critics', 'audience', 'critics.label', 'audience.label',
+             'split', 'verdict', 'range']
+    for key in ORDER:
+        names += [key, key + '.name', key + '.logo', key + '.fill', key + '.color', key + '.glow', key + '.diff',
+                  key + '.tone', key + '.mark']
+    return names

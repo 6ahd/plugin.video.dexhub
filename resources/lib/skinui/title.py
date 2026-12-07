@@ -51,6 +51,8 @@ def clear_page(title_id):
         from ..homeui import ratings as RB
         for key in RB.props({}, prefix='dhs.tp.ratings.', limit=len(RB.ORDER)):
             home.clearProperty(key)
+        for key in RB.section_keys():               # v5.10.636: the Ratings section
+            home.clearProperty(RB.SECTION_PREFIX + key)
     except Exception:
         pass
 
@@ -568,6 +570,7 @@ class HeadlessTitle(object):
         from ..ui_preferences import enabled
         props.update(RB.props(self.hero.get('ratings') if enabled('metadata_badges') else {}, prefix='dhs.tp.ratings.',
                               limit=len(RB.ORDER)))
+        props.update(self._ratings_section())
         props.update(self._parents_guide())
         # v5.10.323: the time left as a bar in ten steps beside its line
         props['dhs.tp.pstep'] = self._progress_step(target)
@@ -610,6 +613,81 @@ class HeadlessTitle(object):
         C.set_prop('dhs.tp.id', self.title_id)
         self._warm_on_open()
         self._ai_plot()
+        self._ratings_later()
+
+    def _ratings_section(self):
+        """v5.10.636: the Ratings section's labels (homeui/ratings.section): a section of the
+        one page, or the Ratings tab's."""
+        from ..homeui import ratings as RB
+        from ..ui_preferences import enabled
+        from ..bar_sections import _t
+        on = enabled('metadata_badges')
+        if on:
+            # what the background asked already (kept on Home: the page is published again
+            # on every list it fills, and from a new interpreter)
+            kept = self._kept_ratings()
+            if kept:
+                merged = dict(self.hero.get('ratings') or {})
+                for key, value in kept.items():
+                    merged.setdefault(key, value)
+                self.hero['ratings'] = dict((key, merged[key]) for key in RB.ORDER if merged.get(key))
+        return RB.section(self.hero.get('ratings') if on else {}, self.title_id if on else '', tr=_t)
+
+    def _kept_ratings(self):
+        import json
+        try:
+            data = json.loads(C.home().getProperty('dhs.tp.rv.kept') or '{}')
+        except ValueError:
+            return {}
+        return data.get('r') or {} if data.get('id') == self.title_id else {}
+
+    def _ratings_later(self):
+        """v5.10.636: the section wants every source, not the few the caches had:
+        once per title, MDBList (with its key), Trakt, TMDb, IMDb and MyAnimeList are
+        asked in the background and the page's ratings follow a moment later."""
+        try:
+            from ..ui_preferences import enabled
+            home = C.home()
+            if not enabled('metadata_badges') or \
+                    home.getProperty('dhs.tp.rv.asked') == self.title_id or self._kept_ratings():
+                return
+            tmdb = str(self.tmdb_id or self.hero.get('tmdb_id') or '')
+            imdb = self._imdb() or ''
+            if not (tmdb.isdigit() or imdb.startswith('tt')):
+                return
+            home.setProperty('dhs.tp.rv.asked', self.title_id)
+            title_id, media = self.title_id, 'tv' if self.series else 'movie'
+            had = dict(self.hero.get('ratings') or {})
+
+            def later():
+                from ..homeui import ratings as RB
+                from ..bar_sections import _t
+                found = RB.collect(tmdb_id=tmdb if tmdb.isdigit() else '', imdb_id=imdb, media_type=media,
+                                   network=True, full=True)
+                merged = dict(had)
+                for key, value in found.items():
+                    merged.setdefault(key, value)
+                merged = dict((key, merged[key]) for key in RB.ORDER if merged.get(key))
+                import json
+                C.set_prop('dhs.tp.rv.kept', json.dumps({'id': title_id, 'r': merged}))
+                if merged == had or C.home().getProperty('dhs.tp.id') != title_id:
+                    return
+                self.hero['ratings'] = merged
+                for key, value in RB.props(merged, prefix='dhs.tp.ratings.', limit=len(RB.ORDER)).items():
+                    C.set_prop(key, value)
+                section = RB.section(merged, title_id, tr=_t)
+                rv_id = RB.SECTION_PREFIX + 'id'
+                C.set_prop(rv_id, '')
+                for key, value in section.items():
+                    if key != rv_id:
+                        C.set_prop(key, value)
+                C.set_prop(rv_id, section.get(rv_id) or '')
+                C.log('title ratings for %s: %s' % (title_id, ', '.join(sorted(merged))))
+            import threading
+            # not a daemon: a listing call that ends first still lets it finish (a few requests, 6 s each)
+            threading.Thread(target=later, name='DexHubTitleRatings').start()
+        except Exception as exc:
+            xbmc.log('[DexHub] title ratings: %s' % exc, xbmc.LOGWARNING)
 
     def _ai_plot(self):
         """v5.10.588: AI metadata translation: a story TMDb has only in another language is put
