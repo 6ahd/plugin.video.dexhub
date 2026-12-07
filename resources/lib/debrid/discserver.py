@@ -620,9 +620,12 @@ def link_answers(link, seconds=6):
 
 def offer_image(link, size=0, ident=''):
     """The bluray:// path that opens the Blu-ray image behind `link` in its menus, or ''
-    (not an image Dex Hub can read: a DVD, a damaged one, a link that gives no ranges)."""
-    if not accounts.option('disc_menus'):
-        return ''
+    (not an image Dex Hub can read: a DVD, a damaged one, a link that gives no ranges).
+
+    v5.10.635: always served (the option "Whole Blu-ray discs in their menus" is gone): Kodi's
+    own Blu-ray playback setting picks the menus or the main film (bdinfo.path). Off, it sent
+    an image to Kodi's udf:// reader, which took 4 minutes to the film and still opened the
+    menus when Kodi's setting was "Disc menu" (CoreELEC box, 7 Dec 2026)."""
     number = proc_port() or port()
     if not number:
         return ''
@@ -692,8 +695,6 @@ def offer(service_id, item_id, pool, chosen, kind='torrents'):
     """The bluray:// path that opens the disc of `chosen` in its menus, or '' (the file plays as it is).
 
     pool: the torrent's (or Usenet download's) files, each {'name', 'size', 'id'}."""
-    if not accounts.option('disc_menus'):
-        return ''
     root = root_of((chosen or {}).get('name'))
     number = port()
     if root is None or not number:

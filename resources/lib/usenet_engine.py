@@ -427,12 +427,6 @@ def disc_menu(url):
     found = _DISC_CLIP.match(str(url or '').split('|', 1)[0])
     if not found:
         return ''
-    try:
-        from .debrid import accounts
-        if not accounts.option('disc_menus'):
-            return ''
-    except Exception:
-        pass
     base = found.group(1)
     try:
         request = urllib.request.Request(base + 'BDMV/index.bdmv', method='HEAD')

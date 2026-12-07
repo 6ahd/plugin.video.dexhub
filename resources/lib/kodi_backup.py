@@ -20,6 +20,13 @@ the installed add-ons).
 A restore writes the files back into Kodi's home folder, then closes Kodi at
 once (without letting it save its settings over the restored ones): the next
 start is the restored Kodi.
+
+v5.10.635: the settings files (Kodi's guisettings.xml and its other userdata
+XML, every add-on's settings.xml) are written last, after the closing notice,
+and Kodi closes the moment they are written. Written first, as before, Kodi
+and the running add-ons kept saving their settings from memory while the rest
+of a full backup was written and the notice waited for OK, and a restored
+device came back without Kodi's settings (Dec 2026).
 """
 import json
 import os
@@ -204,6 +211,15 @@ def _safe(rel):
     return '/'.join(parts)
 
 
+def _late(rel):
+    """A settings file Kodi or a running add-on writes again from memory: restored last."""
+    low = rel.lower()
+    if not low.startswith('userdata/') or not low.endswith('.xml'):
+        return False
+    return low.count('/') == 1 or low.endswith(('/settings.xml', '/guisettings.xml')) or \
+        (low.startswith('userdata/profiles/') and low.count('/') == 3)
+
+
 def extract(path, root=None, progress=None, keep=None):
     """Write the ZIP's files under Kodi's home; (written, failed)."""
     root = root or home()
@@ -277,9 +293,8 @@ def restore(path=''):
         return False
     progress = xbmcgui.DialogProgress()
     progress.create(_t('استرجاع', 'Restore'), '')
-    written, failed = extract(local, progress=progress)
+    written, failed = extract(local, progress=progress, keep=lambda rel: not _late(rel))
     progress.close()
-    _remove(copied)
     missing = []
     if kind == 'settings':
         have = {a['id'] for a in installed_addons()}
@@ -290,9 +305,14 @@ def restore(path=''):
         note += _t('\n%d إضافة ناقصة، بنثبّتها من مستودعاتها لما يفتح كودي.',
                    '\n%d add-ons are missing; they are installed from their repositories when Kodi opens.') % len(missing)
     dialog.ok(_t('استرجاع', 'Restore'), _t('ترجّع %d ملف ✓', '%d files restored ✓') % written + note +
-              _t('\n\nكودي بيتسكّر الحين، افتحه من جديد.', '\n\nKodi closes now; open it again.'))
-    _log('restored %d files (%d failed) from a %s backup; closing Kodi' % (written, failed, kind))
-    # closed at once: a normal exit would write the current settings over the restored guisettings.xml
+              _t('\n\nلما تضغط OK نرجّع الإعدادات ويتسكّر كودي على طول، افتحه من جديد.',
+                 '\n\nPress OK: the settings are put back and Kodi closes at once; open it again.'))
+    # the settings last, then closed at once: Kodi and the add-ons still running write their
+    # settings from memory, over restored ones written earlier (or a normal exit would)
+    late, late_failed = extract(local, keep=_late)
+    _remove(copied)
+    _log('restored %d files and %d settings files (%d failed) from a %s backup; closing Kodi'
+         % (written, late, failed + late_failed, kind))
     os._exit(0)
 
 
