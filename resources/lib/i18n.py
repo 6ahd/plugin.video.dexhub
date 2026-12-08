@@ -4109,3 +4109,14 @@ STRINGS.update({
     'مصدر العمل في متابعة المشاهدة': 'Source name on Continue Watching cards',
     'إظهار اسم المصدر تحت بطاقة العمل أو إخفاؤه': 'Show or hide the source name below a title card',
 })
+
+STRINGS.update({  # v5.10.638: the focus look, its inside and its ring
+    'داخل داكن وحلقة بلون التحديد، مثل البروفايل': 'Dark inside, a ring in the focus colour, like the profile',
+    'داخل داكن وحلقة بيضاء': 'Dark inside, a white ring',
+    'داخل داكن وحلقة بلون العمل': "Dark inside, a ring in the title's colour",
+    'تعبئة بلون التحديد': 'Filled in the focus colour',
+    'تعبئة بيضاء مثل Nuvio': 'Filled white like Nuvio',
+    'تعبئة بلون العمل': "Filled in the title's colour",
+    'داخله وحلقته: داخل داكن وحلقة ملونة في الشريط مثل البروفايل، أو تعبئة بلون التحديد أو أبيض أو لون العمل':
+        "Its inside and its ring: dark inside with a coloured ring on the bar, like the profile, or filled in the focus colour, white or the title's colour",
+})
