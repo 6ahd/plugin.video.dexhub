@@ -1950,11 +1950,8 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             self._update_loading_state()
             return
         self._inited = True
-        try:
-            from .sources_loading import results_shown     # v5.10.448: the search screen goes now
-            results_shown()
-        except Exception:
-            pass
+        if not getattr(self, '_prism', False):
+            self._finish_loading_window()
         # v4.5.1: classic composition only — the search stopwatch stays for
         # the live summary strip.
         if not hasattr(self, '_search_t0'):
@@ -2034,13 +2031,13 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         _genre = _kodi_safe_meta_text(_genre_raw, '')
         _studio = _kodi_safe_meta_text(_studio_raw, '')
         # v5.10.105: the studios' logos replace their names when found
-        if self._show_studio_logos():
+        if not getattr(self, '_prism', False) and self._show_studio_logos():
             _studio = ''
         # v3.9.55: namespaced art property names. Always set, even
         # to empty, so we explicitly clear any leftover from a previous
         # session of the results window — this is the fix for the
         # "previous item's poster appears briefly" issue.
-        self.setProperty('dexhub.results.fanart', _fanart or '')
+        self._set_results_backdrop(_fanart)
         self._flix_backdrop(_fanart)
         self.setProperty('dexhub.results.clearlogo', _clearlogo or '')
         self._aura_tint(_fanart)
@@ -2083,6 +2080,8 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             log.silent('RESULTS_WIN', _silent_exc)
         self._build_filters()
         self._apply_filter('ALL')
+        if getattr(self, '_prism', False):
+            self._finish_loading_window()
         self._update_play_mode_label()
         self._update_subtitle_status(force=True)
         self.setProperty('loading_more', 'true' if self.session_key else 'false')
@@ -2096,6 +2095,15 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             self.setFocusId(2000)
         except Exception as _silent_exc:
             log.silent('RESULTS_WIN', _silent_exc)
+
+    @staticmethod
+    def _finish_loading_window():
+        try:
+            from .sources_loading import results_shown
+            results_shown()
+        except Exception:
+            pass
+
     def _nuvio_header(self, title):
         """v5.10.302: the left side of Nuvio TV's sources page: the show's
         name, then "S1 E3", the episode's name and its length, or for a film
@@ -2103,10 +2111,11 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         meta = self.meta or {}
         show = _kodi_safe_meta_text(meta.get('show_title') or meta.get('tvshowtitle') or '', '')
         self.setProperty('nv_title', show or title or '')
-        season = str(meta.get('season') or '').strip()
-        episode = str(meta.get('episode') or '').strip()
+        season = str(meta.get('season', '')).strip()
+        episode = str(meta.get('episode', '')).strip()
+        has_episode = season.isdecimal() and episode.isdecimal()
         l1 = l2 = l3 = ''
-        if season and episode and season != '-1':
+        if has_episode:
             l1 = 'S%s E%s' % (season.lstrip('0') or '0', episode.lstrip('0') or '0')
             name = (meta.get('episode_title') or meta.get('episode_name') or
                     (meta.get('title') if show and meta.get('title') != show else ''))
@@ -2136,7 +2145,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         self.setProperty('nv_l1', l1)
         self.setProperty('nv_l2', l2)
         self.setProperty('nv_l3', l3)
-        self.setProperty('nv_episode', '1' if l2 or (season and episode) else '')
+        self.setProperty('nv_episode', '1' if has_episode else '')
 
     def _show_studio_logos(self, rows=None):
         """Up to two studio logos in the header (v5.10.105).
@@ -2409,10 +2418,20 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         except Exception as _silent_exc:
             log.silent('RESULTS_WIN', _silent_exc)
 
+    def _set_results_backdrop(self, url):
+        if getattr(self, '_prism', False):
+            from .image_policy import cap_url
+            url = cap_url(url, 'w1280')
+        value = _kodi_safe_text(url or '')
+        if self.getProperty('dexhub.results.fanart') != value:
+            self.setProperty('dexhub.results.fanart', value)
+
     def _aura_tint(self, url):
         """v5.10.560: the Aura page's colour bloom: the backdrop's own colour (art_colour), read in
         the background; Lucent's pale glow until then, and for a picture with no colour of its own.
         v5.10.574: every theme but Classic has it (they all take Aura's colours)."""
+        if getattr(self, '_prism', False):
+            return  # Prism uses a fixed, dim accent in both windows.
         if not (getattr(self, '_aura', False) or getattr(self, '_bloom', False)):
             return
         # on Home: the page's XML reads it there, so the filter panel open over the page (the active
@@ -2665,7 +2684,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                 if art.get('poster'):
                     self.setProperty('dexhub.results.poster', _kodi_safe_text(art.get('poster') or ''))
                 if art.get('fanart'):
-                    self.setProperty('dexhub.results.fanart', _kodi_safe_text(art.get('fanart') or ''))
+                    self._set_results_backdrop(art['fanart'])
                     self._flix_backdrop(art.get('fanart'))
                     self._aura_tint(art.get('fanart'))
                 if art.get('clearlogo'):
@@ -3261,6 +3280,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         Mode while the six local text badges remain.
         """
         row = row if isinstance(row, dict) else {}
+        prism = getattr(self, '_prism', False)
         name = _kodi_safe_text(row.get('name') or '')
         if (self._failed_keys or self._failed_marks) and self._row_failed(row):
             name = u'%s  \u00b7  %s' % (tr('ما اشتغل'), name)
@@ -3319,9 +3339,10 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             _nv_desc = _nuvio_text(row.get('stream_desc_raw') or '', lines=8)
             if _nv_desc.replace('\n', ' ').strip() == _nv_name.replace('\n', ' ').strip():
                 _nv_desc = ''
-            li.setProperty('nv_name', _nuvio_lines(_nv_name))
-            _nv_name_lines = _nuvio_line_count(_nv_name, 55)
-            li.setProperty('nv_two', '1' if _nv_name_lines > 1 else '')
+            if not prism:
+                li.setProperty('nv_name', _nuvio_lines(_nv_name))
+                _nv_name_lines = _nuvio_line_count(_nv_name, 55)
+                li.setProperty('nv_two', '1' if _nv_name_lines > 1 else '')
             # v5.10.303: the focused card grows to its text: the height step
             # (a focused layout per step of 58 px from 140, chosen by the
             # container from the focused row's nv_fh; sources_nuvio.xml)
@@ -3338,7 +3359,8 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             li.setProperty('nv_fh', str(max(0, min(7, -(-(_nv_desc_px - 29) // 58)))))
             li.setProperty('nv_desc', _nuvio_lines(_nv_desc))
             # v5.10.438: Halo's focused card grows one line (29 px) at a time
-            li.setProperty('halo_fh', str(max(0, min(13, -(-(_nv_desc_px - 29) // 29)))))
+            if not prism:
+                li.setProperty('halo_fh', str(max(0, min(13, -(-(_nv_desc_px - 29) // 29)))))
             # single line forms for the resting card (v5.10.303)
             li.setProperty('nv_name1', _bidi_anchor('  ·  '.join(x for x in _nv_name.split('\n') if x)))
             li.setProperty('nv_desc1', _bidi_anchor((_nv_desc.split('\n') or [''])[0]))
@@ -3346,10 +3368,11 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             if not _nv_size:
                 _sl = str(row.get('size_label') or '').strip()
                 _nv_size = '' if _sl in ('', '--', '0', '0 B') else _sl
-            _nv_chip = ('%s %s' % (tr('الحجم').upper(), _nv_size)) if _nv_size else ''
-            li.setProperty('nv_size', _nv_chip)
             li.setProperty('nv_gb', _nv_size)       # the card's size column (v5.10.303)
-            li.setProperty('nv_szw', 's' if len(_nv_chip) <= 11 else ('m' if len(_nv_chip) <= 14 else 'l'))
+            if not prism:
+                _nv_chip = ('%s %s' % (tr('الحجم').upper(), _nv_size)) if _nv_size else ''
+                li.setProperty('nv_size', _nv_chip)
+                li.setProperty('nv_szw', 's' if len(_nv_chip) <= 11 else ('m' if len(_nv_chip) <= 14 else 'l'))
             li.setProperty('nv_addon', _kodi_safe_text(row.get('addon') or row.get('provider_name_raw') or
                                                          row.get('provider') or ''))
         except Exception as _silent_exc:
@@ -3416,20 +3439,21 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                 seen.add(key)
             if len(tags) >= 6:
                 break
-        compact_labels = []
-        for tag_idx in range(6):
-            tag = (tags[tag_idx] if tag_idx < len(tags) and
-                   isinstance(tags[tag_idx], dict) else {})
-            n = tag_idx + 1
-            _txt = _kodi_safe_text(tag.get('text') or '')
-            li.setProperty('fmt%d_text' % n, _txt)
-            _cls = _tag_class(_txt) if _txt else ''
-            _label = (('[B][COLOR %s]%s[/COLOR][/B]'
-                       % (_TAG_CLASS_COLORS.get(_cls, 'FFDDE3EC'), _txt))
-                      if _txt else '')
-            li.setProperty('fmt%d_label' % n, _label)
-            if _label:
-                compact_labels.append(_label)
+        if not prism:
+            compact_labels = []
+            for tag_idx in range(6):
+                tag = (tags[tag_idx] if tag_idx < len(tags) and
+                       isinstance(tags[tag_idx], dict) else {})
+                n = tag_idx + 1
+                _txt = _kodi_safe_text(tag.get('text') or '')
+                li.setProperty('fmt%d_text' % n, _txt)
+                _cls = _tag_class(_txt) if _txt else ''
+                _label = (('[B][COLOR %s]%s[/COLOR][/B]'
+                           % (_TAG_CLASS_COLORS.get(_cls, 'FFDDE3EC'), _txt))
+                          if _txt else '')
+                li.setProperty('fmt%d_label' % n, _label)
+                if _label:
+                    compact_labels.append(_label)
         # v5.10.438: the Halo theme's row: one quality pill on every row and
         # up to five calm badges without the resolution the pill already shows
         # (the add-on's own lines, size and add-on are the nv_ properties)
@@ -3473,6 +3497,9 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                 if _u.startswith('HDR') and (' HDR' in _said or any(x.startswith('HDR') for x in _hb)):
                     continue
                 _hb.append(_u)
+            if prism:
+                li.setProperty('prism_facts', _kodi_safe_text('  •  '.join(
+                    _HALO_NAMES.get(fact, fact) for fact in _hb[:5])))
             for _i in range(5):
                 _t = _hb[_i] if _i < len(_hb) else ''
                 li.setProperty('halo_b%d' % (_i + 1), _kodi_safe_text(_HALO_NAMES.get(_t, _t)))
@@ -3487,20 +3514,18 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         # but always resolve the selected image set for the focused row when
         # badges are enabled. Lightweight Mode now affects navigation cost, not
         # whether the user's badge setting is respected.
-        upstream_preview = _kodi_safe_text(source_details.plain(
-            row.get('upstream_formatter_preview') or ''))
         # AIOStreams' formatter preview is useful text, but it must not disable
         # the same image-badge engine used by native/direct sources.  The raw
         # AIO name/description is already part of the badge blob, so WEB-DL,
         # HEVC, DV, HDR, Atmos, audio and resolution badges can be matched once
         # while this ListItem is built, with zero work on focus movement.
         badges_enabled = _elite_badges_enabled()
-        compact_badges = (upstream_preview if upstream_preview else
-                          ('   •   '.join(compact_labels)
-                           if badges_enabled else ''))
-        li.setProperty('fmt_compact_label', compact_badges)
-        li.setProperty('fmt_focus_label', compact_badges)
-        li.setProperty('badges_enabled', 'true' if badges_enabled else 'false')
+        if not prism:
+            upstream_preview = _kodi_safe_text(source_details.plain(row.get('upstream_formatter_preview') or ''))
+            compact_badges = upstream_preview or ('   •   '.join(compact_labels) if badges_enabled else '')
+            li.setProperty('fmt_compact_label', compact_badges)
+            li.setProperty('fmt_focus_label', compact_badges)
+            li.setProperty('badges_enabled', 'true' if badges_enabled else 'false')
 
         elite_images = []
         if badges_enabled:
@@ -3516,10 +3541,11 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                 li.setProperty('elite_shape%d' % badge_idx, shape)
                 li.setProperty('elite_move%d' % badge_idx, moves[badge_idx - 1])
             li.setProperty('elite_layout', 'flat')
-        li.setProperty('elite_badge_count', str(len(elite_images)))
+        if not prism:
+            li.setProperty('elite_badge_count', str(len(elite_images)))
         # If images matched, the focused row uses the selected badge artwork;
         # if a custom rule set has no match, fall back to the local text line.
-        if elite_images:
+        if elite_images and not prism:
             li.setProperty('fmt_focus_label', '')
 
         if getattr(self, '_aura', False):     # v5.10.560: the Aura theme's words
@@ -3555,7 +3581,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                 log.silent('RESULTS_WIN', _silent_exc)
         li.setProperty('source_info', _kodi_safe_text(row.get('source_info') or ''))
         li.setProperty('qtone', _quality_tone(row))
-        return name, li.props
+        return name, {key: value for key, value in li.props.items() if value} if prism else li.props
 
     def _apply_filter(self, filter_value, keep_cursor=True):
         # keep_cursor=False (v5.10.105, a group switch): the list starts at the
@@ -3756,7 +3782,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             pos = int(control.getSelectedPosition())
         except Exception:
             return False
-        if pos < max(0, start - 16):
+        if pos < max(0, start - (5 if getattr(self, '_prism', False) else 16)):
             return False
         end = min(total, start + int(getattr(self, '_append_chunk', 12)))
         try:
@@ -4700,7 +4726,10 @@ def open_sources_window(results, meta, play_mode=MODE_ASK, session_key='', retry
         # v5.10.444: every theme has Halo's layout and behaviour; v5.10.481: but
         # the Classic theme, the page of 5.10.441 with its own
         win._halo = skin_xml != 'sources_classic.xml'
-        win._prism = skin_xml == 'sources_nuvio.xml'     # v5.10.447: its quality share bar
+        win._prism = skin_xml == 'sources_nuvio.xml'
+        if win._prism:
+            win._render_chunk = win._render_limit = 8
+            win._append_chunk = 6
         # v5.10.479: Compact shows them under the picture; v5.10.481: Classic on top
         win._want_ratings = skin_xml in ('sources_results.xml', 'sources_classic.xml', 'sources_aura.xml', 'sources_flix.xml', 'sources_glass.xml')   # v5.10.560: Aura
         win._anime = _is_anime_title(meta)                # v5.10.447: TRaSH's anime scores

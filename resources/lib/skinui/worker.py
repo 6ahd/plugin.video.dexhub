@@ -883,6 +883,8 @@ class Worker(object):
         for entry in C.take_requests():
             priority = self.request_priority(*entry)
             if priority is not None:
+                tab, row_id, kind = entry
+                priority = (priority[0], kind == 'r' and os.path.isfile(C.row_file(tab, row_id))) + priority[1:]
                 requests.append((priority, entry))
         requests.sort(key=lambda entry: entry[0])
         used = set()
@@ -1244,8 +1246,9 @@ class Worker(object):
                 if ((view and name == view[0] and max(1, view[1] - 1) <= slot < view[1] + view[2])
                         or (view is None and slot <= depth)):
                     todo.append((name, slot, spec))
-        # the first rows of every tab before the rest
-        todo.sort(key=lambda entry: (entry[1] > 4, order.index(entry[0]), entry[1]))
+        # An uncached shelf has nothing to show while an old copy is refreshed.
+        todo.sort(key=lambda entry: (os.path.isfile(C.row_file(entry[0], entry[2]['id'])),
+                                     entry[1] > 4, order.index(entry[0]), entry[1]))
         for name, slot, spec in todo:
             if self.stopped() or self.preview_transition():
                 return

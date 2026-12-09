@@ -78,8 +78,8 @@ LABELS = (
     ('player_badges_visible', ('true', 'false')),
     ('player_badges_brightness', ('solid', 'soft')),
 
-    # v5.10.286: the new cinema and netflix layouts (cinematic stays first: the default)
-    ('homeui_layout_mode', ('cinematic', 'two_rows', 'spotlight_posters', 'cinema', 'netflix', 'shelf', 'legacy', 'dexhub_tv')),
+    # v5.10.649: Dex Hub TV first (the default)
+    ('homeui_layout_mode', ('dexhub_tv', 'cinematic', 'two_rows', 'spotlight_posters', 'cinema', 'netflix', 'shelf', 'legacy')),
     ('homeui_nav_position', ('top', 'side')),
     ('ui_language', ('Arabic', 'English')),
     ('homeui_size', ('Normal', 'Large', 'Extra large')),

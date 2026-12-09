@@ -4985,16 +4985,6 @@ class BrowseWindow(_BaseWindow):
         sources = (folder.get('payload') or {}).get('sources') or []
         media_filter = ref.get('media_filter') or ''
         indexes = R.matching_sources(folder, media_filter) or R.matching_sources(folder, '')
-        try:
-            show_all = ncu._collection_show_all(ref.get('set_id'), ref.get('group_id'), len(indexes))
-        except Exception:
-            show_all = len(indexes) > 1
-        if show_all:
-            # Nuvio's "All" tab: every source of the folder merged, in order
-            params = {'action': 'collection_nuvio_sources_open', 'set_id': ref.get('set_id') or '',
-                      'group_id': ref.get('group_id') or '', 'folder_id': ref.get('folder_id') or '',
-                      'source_indexes': ','.join(str(i) for i in indexes), 'page': '1'}
-            out.append(('src:all', self.tr('الكل'), self.tr('%d كتالوج') % len(indexes), params))
         for idx in indexes:
             source = ncu._compat_nuvio_source(sources[idx])
             try:

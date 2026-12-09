@@ -957,6 +957,7 @@ class HeadlessTitle(object):
                 'watched': watched,
                 'props': {'sub': '  •  '.join(sub), 'watched': '1' if watched else '',
                           'season': str(number), 'episode': str(row.get('episode')),
+                          'dhs.ep_code': 'S%d E%d' % (number, _int(row.get('episode'))) if row.get('episode') is not None else '',
                           'dhs.click': 'run' if target else '', 'dhs.target': target,
                           # v5.10.448: an episode rated 9.2 or more (TMDb) stands out (Nuvio)
                           'dhs.top': '1' if _top_rated(row.get('rating')) else '',

@@ -80,8 +80,7 @@ def open_page(params, handle):
     home = rows.HeadlessHome(app, 'all')
     wall = []
     if params.get('dw'):
-        # v5.10.507: a list of a DexWorld collection: it first, the collection's
-        # other lists after it, its titles' posters behind the page
+        # The selected DexWorld card and its posters for the page's wall.
         from .. import dexworld as DW
         ref = {'set_id': 'dexworld', 'group_id': params['dw'], 'folder_id': params.get('dwm') or '', 'media_filter': ''}
         try:
@@ -168,7 +167,7 @@ def _publish(specs, ref, title, tr):
     C.set_prop(prefix + 'filterable', '')
     C.set_prop(prefix + 'id', CARDS)
     C.set_prop(prefix + 'title', tr('كل الكتالوجات'))
-    C.set_prop(prefix + 'sub', tr('%d كتالوج') % len([s for s in specs if s.get('key') != '%s:src:all' % TAB]))
+    C.set_prop(prefix + 'sub', tr('%d كتالوج') % len(specs))
     C.set_prop(prefix + 'shape', 'landscape')
     C.set_prop(prefix + 'key', '%s:%s' % (TAB, CARDS))
     C.set_prop(prefix + 'path', C.url('skin_folder', row='%s:%s' % (TAB, CARDS), t=title,
@@ -371,40 +370,22 @@ def watch_open_requests(monitor):
         C.set_prop('dhs.fold.loading', '')
 
 
-def read_ahead(url, stop=None, readers=4):
-    """v5.10.476: the catalogs of a collection page (its skin_fold address)
-    read and saved before it opens (the service, worker.take_fold): the
-    ones with no fresh copy, the single catalogs first and "All" (every
-    catalog together, the slowest) last, four at a time."""
-    import time
+def read_ahead(url, stop=None):
+    """Warm the first uncached collection row while the card has focus."""
     from urllib.parse import parse_qsl, urlsplit
     from . import rows
     from ..homeui import window as W
     params = dict(parse_qsl(urlsplit(url).query))
-    ref = dict((k, params.get(k) or '') for k in ('set_id', 'group_id', 'folder_id', 'media_filter'))
-    if not ref['folder_id']:
+    ref = dict((key, params.get(key) or '') for key in ('set_id', 'group_id', 'folder_id', 'media_filter'))
+    if not ref['folder_id'] or (stop is not None and stop()):
         return 0
-    started = time.monotonic()
     home = rows.HeadlessHome(rows.app(), 'all')
     _folder, sources = W.BrowseWindow.__dict__['_folder_sources'](home, ref)
-    todo = []
-    for spec in _specs(ref, sources)[:12]:
-        data = C.read_json(C.row_file(TAB, spec['id']))
-        if not data or not data.get('items') or not C.fresh_copy(data, rows.ttl_of(spec)):
-            todo.append(spec)
-    if not todo:
-        return 0
-    todo.sort(key=lambda spec: 1 if (spec.get('params') or {}).get('action') == 'collection_nuvio_sources_open' else 0)
-
-    def read(spec):
+    for spec in _specs(ref, sources)[:2]:
         if stop is not None and stop():
-            return
-        try:
+            break
+        data = C.read_row(C.row_file(TAB, spec['id']))
+        if not C.fresh_copy(data, rows.ttl_of(spec)):
             rows.fetch(TAB, spec['id'], spec, wait_other=False, stop=stop)
-        except Exception as exc:
-            C.log('collection read ahead: %s: %s' % (spec.get('title'), exc.__class__.__name__))
-    from concurrent.futures import ThreadPoolExecutor
-    with ThreadPoolExecutor(max_workers=readers, thread_name_prefix='DexHub-fold-ahead') as pool:
-        list(pool.map(read, todo))
-    C.log('collection read ahead: %d catalog(s) in %.0f ms' % (len(todo), (time.monotonic() - started) * 1000))
-    return len(todo)
+            return 1
+    return 0

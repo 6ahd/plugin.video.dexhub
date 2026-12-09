@@ -277,9 +277,9 @@ def _warm(ids):
     t.start()
 
 
-def kit_members(row_id):
+def kit_members(row_id, data=None):
     """A collection's lists: [{id, title, cover, items?, ...}] ([] when it is a list)."""
-    by_id = rows_by_id(page())
+    by_id = rows_by_id(page() if data is None else data)
     owner = by_id.get(str(row_id or '')) or {}
     out = []
     for member in owner.get('members') or []:
@@ -299,6 +299,18 @@ def fold_url(kit_id, member_id, title=''):
 
 
 NETWORK_ID = re.compile(r'^b:dxk-net-(\d+)$')
+NETFLIX_SERIES = 'b:dexworld-netflix-series'
+NETFLIX_MOVIES = 'b:dx-m-netflix-top-10-movies'
+PLATFORM_COLLECTIONS = {
+    NETFLIX_SERIES: ('Streaming Services', 'Netflix', 'movie'),
+    'b:dexworld-hbo-series': ('Streaming Services', 'HBO Max', 'movie'),
+    'b:dexworld-apple-series': ('Streaming Services', 'Apple TV+', 'movie'),
+    'b:dexworld-disney-series': ('Streaming Services', 'Disney+', 'movie'),
+    'b:dexworld-prime-series': ('Streaming Services', 'Prime Video', 'movie'),
+    'b:dexworld-marvel': ('Studios', 'Marvel Studios', 'series'),
+    'b:dexworld-pixar': ('Studios', 'Pixar', 'series'),
+    'b:dexworld-a24': ('Studios', 'A24', 'series'),
+}
 # a network's page (v5.10.507): everything TMDb has on it, its genres after
 NETWORK_ROWS = (('popular', '', '', 'الأشهر', 'Most popular'),
                 ('rated', '', '', 'الأعلى تقييماً', 'Top rated'),
@@ -399,17 +411,71 @@ def network_sources(member):
     return out
 
 
-def fold_sources(kit_id, first=''):
-    """The collection page's rows: the list opened first, then the collection's others;
-    a network opens as everything about it (network_sources)."""
-    members = kit_members(kit_id)
-    members.sort(key=lambda m: m.get('id') != first)
-    if members and members[0].get('id') == first:
+def _platform_collection_sources(member_id, skip_top10=False):
+    """Use the matching catalog in the active collection for the other media type."""
+    target = PLATFORM_COLLECTIONS.get(member_id)
+    if not target:
+        return []
+    from . import collection_sets as C
+    group_name, folder_name, media = target
+    opposite = 'series' if media == 'movie' else 'movie'
+    for collection in C.active_sets():
+        for group in collection.get('entries') or []:
+            if group.get('kind') != 'nuvioGroup' or (group.get('name') or '').casefold() != group_name.casefold():
+                continue
+            for folder in (group.get('payload') or {}).get('folders') or []:
+                if (folder.get('name') or '').casefold() != folder_name.casefold():
+                    continue
+                sources = []
+                for index, source in enumerate((folder.get('payload') or {}).get('sources') or []):
+                    if not C.source_matches_media(source, media) or C.source_matches_media(source, opposite):
+                        continue
+                    title = source.get('name') or source.get('title') or ''
+                    if skip_top10 and 'top 10' in title.casefold():
+                        continue
+                    route = {'action': 'collection_nuvio_source_open', 'set_id': collection['id'],
+                             'group_id': group['id'], 'folder_id': folder['id'],
+                             'source_index': str(index), 'page': '1'}
+                    sources.append(('platform:%s:%d' % (media, index), title, folder_name, route))
+                if sources:
+                    return sources
+    return []
+
+
+def fold_media(route, key):
+    if key.startswith('fold:platform:'):
+        return key.split(':')[2]
+    if route.get('action') == 'tmdb_titles':
+        return route.get('media') or ''
+    ident = route.get('id') or ''
+    if ident.endswith(('-series', '-shows')) or NETWORK_ID.match(ident):
+        return 'series'
+    if ident.endswith('-movies') or ident in ('b:dexworld-marvel', 'b:dexworld-pixar', 'b:dexworld-a24'):
+        return 'movie'
+    return ''
+
+
+def fold_sources(kit_id, member_id='', data=None):
+    """Return rows for the selected card, or the whole kit when opened directly."""
+    data = page() if data is None else data
+    members = kit_members(kit_id, data)
+    if member_id:
+        members = [member for member in members if member['id'] == member_id]
+    if member_id and members:
         network = network_sources(members[0])
         if network:
             return network, members
-    return [('dw:%s' % m['id'], m.get('title') or '', m.get('meta') or '',
-             {'action': 'dexworld_row', 'id': m['id'], 'title': m.get('title') or ''}) for m in members], members
+    blocks = members
+    movies = None
+    if kit_id == 'k:platforms' and member_id == NETFLIX_SERIES and members:
+        movies = rows_by_id(data).get(NETFLIX_MOVIES)
+        if movies and movies.get('ready', True):
+            blocks = members + [movies]
+    sources = [('dw:%s' % m['id'], m.get('title') or '', m.get('meta') or '',
+                {'action': 'dexworld_row', 'id': m['id'], 'title': m.get('title') or ''}) for m in blocks]
+    if kit_id == 'k:platforms' and members and member_id:
+        sources.extend(_platform_collection_sources(member_id, skip_top10=len(blocks) > len(members)))
+    return sources, members
 
 
 _COVER = re.compile(r'/covers/([^/?#"]+)')
@@ -469,8 +535,7 @@ def kit_tiles(row_id):
                       'poster': first.get('poster') or cover, 'landscape': cover,
                       'fanart': first.get('backdrop') or cover, 'clearlogo': logo,
                       'group_title': owner.get('title') or '', 'group_fanart': '',
-                      # v5.10.507: its titles' posters behind the page, and OK opens
-                      # the collection page (this list first, the others after)
+                      # OK opens this card's list with its posters behind the page.
                       'wall': wall, 'fold_url': fold_url(row_id, full['id'], full.get('title') or ''),
                       'plot': full.get('desc') or full.get('meta') or '', 'menu': []})
     if missing:

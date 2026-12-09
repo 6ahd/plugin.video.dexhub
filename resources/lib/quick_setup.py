@@ -33,6 +33,7 @@ PLAYBACK = (
 )
 # the Home's layouts offered (skin.dexhub; the rest stay in the Control centre)
 LAYOUTS = (
+    ('dexhub_tv', 'مثل تطبيق Dex Hub TV', 'Like the Dex Hub TV app', 'شريط فوق وبوسترات مثل التطبيق', 'A top bar and posters, as in the app'),
     ('cinematic', 'هيرو وصفوف', 'Hero and rows', 'عمل بارز وتحته الصفوف', 'A featured title with the rows below'),
     ('cinema', 'سينمائي ملء الشاشة', 'Full screen', 'الخلفية بملء الشاشة والصفوف تحتها', 'Full screen artwork, the rows below'),
     ('netflix', 'هيرو وصف واحد', 'Hero and one row', 'عمل بارز كبير وتحته صف واحد', 'A big featured title and one row'),
@@ -41,7 +42,7 @@ LAYOUTS = (
     ('legacy', 'ليقسي', 'Legacy', 'شعار العمل فوق والصفوف تحته', 'The title on top, the rows below'),
     ('spotlight_posters', 'Spotlight وبوسترات', 'Spotlight and posters', 'Spotlight بارز وصف بوسترات', 'A Spotlight panel and posters'),
 )
-OFFERED_LAYOUTS = ('cinematic', 'cinema', 'netflix')
+OFFERED_LAYOUTS = ('dexhub_tv', 'cinematic', 'cinema')
 TITLES = (
     ('cinematic', 'سينمائي', 'Cinematic', 'الخلفية بالشاشة كلها وأزرار على زجاج', 'Full screen artwork, glass buttons'),
     ('classic', 'كلاسيكي', 'Classic', 'البوستر والتفاصيل والمصادر', 'The poster, the details and the sources'),
@@ -155,7 +156,7 @@ def current(key):
         from . import playback_choices
         return playback_choices.mode(addon)
     if key == 'layout':
-        return (addon.getSetting('homeui_layout_mode') or 'cinematic').strip().lower()
+        return (addon.getSetting('homeui_layout_mode') or 'dexhub_tv').strip().lower()
     if key == 'title':
         value = (xbmc.getInfoLabel('Skin.String(dh.titlelayout)') or '').strip().lower()
         return 'cinematic' if value == 'cinematic' else 'classic'

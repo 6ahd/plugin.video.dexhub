@@ -242,7 +242,21 @@
 						<aligny>center</aligny>
 						<label>$INFO[ListItem.Label2]</label>
 					</control>
-				</itemlayout>
+				
+<control type="group"><left>286</left><top>189</top><visible>!String.IsEmpty(ListItem.Property(episode_code))</visible>
+      <control type="image"><width>116</width><height>37</height>
+        <texture border="12" colordiffuse="E118293C">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/halo/capsule40.png</texture>
+      </control>
+      <control type="image"><left>12</left><top>10</top><width>16</width><height>16</height>
+        <texture colordiffuse="FFE2F1FF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/menu/clapperboard.png</texture>
+      </control>
+      <control type="label"><left>36</left><width>70</width><height>37</height>
+        <font>af3_font_tiny_bold</font><align>left</align><aligny>center</aligny>
+        <textcolor>FFE2F1FF</textcolor><shadowcolor>CC111720</shadowcolor>
+        <label>[B]$INFO[ListItem.Property(episode_code)][/B]</label>
+      </control>
+    </control>
+</itemlayout>
 				<focusedlayout width="428" height="365">
 					<control type="image">
 						<left>6</left>
@@ -364,7 +378,21 @@
 						<aligny>center</aligny>
 						<label>$INFO[ListItem.Label2]</label>
 					</control>
-				</focusedlayout>
+				
+<control type="group"><left>286</left><top>189</top><visible>!String.IsEmpty(ListItem.Property(episode_code))</visible>
+      <control type="image"><width>116</width><height>37</height>
+        <texture border="12" colordiffuse="E3463A24">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/halo/capsule40.png</texture>
+      </control>
+      <control type="image"><left>12</left><top>10</top><width>16</width><height>16</height>
+        <texture colordiffuse="FFFFD47E">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/menu/clapperboard.png</texture>
+      </control>
+      <control type="label"><left>36</left><width>70</width><height>37</height>
+        <font>af3_font_tiny_bold</font><align>left</align><aligny>center</aligny>
+        <textcolor>FFFFD47E</textcolor><shadowcolor>CC111720</shadowcolor>
+        <label>[B]$INFO[ListItem.Property(episode_code)][/B]</label>
+      </control>
+    </control>
+</focusedlayout>
 			</control>
 			<control type="label">
 				<left>-1696</left>

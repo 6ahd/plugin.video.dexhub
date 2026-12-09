@@ -123,9 +123,10 @@ class Picker(xbmcgui.WindowXMLDialog):
         for row in rows:
             info = row.get('info') or {}
             number = int(row['props'].get('episode') or 0)
-            code = 'S%d:E%d' % (season, number)
+            code = 'S%d E%d' % (season, number)
             name = info.get('title') or row.get('label') or ''
-            li = xbmcgui.ListItem('%s  ·  %s' % (code, name) if name and name != code else code)
+            li = xbmcgui.ListItem(name if name and name != code else _tr('حلقة'))
+            li.setProperty('episode_code', code)
             li.setLabel2(row['props'].get('sub') or '')
             li.setArt(row.get('art') or {})
             try:

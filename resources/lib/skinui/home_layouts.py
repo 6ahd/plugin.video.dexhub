@@ -69,6 +69,34 @@ def wanted(tabs=None):
     return rows
 
 
+def _one_layout(tokens, layout=None):
+    layout = C.prop('dhs.home.layout') if layout is None else layout
+    if not layout:
+        return set(tokens)
+    return {t for t in tokens if not t.startswith('L:') or t == 'L:' + layout}
+
+
+def retoken(layout):
+    """v5.10.639: a new Home layout chosen: the rows' strings take its
+    layouts (and drop the old one's) before the one reload that follows,
+    which then counts as having loaded them."""
+    if not layout or not xbmc.getSkinDir().startswith('skin.dexhub'):
+        return False
+    with _LOCK:
+        current = _strings()
+        final = dict(current)
+        for n, value in current.items():
+            if not value:
+                continue
+            new = _encode(_one_layout(_tokens(value) | {'L:' + layout}, layout))
+            if new != value:
+                xbmc.executebuiltin('Skin.SetString(DexHub.Row.%d,%s)' % (n, new))
+                final[n] = new
+        C.set_prop(_LOADED, json.dumps(final))
+        C.set_prop(_RELOADED, '%.0f' % time.time())
+    return True
+
+
 def _encode(tokens):
     return '/%s/' % '/'.join(sorted(tokens))
 
@@ -164,6 +192,21 @@ def seed():
             el = ET.SubElement(root, 'setting', {'id': key, 'type': 'string'})
         el.text = _encode(tokens)
         changed.append(n)
+    # v5.10.639: the Home mode and nav too (skin.dexhub builds only those)
+    try:
+        import xbmcaddon
+        from ..home_preferences import effective
+        for key, value in zip(('dexhub.homelayout', 'dexhub.homenav'),
+                              effective(xbmcaddon.Addon('plugin.video.dexhub'))):
+            el = have.get(key)
+            if el is not None and (el.text or '').strip():
+                continue
+            if el is None:
+                el = ET.SubElement(root, 'setting', {'id': key, 'type': 'string'})
+            el.text = value
+            changed.append(key)
+    except Exception:
+        pass
     if not changed:
         return False
     try:
@@ -201,7 +244,10 @@ def sync():
             # within a start only ever grows: rows move between slots as they
             # empty and fill, and a shrinking list would reload the skin back
             # and forth; at a start, what no tab showed for a week goes
-            value = _encode(tokens | recent if trim else tokens | recent | have)
+            value = tokens | recent if trim else tokens | recent | have
+            # v5.10.639: only the Home layout in use (a layout change reloads
+            # the skin anyway; an old one kept its layouts built for a week)
+            value = _encode(_one_layout(value))
             if value != current[n]:
                 writes.append((n, value))
                 final[n] = value

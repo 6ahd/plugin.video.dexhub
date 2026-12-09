@@ -603,7 +603,7 @@ def home_options_dialog():
     _close_native_settings_dialog()
     options = (
         ('homeui_nav_position', 'top', 'مكان تبويبات الأقسام', 'Section tabs position', ('top', 'side')),
-        ('homeui_layout_mode', 'cinematic', 'وضع الواجهة', 'Home layout', ('legacy', 'cinema', 'netflix', 'two_rows', 'cinematic', 'shelf', 'spotlight_posters', 'dexhub_tv')),  # v5.10.286
+        ('homeui_layout_mode', 'dexhub_tv', 'وضع الواجهة', 'Home layout', ('dexhub_tv', 'legacy', 'cinema', 'netflix', 'two_rows', 'cinematic', 'shelf', 'spotlight_posters')),  # v5.10.286
         ('homeui_trailers', 'true', 'التريلر التلقائي', 'Automatic trailers', None),
         ('homeui_trailer_delay', '3', 'انتظار التريلر', 'Trailer delay', ('1', '3', '5', '8', '12')),
         ('homeui_trailer_sound', 'true', 'صوت التريلر', 'Trailer sound', None),

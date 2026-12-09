@@ -221,14 +221,16 @@ class _LoadingWindow(xbmcgui.WindowXMLDialog):
             poster = ''
         if _self_art(clearlogo):
             clearlogo = ''
-        try:
-            if fanart:
-                self.getControl(_CTRL_FANART).setImage(fanart, useCache=False)
-                self.getControl(_CTRL_FANART).setVisible(True)
-            else:
-                self.getControl(_CTRL_FANART).setVisible(False)
-        except Exception as _silent_exc:
-            log.silent('LOADING_DLG', _silent_exc)
+        # Prism binds this image asynchronously in XML and reuses Kodi's
+        # texture cache when handing off to the results page.
+        if not getattr(self, '_prism_backdrop', False):
+            try:
+                fanart_control = self.getControl(_CTRL_FANART)
+                if fanart:
+                    fanart_control.setImage(fanart, useCache=False)
+                fanart_control.setVisible(bool(fanart))
+            except Exception as _silent_exc:
+                log.silent('LOADING_DLG', _silent_exc)
         try:
             if poster:
                 self.getControl(_CTRL_POSTER).setImage(poster, useCache=False)
@@ -448,6 +450,10 @@ class SourcesLoadingDialog(object):
         try:
             _file = _skin_file()
             self._win = _LoadingWindow(_file, _addon_path(), _SKIN_RES, _SKIN_DIMS)
+            self._win._prism_backdrop = _file == 'sources_loading_prism.xml'
+            if self._win._prism_backdrop:
+                from .image_policy import cap_url
+                self._fanart = cap_url(self._fanart, 'w1280')
             if _file.startswith('sources_loading_'):
                 self._BAR_WIDTH = 520     # v5.10.440: the theme cards are narrower
             # v3.9.52: feed the initial art values to the window so its
@@ -570,6 +576,9 @@ class SourcesLoadingDialog(object):
         # __init__) when no new poster is supplied.
         if poster:
             self._poster = poster
+        if self._win is not None and getattr(self._win, '_prism_backdrop', False):
+            from .image_policy import cap_url
+            fanart = cap_url(fanart, 'w1280')
         self._fanart = fanart or self._fanart
         self._clearlogo = clearlogo or self._clearlogo
         if self._win is None:

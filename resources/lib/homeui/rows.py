@@ -420,6 +420,8 @@ def tile_from_entry(entry, default_shape='poster'):
         'season_card': mediatype == 'season',
         'hint': episode_hint(label, label2),
     }
+    if props.get('dexhub.rank'):
+        tile['source_rank'] = _txt(props['dexhub.rank'])
     if 'dexhub.source_poster' in props:
         # v5.10.288: the listing's own poster, before the poster choice
         # replaced it (render_metadata.apply): a later choice starts from it

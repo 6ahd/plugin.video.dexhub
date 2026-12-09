@@ -1964,6 +1964,8 @@ class Context(object):
             props['dhs.open_title'] = '1' if self.supported(tile) else ''
             props['dhs.raw'] = tile.get('path') or ''
         mediatype = {'movie': 'movie', 'series': 'tvshow', 'episode': 'episode'}.get(media, 'video')
+        if tile.get('source_rank'):
+            props['dexhub.rank'] = tile['source_rank']
         if tile.get('season_card'):
             mediatype = 'season'
         info = {
