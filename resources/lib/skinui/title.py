@@ -611,6 +611,11 @@ class HeadlessTitle(object):
         C.set_prop('dhs.tp.q', urlencode([(k, v) for k, v in sorted(self.q.items()) if k != 'pid']))
         # the id last: the page takes the labels together, once they are all this title's
         C.set_prop('dhs.tp.id', self.title_id)
+        try:
+            from .actions import publish_title_look      # v5.10.652: the look button's name
+            publish_title_look()
+        except Exception:
+            pass
         self._warm_on_open()
         self._ai_plot()
         self._ratings_later()

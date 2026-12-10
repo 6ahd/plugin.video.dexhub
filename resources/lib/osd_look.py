@@ -73,6 +73,8 @@ SHAPES = (
     ('line', 'خط تحت الأيقونة', 'Line under the icon'),
     ('dot', 'نقطة تحت الأيقونة', 'Dot under the icon'),
     ('soft', 'دائرة شفافة', 'See-through circle'),
+    # v5.10.652: Dex Hub TV's player (DexLegacyControlButton): a white pill that opens with the button's name
+    ('pill', 'كبسولة باسم الزر · مثل Dex Hub TV', "A pill with the button's name · like Dex Hub TV"),
 )
 DIMS = (
     ('0', 'شفاف · بدون ظل', 'Transparent · no shade'),
@@ -109,6 +111,8 @@ BUTTON_BGS = (
     ('none', 'بدون خلفية', 'No background'),
     ('soft', 'شكل خفيف خلف كل زر', 'A soft shape behind each button'),
     ('outline', 'إطار حول كل زر', 'An outline around each button'),
+    # v5.10.652: Dex Hub TV's glass disc (dark glass, a faint white edge)
+    ('glass', 'قرص زجاجي · مثل Dex Hub TV', 'A glass disc · like Dex Hub TV'),
 )
 # v5.10.302: ready looks: (key, ar, en, {setting: value})
 PRESETS = (
@@ -118,6 +122,10 @@ PRESETS = (
     ('dex', 'Dex · شفاف مثل Flix', 'Dex · see-through, like Flix',
      {STYLE: 'classic', DIM: '55', ACCENT: 'white', SHAPE: 'circle', SCRIM: 'black', AREA: 'bottom',
       BUTTONS: 'none', ICONS: 'fill'}),
+    # v5.10.652: Dex Hub TV's player buttons: glass discs, the focused one a white pill with its name
+    ('dhtv', 'Dex Hub TV', 'Dex Hub TV',
+     {STYLE: 'classic', DIM: '80', ACCENT: 'white', SHAPE: 'pill', SCRIM: 'black', AREA: 'both',
+      BUTTONS: 'glass', ICONS: 'fill'}),
     ('nuvio', 'Nuvio', 'Nuvio',
      {STYLE: 'classic', DIM: '80', ACCENT: 'white', SHAPE: 'circle', SCRIM: 'black', AREA: 'both', BUTTONS: 'none'}),
     ('appletv', 'Apple TV', 'Apple TV',
@@ -286,6 +294,9 @@ def props():
         ink = _on(accent)
     if shape == 'soft':
         focus = '66' + accent[2:]
+    if shape == 'pill':
+        # v5.10.652: Dex Hub TV's pill is warm white with dark ink, whatever the accent
+        focus, ink = 'FFF4F2EE', 'FF121316'
     glass_alpha = max(0x40, min(0xE6, int(max(alpha, 0x60) * 0.8)))
     glass_tint = tuple(min(255, c + 18) for c in tint)
     buttons = value(BUTTONS)
@@ -294,6 +305,8 @@ def props():
     square = shape == 'square'
     if buttons == 'soft':
         btn, btn_tex = '24FFFFFF', ('dexhub/osdfocus_square.png' if square else 'af3/common/circle.png')
+    elif buttons == 'glass':
+        btn, btn_tex = 'FFFFFFFF', 'dexhub/osd/pill_glass.png'
     elif buttons == 'outline':
         btn, btn_tex = '4DFFFFFF', ('dexhub/osdfocus_square_ring.png' if square else 'dexhub/osdfocus_ring.png')
     else:
@@ -425,6 +438,27 @@ def publish():
                 _HOME.setProperty(key, val)
     except Exception as exc:
         _log('publish failed: %s' % exc)
+    _sync_skin_pill()
+
+
+def _sync_skin_pill():
+    """v5.10.652: skin.dexhub draws the Dex Hub TV pill's textures (a button's
+    textures are fixed paths in Kodi) when Skin.String(dh.osdpill) is "on",
+    read as the skin loads: set it and reload the skin when the look changes."""
+    try:
+        if xbmc.getSkinDir() != 'skin.dexhub':
+            return
+        want = 'on' if _HOME.getProperty('dhs.osd.shape') == 'pill' else ''
+        if (xbmc.getInfoLabel('Skin.String(dh.osdpill)') or '') == want:
+            return
+        if want:
+            xbmc.executebuiltin('Skin.SetString(dh.osdpill,on)')
+        else:
+            xbmc.executebuiltin('Skin.Reset(dh.osdpill)')
+        xbmc.executebuiltin('ReloadSkin()')
+        _log('player buttons: %s' % ('Dex Hub TV pills' if want else 'the look\'s own'))
+    except Exception as exc:
+        _log('player buttons: %s' % exc)
 
 
 # ------------------------------------------------------- artwork colour

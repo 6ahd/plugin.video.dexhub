@@ -81,6 +81,50 @@ def right_shift(width, count, shape, focused=False):
     return int(width - ((min(count, fits) - 1) * card + selected))
 
 
+# v5.10.652: right to left, the card left of a row's leftmost one runs off the
+# screen's left edge (skin.dexhub's DHRTLGHOST1 images beside each row list).
+# Per shape at 100 %, one Home layout: (corner mask, picture top, width,
+# height, extra left, art) as the skin's DhRowT layouts draw the card's
+# picture; every picture sits 14 px into its slot
+GHOST = {
+    'poster': ('poster', 8, 190, 276, 0, 'poster'), 'tall': ('poster', 8, 190, 276, 0, 'poster'),
+    'poster_large': ('poster', 14, 216, 324, 0, 'poster'),
+    'wide': ('landscape', 14, 480, 270, 0, 'big'), 'feature': ('landscape', 14, 640, 360, 0, 'big'),
+    'landscape': ('landscape', 14, 320, 180, 0, 'wide'), 'landscape_info': ('landscape', 14, 352, 198, 0, 'big'),
+    'tile': ('landscape', 20, 320, 180, 0, 'tile'), 'circle': ('circle', 14, 200, 200, 20, 'circle'),
+    'pill': ('pill', 0, 0, 0, 0, 'big'),     # the capsule's right end, drawn at the skin's own size
+}
+GHOST_MASKS = ('poster', 'landscape', 'circle', 'pill')
+FIXED_RIGHT = 1864       # skin.dexhub's Home rows end here (68 + 1796, 82 + 1782)
+SLICE = 0.35             # the share of the card that shows, its right part (the user's pick, 2026-12-10)
+ART_ORDER = {
+    'poster': ('poster',),
+    'big': ('fanart', 'landscape', 'poster'),
+    'wide': ('landscape', 'fanart'),
+    'circle': ('landscape', 'fanart', 'thumb', 'poster'),
+    'tile': ('landscape', 'thumb', 'fanart'),
+}
+
+
+def ghost_id(cid, mask):
+    return 300000 + cid * 10 + GHOST_MASKS.index(mask)
+
+
+def ghost_art(cid, index, kind):
+    """The picture of item `index` (0-based) of list cid, as the card shows it."""
+    item = 'Container(%d).ListItemAbsolute(%d).' % (cid, index)
+    info = xbmc.getInfoLabel
+    if kind == 'big' and info(item + 'Property(dhs.cover)') == '1':
+        art = info(item + 'Art(landscape)')
+        if art:
+            return art
+    for name in ART_ORDER.get(kind, ('poster',)):
+        art = info(item + 'Art(%s)' % name)
+        if art:
+            return art
+    return ''
+
+
 class RtlRows(threading.Thread):
     """Service thread (skinui/worker.py, skin.dexhub)."""
 
@@ -95,6 +139,9 @@ class RtlRows(threading.Thread):
         self.set_x = {}         # list id -> where it was put last
         self.shape_key = None   # the Home's layout and card size the bases were read for
         self._bar_reload = -1e9 # when the bar's order last reloaded the skin
+        self.ghosts = {}        # list id -> what its card off the left edge shows (art, mask, x)
+        self.cur = {}           # list id -> its selected item when last looked at
+        self.fpos = {}          # list id -> its fixedlist focus slot
 
     def stop(self):
         self._halt.set()
@@ -118,12 +165,18 @@ class RtlRows(threading.Thread):
                 break
 
     def forget(self):
+        self.clear_ghosts()
+        self.cur.clear()
+        self.fpos.clear()
         self.base.clear()
         self.applied.clear()
         self.touched.clear()
         self.set_x.clear()
 
     def restore(self):
+        self.clear_ghosts()
+        self.cur.clear()
+        self.fpos.clear()
         window = xbmcgui.Window(guistate.HOME)
         for cid, (x, y, _w) in self.base.items():
             try:
@@ -134,6 +187,63 @@ class RtlRows(threading.Thread):
         self.applied.clear()
         self.touched.clear()
         self.set_x.clear()
+
+    def clear_ghosts(self):
+        for cid in list(self.ghosts):
+            C.set_prop('dhs.rtl.gm.%d' % cid, '')
+            C.set_prop('dhs.rtl.ghost.%d' % cid, '')
+        self.ghosts.clear()
+
+    def ghost(self, window, cid, shape, x, y, count, focused):
+        """v5.10.652: the card left of the row's leftmost one, so the row runs
+        off the screen's left edge as a row left to right runs off the right."""
+        spec = GHOST.get(shape or 'poster')
+        info = xbmc.getInfoLabel
+        index = -1
+        if spec and count > 1:
+            try:
+                current = int(info('Container(%d).CurrentItem' % cid) or 0)
+                place = int(info('Container(%d).Position' % cid) or 0)
+            except ValueError:
+                current = place = 0
+            index = current - place - 2          # 0-based: the item before the leftmost one shown
+        if index < 0:
+            if cid in self.ghosts:
+                C.set_prop('dhs.rtl.gm.%d' % cid, '')
+                C.set_prop('dhs.rtl.ghost.%d' % cid, '')
+                del self.ghosts[cid]
+            return
+        mask, top, w, h, extra, kind = spec
+        card, _grown = widths(shape)
+        one = (WIDTHS.get(shape) or WIDTHS['poster'])[0]
+        k = card / float(one)                    # the size option and the two-rows layout
+        art = ghost_art(cid, index, kind)
+        if not art:
+            return
+        if mask == 'pill':
+            gx, gy, w, h = int(x - card), int(y), 0, 0     # the card's own layout places its parts
+            title = sub = ''
+        else:
+            full = int(w * k)
+            w = int(full * SLICE + 0.5)            # only the card's right slice shows (DHRTLGHOST1)
+            gx, gy, h = int(x - card + 14 + extra * k) + full - w, int(y + top * k), int(h * k)
+            title = sub = ''
+        state = (art, mask, gx, gy, w, h, title, sub)
+        if self.ghosts.get(cid) == state:
+            return
+        try:
+            img = window.getControl(ghost_id(cid, mask))
+        except Exception:
+            return                               # a skin without the cards
+        img.setPosition(gx, gy)
+        if w:
+            img.setWidth(w)
+            img.setHeight(h)
+        C.set_prop('dhs.rtl.ghost.%d' % cid, art)
+        C.set_prop('dhs.rtl.gt.%d' % cid, title)
+        C.set_prop('dhs.rtl.gs.%d' % cid, sub)
+        C.set_prop('dhs.rtl.gm.%d' % cid, mask)
+        self.ghosts[cid] = state
 
     def bar_order(self):
         """v5.10.626: the bar's sections run from the right in Arabic (Home
@@ -210,6 +320,9 @@ class RtlRows(threading.Thread):
                     window.getControl(spot_buttons).selectItem(n - 1)
                 except Exception:
                     pass
+        # v5.10.652: skin.dexhub's Home rows are fixedlists (DHROWFIXED1): the skin
+        # places them; here only their first title is selected
+        fixed = C.prop('dhs.rows.fixed') == '1'
         for slot in range(1, C.ROWS + 1):
             if only_focused and layout.row_list(slot, tab) != focus:
                 continue
@@ -232,15 +345,48 @@ class RtlRows(threading.Thread):
             x, y, width = self.base[cid]
             count = int(n)
             shape = C.prop('dhs.%s.%d.shape' % (tab, slot)) or 'poster'
-            want = int(x) + right_shift(int(width), count, shape, focused=cid == focus)
+            if fixed:
+                # v5.10.652: a fixedlist (DHROWFIXED1): its focus slot ends at the right
+                # margin; the slot is Kodi's own (Container.Position while the first
+                # title, its last item, is selected), the card width the row's shape
+                try:
+                    cur_now = int(info('Container(%d).CurrentItem' % cid) or 0)
+                    pos_now = int(info('Container(%d).Position' % cid) or 0)
+                except ValueError:
+                    cur_now = pos_now = 0
+                if cur_now == count and pos_now > 0:
+                    self.fpos[cid] = pos_now
+                card, grown = widths(shape)
+                slot = self.fpos.get(cid)
+                want = int(x) if slot is None else FIXED_RIGHT - (slot * card + (grown if cid == focus else card))
+            else:
+                want = int(x) + right_shift(int(width), count, shape, focused=cid == focus)
             placed = '%s|%s|%s|%s' % (tab, key, C.prop('dhs.sv.%s.%s' % (tab, key)), n)
             now_x = ctrl.getX()
             # not where it was put: Kodi built the row again (its own place and
             # its first item back); new titles in it: the same
             fresh = (self.applied.get(cid) != placed
                      or (cid in self.set_x and now_x != self.set_x[cid]))
+            # v5.10.652: Kodi filled the row again with the same titles (a
+            # refresh): its selection went back to item 1, the row's far left
+            # end, while nobody moved there (an unfocused row, or a jump of
+            # three places or more between two looks 0.15 s apart): it starts
+            # at its first title again
+            try:
+                cur = int(info('Container(%d).CurrentItem' % cid) or 0)
+            except ValueError:
+                cur = 0
+            last = self.cur.get(cid)
+            if fixed:
+                # a fixedlist starts on its focus slot, not item 1: any move nobody made is Kodi's
+                if last and cur != last and (cid != focus or abs(cur - last) > 3):
+                    fresh = True
+            elif cur == 1 and last and last > 1 and (cid != focus or last > 3):
+                fresh = True
+            self.cur[cid] = cur
             if fresh:
                 self.touched.discard(cid)
+                self.ghosts.pop(cid, None)      # built again: its card off the edge too
             if now_x != want:
                 ctrl.setPosition(want, int(y))
             self.set_x[cid] = want
@@ -248,10 +394,16 @@ class RtlRows(threading.Thread):
             # when it has the focus as it loads; then the viewer's: left at its
             # last title (the left end, item 1) it stays there, as a row left to
             # right does
-            if (count > 1 and cid not in self.touched and (cid != focus or fresh)
+            if fixed:
+                if count > 1 and cid not in self.touched and cur != count:
+                    ctrl.selectItem(count - 1)
+                    self.cur[cid] = count
+            elif (count > 1 and cid not in self.touched and (cid != focus or fresh)
                     and info('Container(%d).CurrentItem' % cid) == '1'):
                 ctrl.selectItem(count - 1)
             if cid == focus:
                 self.touched.add(cid)
             self.applied[cid] = placed
+            if not fixed:
+                self.ghost(window, cid, shape, want, int(y), count, cid == focus)
         return True

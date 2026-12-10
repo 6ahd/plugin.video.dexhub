@@ -1704,6 +1704,41 @@ def _title_look_list(params, handle):
         xbmc.sleep(150)
 
 
+# v5.10.652: Dex Hub TV's (Android) look button: a press moves on to the next look
+LOOK_ORDER = ('cinematic', 'poster', 'plain')
+LOOK_NAMES = {'cinematic': 'سينمائي', 'poster': 'كلاسيكي مع البوستر', 'plain': 'كلاسيكي بدون بوستر'}
+
+
+def current_title_look():
+    from ..homeui import control as CT
+    if (xbmc.getInfoLabel('Skin.String(dh.titlelayout)') or '').strip().lower() == 'cinematic':
+        return 'cinematic'
+    try:
+        poster = (CT._addon().getSetting('homeui_title_poster') or 'true').lower() != 'false'
+    except Exception:
+        poster = True
+    return 'poster' if poster else 'plain'
+
+
+def publish_title_look(look=None):
+    """The look button's name (DHTPTV1: Window(Home).Property(dhs.tp.lookname))."""
+    C.set_prop('dhs.tp.lookname', _tr(LOOK_NAMES[look or current_title_look()]))
+
+
+def title_look_next(params, handle):
+    """The title page's look button: the next look at once, no list (DHTPTV1)."""
+    from ..homeui import control as CT
+    look = current_title_look()
+    nxt = LOOK_ORDER[(LOOK_ORDER.index(look) + 1) % len(LOOK_ORDER)]
+    try:
+        if nxt != 'cinematic':
+            CT.apply_entry('title_poster', nxt == 'poster')
+        CT.set_skin_string('dh.titlelayout', 'cinematic' if nxt == 'cinematic' else '')
+    except Exception as exc:
+        C.log('title look: %s' % exc)
+    publish_title_look(nxt)
+
+
 def _social(name):
     # v5.10.406: the title page's Reviews and Pictures rows (title_social)
     def run(params, handle):
@@ -1718,6 +1753,7 @@ ROUTES = {
     'skin_art_set': _social('art_set'),
     'skin_trailer_config': trailer_config,
     'skin_title_look': title_look,
+    'skin_title_look_next': title_look_next,
     'skin_row_shape': row_shape,
     'skin_row_follow': row_follow,
     'skin_publish': publish,
