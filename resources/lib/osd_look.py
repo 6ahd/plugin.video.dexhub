@@ -174,13 +174,10 @@ CHOICES = {
     NAMES: ('true', 'false'), DESIGN: ('legacy', 'classic'), TITLE: ('icons', 'pills'),
     ICONS: tuple(v for v, _, _ in ICON_ROWS),
 }
-# v5.10.612: the defaults are the "dex" look
-DEFAULTS = {STYLE: 'classic', DIM: '55', ACCENT: 'white', SHAPE: 'circle',
-            SCRIM: 'black', AREA: 'bottom', BUTTONS: 'none', PRESET: 'dex', NAMES: 'true', DESIGN: 'legacy',
+# v5.10.654: the default look is Dex Hub TV's player ("dhtv")
+DEFAULTS = {STYLE: 'classic', DIM: '80', ACCENT: 'white', SHAPE: 'pill',
+            SCRIM: 'black', AREA: 'both', BUTTONS: 'glass', PRESET: 'dhtv', NAMES: 'true', DESIGN: 'legacy',
             TITLE: 'icons', ICONS: 'fill'}
-# the defaults before 5.10.612: a player look left at these moves to "dex" once
-OLD_DEFAULTS = {STYLE: 'classic', DIM: '70', ACCENT: 'white', SHAPE: 'circle',
-                SCRIM: 'auto', AREA: 'bottom', BUTTONS: 'none'}
 ROWS = {STYLE: STYLES, DIM: DIMS, ACCENT: ACCENTS, SHAPE: SHAPES, SCRIM: SCRIMS, AREA: AREAS,
         BUTTONS: BUTTON_BGS, PRESET: tuple(p[:3] for p in PRESETS), NAMES: NAMES_ROWS, DESIGN: DESIGN_ROWS, TITLE: TITLE_ROWS,
         ICONS: ICON_ROWS}
@@ -403,13 +400,14 @@ def apply_preset(name):
     return True
 
 
-LOOK_MARK = 'look_v612'
+LOOK_MARK = 'look_v654'
 _MIGRATED = []
 
 
 def _migrate_once():
-    """v5.10.612: a device still on the old default look gets the "dex"
-    look, once; a look the user picked or tuned stays."""
+    """v5.10.654: Dex Hub TV's player is the default look: a device moves to
+    it once, whatever ready look it had; a look tuned by hand ("custom", once
+    the 5.10.612 look had run) stays."""
     if _MIGRATED:
         return
     _MIGRATED.append(True)
@@ -418,16 +416,15 @@ def _migrate_once():
         addon = xbmcaddon.Addon('plugin.video.dexhub')
         if addon.getSetting(LOOK_MARK) == 'true':
             return
-        untouched = addon.getSetting(PRESET) in ('', 'custom', 'dex') and all(
-            addon.getSetting(k) in ('', old, DEFAULTS[k]) for k, old in OLD_DEFAULTS.items())
-        if untouched and not apply_preset('dex'):
+        tuned = addon.getSetting(PRESET) == 'custom' and addon.getSetting('look_v612') == 'true'
+        if not tuned and not apply_preset('dhtv'):
             return                             # tried again next start
         # a fresh instance: Kodi saves the whole settings tree of the instance
         # written through, and the one above predates the preset's values
         xbmcaddon.Addon('plugin.video.dexhub').setSetting(LOOK_MARK, 'true')
-        _log('5.10.612 look: %s' % ('dex' if untouched else 'kept the chosen look'))
+        _log('5.10.654 look: %s' % ('kept the tuned look' if tuned else 'dhtv'))
     except Exception as exc:
-        _log('5.10.612 look: %s' % exc)
+        _log('5.10.654 look: %s' % exc)
 
 
 def publish():
