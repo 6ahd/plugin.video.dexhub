@@ -598,6 +598,7 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
     def _describe(self, cid):
         n, row = self._row_at(cid)
         if not row or n == MORE or row.get('catalog'):
+            self._undescribe()
             return
         key = (cid, row['key'])
         if getattr(self, '_described_row', None) == key:
@@ -606,6 +607,62 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
         from ..image_policy import cap_url
         self.setProperty('dw.f.fanart', cap_url(row.get('fanart') or row.get('poster') or '', 'w1280'))
         self.tone.follow(row.get('poster') or '')
+        self._show_title(row)
+        if row.get('work') and not row.get('_meta') and not (row.get('logo') and row.get('plot')):
+            # a cached row has no clear logo or story: read them once, in the background
+            row['_meta'] = True
+            self._later(lambda: self._fill_title(key, row))
+
+    def _show_title(self, row):
+        """v5.10.653: the page's top as the Home's hero (DHCOLHERO1): the focused
+        title's clear logo (or name), the Home's line of facts and its story."""
+        facts = [_t('مسلسل', 'Series') if row.get('kind') == 'series' else _t('فيلم', 'Movie')]
+        if row.get('year'):
+            facts.append(str(row['year']))
+        try:
+            minutes = int(row.get('runtime') or 0)
+        except (TypeError, ValueError):
+            minutes = 0
+        if minutes:
+            hours, rest = divmod(minutes, 60)
+            facts.append((_t('%dس %dد', '%dh %dm') % (hours, rest)) if hours else (_t('%dد', '%dm') % rest))
+        genres = [g for g in (row.get('genres') or []) if g][:2]
+        if genres:
+            facts.append(' / '.join(genres))
+        if row.get('rating'):
+            facts.append('★ %s' % row['rating'])
+        self.setProperty('dw.f.logo', row.get('logo') or '')
+        self.setProperty('dw.f.title', row.get('title') or '')
+        self.setProperty('dw.f.facts', '  •  '.join(facts))
+        self.setProperty('dw.f.plot', row.get('plot') or '')
+        self.setProperty('dw.f.on', '1')
+
+    def _fill_title(self, key, row):
+        try:
+            from .. import tmdb_direct as TD
+            from ..meta_policy import nuvio_details_prefs
+            # the title page's language (the story and genres as the Home shows them)
+            language = str((nuvio_details_prefs() or {}).get('language') or _t('ar-SA', 'en-US'))
+            query = dict(tmdb_id=row.get('tmdb') or '', imdb_id=row.get('imdb') or '',
+                         media_type='series' if row.get('kind') == 'series' else 'movie',
+                         title=row.get('title') or '', year=row.get('year') or '', language_override=language)
+            meta = TD.meta_for_cached_only(**query) or TD.meta_for(timeout=6, max_attempts=1, **query) or {}
+        except Exception as exc:
+            xbmc.log('[DexHub] collection: title facts: %s' % exc, xbmc.LOGDEBUG)
+            return
+        row['logo'] = row.get('logo') or meta.get('clearlogo') or ''
+        row['plot'] = row.get('plot') or meta.get('description') or ''
+        if not row.get('genres') and meta.get('genres'):
+            row['genres'] = [g if isinstance(g, str) else (g or {}).get('name', '') for g in meta['genres']]
+        if not row.get('runtime') and meta.get('runtime'):
+            row['runtime'] = meta['runtime']
+        if not self._closing and getattr(self, '_described_row', None) == key:
+            self._show_title(row)
+
+    def _undescribe(self):
+        """No title focused: the page's top shows the collection again."""
+        self._described_row = None
+        self.clearProperty('dw.f.on')
 
     def onAction(self, action):
         aid = action.getId()
@@ -636,6 +693,8 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
         self._row_wake.set()
         if self._number_of(cid):
             self._describe(cid)
+        else:
+            self._undescribe()
 
     def _set_media(self, media):
         with self._lock:

@@ -359,6 +359,13 @@ class RtlRows(threading.Thread):
                 card, grown = widths(shape)
                 slot = self.fpos.get(cid)
                 want = int(x) if slot is None else FIXED_RIGHT - (slot * card + (grown if cid == focus else card))
+                # at the row's far (left) end the focus walks on past its slot
+                # (startmovement): the row comes right so the focused card, the
+                # last title, stays on the screen, at the row's own margin at most
+                if slot is not None and cid == focus and pos_now < slot:
+                    at = want + pos_now * card
+                    if at < int(x):
+                        want += int(x) - at
             else:
                 want = int(x) + right_shift(int(width), count, shape, focused=cid == focus)
             placed = '%s|%s|%s|%s' % (tab, key, C.prop('dhs.sv.%s.%s' % (tab, key)), n)
