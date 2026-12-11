@@ -488,6 +488,13 @@ def show(kind, data, seconds=0):
     _log('panel %s: %s' % (kind, result))
     if result == 'next':
         _home().setProperty(DONE_PROP, str(time.time()))
+        try:
+            from .skinui import osd
+            nxt_code = 'S%d:E%d' % (data.get('season') or 0, data.get('episode') or 0)
+            osd.waiting_page(data.get('backdrop') or '', data.get('logo') or '',
+                             '%s  ·  %s' % (data.get('show') or '', nxt_code) if data.get('show') else nxt_code)
+        except Exception as exc:
+            _log('waiting page: %s' % exc, xbmc.LOGDEBUG)
         xbmc.executebuiltin('RunPlugin("%s")' % data['path'].replace('"', '%22'))
     elif result == 'open' and chosen:
         from urllib.parse import urlencode

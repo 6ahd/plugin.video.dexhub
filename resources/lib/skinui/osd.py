@@ -400,6 +400,10 @@ def next_listing(params, handle):
         art['thumb'] = art.get('thumb') or art.get('landscape') or art.get('fanart') or ''
         li.setArt(dict((k, v) for k, v in art.items() if v))
         C.set_prop('dhs.osd.next', nxt['path'])
+        # v5.10.655: what the waiting page shows when Next is pressed
+        C.set_prop('dhs.osd.next.fanart', art.get('fanart') or art.get('landscape') or art['thumb'] or '')
+        C.set_prop('dhs.osd.next.logo', art.get('clearlogo') or '')
+        C.set_prop('dhs.osd.next.title', ('%s  ·  %s' % (show, code)) if show and code else (show or title))
         entries.append((C.url('skin_osd_playnext'), li, False))
     _end(handle, entries, 'episodes')
 
@@ -419,7 +423,20 @@ def play_next(params):
     if not path:
         return
     close_osd()
+    waiting_page(C.prop('dhs.osd.next.fanart'), C.prop('dhs.osd.next.logo'), C.prop('dhs.osd.next.title'))
     xbmc.executebuiltin('RunPlugin("%s")' % path.replace('"', '%22'))
+
+
+def waiting_page(fanart='', logo='', title=''):
+    """v5.10.655: the waiting page over the video while the next episode's
+    source is found (the playing show's art when the next one has none)."""
+    try:
+        from .. import loading_art
+        fanart = fanart or _info('Player.Art(fanart)') or _info('Player.Art(landscape)')
+        logo = logo or _info('Player.Art(clearlogo)') or _info('Player.Art(tvshow.clearlogo)')
+        loading_art.next_episode(fanart, logo, title)
+    except Exception as exc:
+        C.log('osd next: waiting page: %s' % exc, xbmc.LOGWARNING)
 
 
 # ------------------------------------------------------- playing title

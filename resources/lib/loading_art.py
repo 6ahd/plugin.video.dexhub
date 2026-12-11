@@ -58,10 +58,50 @@ def _skip(why):
     return ''
 
 
+def next_episode(fanart, logo, title):
+    """v5.10.655: the player's Next (and the end panel's «Play episode»):
+    the waiting page covers the video at once, while the next episode's
+    source is found; the video under it pauses. prepare() keeps it for that
+    episode's source, and its first frame releases it as usual."""
+    from . import ui_preferences, profile_scope
+    if not fanart or not ui_preferences.enabled('player_loading_art'):
+        return ''
+    if xbmc.getSkinDir() not in ('skin.dexhub', 'skin.dexhub.tvos'):
+        return ''
+    home = _home()
+    if not home.getProperty(PREFIX + 'service'):
+        return ''
+    cancel(_state().get('owner'))
+    owner = uuid.uuid4().hex
+    state = {'owner': owner, 'source': '', 'previous': _playing_source(xbmc.Player()),
+             'created': time.monotonic(), 'scope': profile_scope.key(), 'engaged': False, 'next': True}
+    home.setProperty(PREFIX + 'fanart', str(fanart))
+    home.setProperty(PREFIX + 'logo', str(logo or ''))
+    home.setProperty(PREFIX + 'title', str(title or ''))
+    home.setProperty(PREFIX + 'state', json.dumps(state))
+    home.setProperty(PREFIX + 'phase', 'loading')
+    home.setProperty(PREFIX + 'owner', owner)
+    try:
+        if xbmc.getCondVisibility('Player.HasVideo + !Player.Paused'):
+            xbmc.Player().pause()
+    except Exception:
+        pass
+    xbmc.log('[DexHub] loading art: shown for the next episode', xbmc.LOGINFO)
+    return owner
+
+
 def prepare(ctx, art, stream_url, switching=False):
     from . import ui_preferences, profile_scope
     import xbmcvfs
     current = _state()
+    # v5.10.655: the next episode's waiting page (next_episode) stays for its source
+    if (current.get('next') and current.get('owner') and current.get('fading') is None and
+            _home().getProperty(PREFIX + 'owner') == current['owner']):
+        current['source'] = _identity(stream_url)
+        current['created'] = time.monotonic()
+        _home().setProperty(PREFIX + 'state', json.dumps(current))
+        xbmc.log('[DexHub] loading art: kept for the next episode', xbmc.LOGINFO)
+        return current['owner']
     # A replacement stream belongs to the open player. Never cover the video
     # with the initial-start artwork, even if Kodi has already stopped the
     # old decoder or the switch marker was consumed by resume handling.
@@ -153,6 +193,8 @@ class Presentation:
                     state['engaged'] = True
                     if _state().get('owner') == state['owner']:
                         _home().setProperty(PREFIX + 'state', json.dumps(state))
+            elif state.get('next') and not state.get('engaged') and not matches:
+                pass        # the episode it replaces stopping: the next one is on its way
             elif matches or (not self.player.isPlayingVideo() and
                              (state.get('engaged') or time.monotonic()-state['created'] > .75)):
                 cancel(state['owner'])
@@ -164,6 +206,15 @@ class Presentation:
                 return
             from . import profile_scope, ui_preferences
             now = time.monotonic()
+            if state.get('next') and not state.get('source') and now - state['created'] >= 25:
+                # no source for the next episode came: the paused episode comes back
+                cancel(state['owner'])
+                try:
+                    if xbmc.getCondVisibility('Player.HasVideo + Player.Paused'):
+                        self.player.pause()
+                except Exception:
+                    pass
+                return
             if (now-state['created'] >= TTL or now < state['created'] or
                     profile_scope.key() != state.get('scope') or
                     not ui_preferences.enabled('player_loading_art') or
