@@ -1495,6 +1495,16 @@ if __name__ == '__main__':
 
     threading.Thread(target=_home_seed_worker, name='DexHub-home-seed', daemon=True).start()
 
+    # v5.10.657: the phone as the remote and the keyboard (phone_remote.py)
+    def _phone_remote_worker():
+        try:
+            from resources.lib import phone_remote as _remote
+            _remote.run(monitor)
+        except Exception as exc:
+            xbmc.log('[DexHub] phone remote not started: %s' % exc, xbmc.LOGWARNING)
+
+    threading.Thread(target=_phone_remote_worker, name='DexHub-phone-remote', daemon=True).start()
+
     # v5.10.217: the end-of-episode panel (the next episode at the credits)
     def _credits_worker():
         try:

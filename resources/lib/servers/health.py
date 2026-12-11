@@ -262,8 +262,8 @@ def standing(backend, server, full_seconds=0.0):
         row = data.get(key) or {}
         empty = int(row.get('empty_streak') or 0)
         slow = int(row.get('slow_streak') or 0)
-        if empty >= COLD_AFTER_EMPTY:
-            return COLD_BUDGET_SECONDS, 'empty', empty
+        # v5.10.657: slow before empty. A server both (DexMedia: 18 empty scans, 56 cut by the
+        # limit running) took the empty branch's 6 s in every search and never reached the skip
         if slow >= SLOW_AFTER_CUTS:
             now = time.time()
             if now - float(row.get('last_probe') or 0) >= SLOW_PROBE_SECONDS:
@@ -275,6 +275,8 @@ def standing(backend, server, full_seconds=0.0):
             if slow >= SLOW_SKIP_AFTER:
                 return 0.0, 'skip', slow
             return COLD_BUDGET_SECONDS, 'slow', slow
+        if empty >= COLD_AFTER_EMPTY:
+            return COLD_BUDGET_SECONDS, 'empty', empty
     return float(full_seconds or 0.0), '', 0
 
 

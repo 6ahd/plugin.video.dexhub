@@ -43,12 +43,20 @@ def keep(path):
         _KEPT[path] = conn
 
 
+_WAL_SET = set()
+
+
 def connect(path, timeout=10.0, wal=True):
     """A connection to ``path`` with Dex Hub's pragmas, the file held open."""
     conn = sqlite3.connect(path, timeout=timeout)
     if wal:
         try:
-            conn.execute('PRAGMA journal_mode=WAL').fetchall()
+            # v5.10.657: WAL is kept in the file itself: asked once per file and process. Asked on
+            # every connection it waited for the file's lock while another thread wrote (7.5 s of a
+            # 14 s Continue Watching row on the Mac, 11 Dec 2026)
+            if path not in _WAL_SET:
+                conn.execute('PRAGMA journal_mode=WAL').fetchall()
+                _WAL_SET.add(path)
             conn.execute('PRAGMA synchronous=NORMAL')
             conn.execute('PRAGMA temp_store=MEMORY')
         except Exception:

@@ -214,10 +214,18 @@ def studio_items(title):
             mode = 'plate'
         target = studio_route(row, title.series)
         kind = _t('شبكة', 'Network') if row.get('kind') == 'network' else _t('استوديو', 'Studio')
+        run = C.url('skin_opengrid', u=target)
+        if row.get('kind') == 'network':
+            # v5.10.657: a streaming service's network opens the service's page (its films too)
+            from .. import streaming
+            service = streaming.BY_NETWORK.get(str(row.get('id') or ''))
+            if service:
+                run = streaming.page_url(service)
+                kind = _t('منصة', 'Streaming')
         out.append({'label': row.get('name') or '', 'label2': kind, 'path': target, 'folder': True,
                     'art': {'icon': texture, 'thumb': texture},
                     'props': {'kind': 'studio', 'logo_mode': mode, 'logo': texture,
-                              'dhs.click': 'run', 'dhs.target': C.url('skin_opengrid', u=target)}})
+                              'dhs.click': 'run', 'dhs.target': run}})
     return out
 
 

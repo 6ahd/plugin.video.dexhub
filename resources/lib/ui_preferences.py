@@ -75,6 +75,9 @@ OPTIONS = {
     # v5.10.405: on by default (a plain screen while the source opened);
     # never over a playing video or a source switched in the player
     'player_loading_art': ('true', None, 'خلفية وشعار أثناء التحميل', 'Artwork while loading'),
+    # v5.10.657: the screen after a film or an episode (after_play.py)
+    'after_play_screen': ('always', ('always', 'finished', 'stopped', 'off'), 'شاشة بعد التشغيل', 'Screen after playback'),
+    'after_play_timeout': ('0', ('0', '10', '20', '30', '60'), 'مدة شاشة بعد التشغيل', 'How long the screen after playback stays'),
     'player_show_clearlogo': ('true', None, 'شعار العمل في المشغّل', 'Work logo in player'),
     'player_logo_position': ('above_info', ('above_info', 'top_left', 'top_right'), 'مكان شعار العمل', 'Work logo position'),
     # v5.10.417: the playback capsule (player_capsule.py, skin.dexhub 3.28.134)
@@ -223,12 +226,14 @@ def _migrate_loading_art():
 def _migrate_rating_start():
     """Restore the requested start + OK mode once; later choices stay intact."""
     addon = _addon()
-    if addon.getSetting('rating_start_v7') == 'true':
+    # v5.10.657 (v8): Dex Hub's capsule at the start, the card with OK: asked again once
+    if addon.getSetting('rating_start_v8') == 'true':
         return
     if addon.getSetting('player_capsule_when') == 'ok':
         if addon.setSetting('player_capsule_when', 'both') is False:
             return
     addon.setSetting('rating_start_v7', 'true')
+    addon.setSetting('rating_start_v8', 'true')
 
 
 def _migrate_collection_click_only():

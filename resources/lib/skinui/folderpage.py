@@ -97,6 +97,19 @@ def open_page(params, handle):
                 wall = DW._posters(first)
             except Exception:
                 wall = []
+    elif params.get('svc'):
+        # v5.10.657: a streaming service's page (streaming.py)
+        from .. import streaming as SV
+        ref = {'set_id': 'streaming', 'group_id': params['svc'], 'folder_id': '', 'media_filter': ''}
+        sources = SV.sources(params['svc'])
+        service = SV.BY_KEY.get(params['svc']) or (params['svc'], params['svc'], '', '', '')
+        try:
+            wall = SV.wall(params['svc'])
+            folder = {'name': SV.name_of(service[0]), 'clearlogo': SV.logo(params['svc']),
+                      'background': wall[0] if wall else ''}
+        except Exception as exc:
+            C.log('streaming page failed: %s' % exc, xbmc.LOGWARNING)
+            folder = {'name': SV.name_of(service[0])}
     else:
         try:
             folder, sources = W.BrowseWindow.__dict__['_folder_sources'](home, ref)

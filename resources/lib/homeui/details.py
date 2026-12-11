@@ -1189,6 +1189,8 @@ class DetailsWindow(W._BaseWindow):
 
     def _render_episodes(self, number, rows):
         from .. import episode_titles as ET
+        from .. import spoiler
+        blur = spoiler.on()
         items = []
         select = 0
         target = None
@@ -1203,7 +1205,11 @@ class DetailsWindow(W._BaseWindow):
             label = ET.list_label(self.tr, row['episode'], row.get('title'),
                                   started=bool(progress and (self._watched(progress) or self._percent(progress) > 0)))
             li = xbmcgui.ListItem(label=label)
-            thumb = row.get('thumb') or self.hero.get('landscape') or self.hero.get('fanart') or ''
+            backdrop = self.hero.get('landscape') or self.hero.get('fanart') or ''
+            thumb = row.get('thumb') or backdrop
+            seen = self.progress.get((number, row['episode']))
+            if blur and thumb != backdrop and not (seen and (self._watched(seen) or self._percent(seen) > 0)):
+                thumb = spoiler.picture(thumb, backdrop)      # v5.10.657: no spoilers
             li.setArt({'thumb': thumb, 'landscape': thumb})
             sub = []
             if row.get('aired'):

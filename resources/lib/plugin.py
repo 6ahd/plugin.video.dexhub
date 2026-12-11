@@ -6876,22 +6876,40 @@ def tmdb_titles_view(mode='', tid='', media='movie', name='', page='1', sort='',
             rows.append({'tmdb_id': part['tmdb'], 'title': part['title'], 'year': part['year'],
                          'overview': part['overview'], 'poster': part['poster'], 'backdrop': part['backdrop'],
                          'rating': part['rating']})
-    elif mode in ('company', 'network') and tid.isdigit():
+    elif (mode in ('company', 'network') and tid.isdigit()) or (mode == 'provider' and tid):
+        # v5.10.657: 'provider': a streaming service's titles in the viewer's region (streaming.py)
+        provider = {}
+        if mode == 'provider':
+            from . import streaming as _svc
+            provider = _svc.discover_query(tid)
+            if not provider:
+                return end_dir(content='movies', cache=False)
         kind = 'tv' if (mode == 'network' or media == 'series') else 'movie'
         media_type = 'series' if kind == 'tv' else 'movie'
         from .skinui import title_extras as _tx
         language = _tx._lang()
-        key = 'dh-studio1:%s:%s:%s:%s:%d:%s:%s:%s' % (mode, tid, kind, language, page_num, sort, genre, when)
+        key = 'dh-studio2:%s:%s:%s:%s:%d:%s:%s:%s%s' % (mode, tid, kind, language, page_num, sort, genre, when,
+                                                       (':' + provider['watch_region']) if provider else '')
         cached = _tmdb._cache_get(key)
         if cached is None:
             query = {'page': str(page_num), 'sort_by': 'popularity.desc', 'include_adult': 'false',
-                     'language': language, ('with_networks' if mode == 'network' else 'with_companies'): tid}
+                     'language': language}
+            if provider:
+                query.update(provider)
+            else:
+                query['with_networks' if mode == 'network' else 'with_companies'] = tid
             # v5.10.507: a network's page asks for more than its most popular
             import datetime as _dt
             today = _dt.date.today()
             date_key = 'first_air_date' if kind == 'tv' else 'primary_release_date'
             if sort == 'rated':
                 query.update({'sort_by': 'vote_average.desc', 'vote_count.gte': '150'})
+            elif sort == 'new' and provider:
+                # v5.10.657: a service's new titles: the popular ones out in the last four months
+                # (by date alone it was obscure titles in scripts the skin cannot draw)
+                query.update({'sort_by': 'popularity.desc', '%s.lte' % date_key: today.isoformat(),
+                              '%s.gte' % date_key: (today - _dt.timedelta(days=120)).isoformat(),
+                              'vote_count.gte': '10'})
             elif sort == 'new':
                 query.update({'sort_by': '%s.desc' % date_key, '%s.lte' % date_key: today.isoformat(),
                               'vote_count.gte': '5'})
@@ -6901,8 +6919,22 @@ def tmdb_titles_view(mode='', tid='', media='movie', name='', page='1', sort='',
             if str(genre).replace(',', '').replace('|', '').isdigit():
                 query['with_genres'] = str(genre)
             data = _tmdb._request('/discover/%s' % kind, query, timeout=6, max_attempts=2) or {}
-            cached = {'rows': [_tmdb._row_from_tmdb(r, media_type) for r in data.get('results') or []
-                               if isinstance(r, dict)],
+            results = [r for r in data.get('results') or [] if isinstance(r, dict)]
+            # v5.10.657: a name in a script the skin's fonts cannot draw (Tamil, Korean, Thai...)
+            # showed as boxes: those take their English name
+            import re as _re
+            odd = _re.compile(r'[^\s\d\W\u0041-\u024F\u0370-\u04FF\u0600-\u06FF\u0750-\u077F\uFB50-\uFEFF]')
+            if any(odd.search(str(r.get('title') or r.get('name') or '')) for r in results) and language != 'en-US':
+                english = _tmdb._request('/discover/%s' % kind, dict(query, language='en-US'), timeout=6,
+                                         max_attempts=1) or {}
+                names = dict((r.get('id'), r.get('title') or r.get('name')) for r in english.get('results') or []
+                             if isinstance(r, dict))
+                for r in results:
+                    field = 'title' if 'title' in r else 'name'
+                    if odd.search(str(r.get(field) or '')) and names.get(r.get('id')) and \
+                            not odd.search(str(names[r.get('id')])):
+                        r[field] = names[r.get('id')]
+            cached = {'rows': [_tmdb._row_from_tmdb(r, media_type) for r in results],
                       'pages': int(data.get('total_pages') or 1)}
             _tmdb._cache_set(key, cached, 24 * 3600 if cached['rows'] else 600)
         rows = [r for r in cached.get('rows') or [] if r.get('tmdb_id') and r.get('title')]
@@ -20527,8 +20559,19 @@ def _continue_rows(limit=500, stages=None):
     mark('nextup')
     # v5.10.286: titles removed from Continue Watching stay out (every
     # source's rows of them), until newer progress of the title arrives
-    rows = _continue_order(_continue_merge(_cw_hidden_filter(_with_iptv(_continue_source_filter(_drop_finished(rows, finished))))))
-    mark('filters')
+    # v5.10.657: each step timed (the filters took 8.1 s on the Mac, 11 Dec 2026)
+    rows = _drop_finished(rows, finished)
+    mark('f.finished')
+    rows = _continue_source_filter(rows)
+    mark('f.sources')
+    rows = _with_iptv(rows)
+    mark('f.iptv')
+    rows = _cw_hidden_filter(rows)
+    mark('f.hidden')
+    rows = _continue_merge(rows)
+    mark('f.merge')
+    rows = _continue_order(rows)
+    mark('f.order')
     return rows
 
 
@@ -21086,6 +21129,45 @@ def _episode_card_name(row, name='', started=True):
                                    cached_only=True)
     except Exception:
         return ''
+
+
+def _premiere_overviews(rows):
+    """v5.10.657: the story of each next episode not out yet (a premiere, as Nuvio's cards),
+    {(season, episode, tmdb, imdb): text}: TMDb's season lists, the ones the episode names
+    keep already (a month); a season not read yet is asked once, all at once."""
+    out, wanted = {}, []
+    try:
+        from . import episode_titles, tmdb_direct
+        language = tmdb_direct._card_language()
+        for row in rows or []:
+            if not _nextup_airs(row)[0]:
+                continue
+            tmdb_id, imdb_id = episode_titles.show_ids(row)
+            try:
+                season, episode = int(row.get('season') or 0), int(row.get('episode') or 0)
+            except (TypeError, ValueError):
+                continue
+            if season > 0 and episode > 0 and (tmdb_id or imdb_id):
+                wanted.append((tmdb_id or '', imdb_id or '', season, episode))
+        if not wanted:
+            return out
+        seasons = list(dict.fromkeys(k[:3] for k in wanted))
+        missing = [k for k in seasons if tmdb_direct.season_episodes(k[0], k[1], k[2], True, language) is None][:8]
+        if missing:
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=min(6, len(missing))) as pool:
+                list(pool.map(lambda k: tmdb_direct.season_episodes(k[0], k[1], k[2], False, language), missing))
+        for tmdb_id, imdb_id, season, episode in wanted:
+            rows_ = tmdb_direct.season_episodes(tmdb_id, imdb_id, season, True, language) or {}
+            text = ((rows_.get(str(episode)) or {}).get('overview') or '').strip()
+            if not text and language and not language.lower().startswith('en'):
+                text = (((tmdb_direct.season_episodes(tmdb_id, imdb_id, season, True, 'en-US') or {})
+                         .get(str(episode)) or {}).get('overview') or '').strip()
+            if text:
+                out[(season, episode, tmdb_id, imdb_id)] = text
+    except Exception as exc:
+        log('[DexHub] premiere stories: %s' % exc)
+    return out
 
 
 def _warm_episode_names(rows, started=True):
@@ -26529,6 +26611,7 @@ def nextup():
             kept.append(_row)
         rows = kept
     _warm_episode_names(rows, started=False)
+    _premieres = _premiere_overviews(rows) if _show_unaired else {}
     for row in rows:
         try:
             title     = row.get('title') or ''
@@ -26536,6 +26619,14 @@ def nextup():
             episode   = int(row.get('episode') or 0)
             if season <= 0 or episode <= 0:
                 continue
+            if _premieres:
+                try:
+                    from . import episode_titles as _et
+                    _story = _premieres.get((season, episode) + tuple(x or '' for x in _et.show_ids(row)))
+                except Exception:
+                    _story = ''
+                if _story:
+                    row = dict(row, plot=_story)
             # v5.10.214: not begun yet, so «Episodes you started» names it by number
             ep_title  = _episode_card_name(row, row.get('episode_title') or '', started=False)
             _unaired, _airs = _nextup_airs(row)
@@ -28768,6 +28859,20 @@ def _dispatch(params=None):
         from . import playback_choices
         return playback_choices.route(sys.modules[__name__], params, episodic=True)
     if action == 'continue':
+        # v5.10.657: a test can ask for where the time goes (Home property dexhub.test.profile)
+        try:
+            _profile = xbmcgui.Window(10000).getProperty('dexhub.test.profile') == '1'
+        except Exception:
+            _profile = False
+        if _profile:
+            import cProfile, io, pstats
+            _prof = cProfile.Profile()
+            try:
+                return _prof.runcall(continue_watching, page=params.get('page', '0'))
+            finally:
+                _out = io.StringIO()
+                pstats.Stats(_prof, stream=_out).sort_stats('cumulative').print_stats(45)
+                xbmc.log('[DexHub] PROFILE continue:\n%s' % _out.getvalue()[:12000], xbmc.LOGINFO)
         return continue_watching(page=params.get('page', '0'))
     if action in ('iptv_cw_remove', 'iptv_cw_watched'):
         return iptv_cw_change(params.get('video_id', ''), watched=action == 'iptv_cw_watched')

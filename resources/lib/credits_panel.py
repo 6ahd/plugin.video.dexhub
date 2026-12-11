@@ -578,6 +578,14 @@ def watch(monitor):
                             island.stopped(stopped_at - 10)
                         except Exception as exc:
                             _log('island: %s' % exc, xbmc.LOGDEBUG)
+                # v5.10.657: the screen after the film, a moment after it stopped
+                if last and not last.get('trailer') and last.get('total', 0) >= 600:
+                    try:
+                        from . import after_play
+                        if not monitor.waitForAbort(2.5):
+                            after_play.maybe_show()
+                    except Exception as exc:
+                        _log('after play: %s' % exc, xbmc.LOGDEBUG)
                 last, shown = {}, False
                 current, done, playing = '', False, None
                 continue
@@ -598,6 +606,13 @@ def watch(monitor):
             if path != current:
                 current, done, playing, shown = path, False, None, False
                 total, credits_at, tries = 0.0, 0, 0
+            # v5.10.657: what plays, for the screen after it (once per video)
+            if path and last.get('total', 0) >= 600 and not last.get('trailer'):
+                try:
+                    from . import after_play
+                    after_play.capture(path)
+                except Exception:
+                    pass
             if done or mode() == 'off':
                 continue
             if _home().getProperty('dexhub.trailer.active') == '1' or _is_trailer(player):

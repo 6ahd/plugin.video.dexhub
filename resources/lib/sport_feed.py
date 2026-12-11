@@ -23,10 +23,11 @@ from . import profile_scope as _scope
 
 ESPN = 'https://site.api.espn.com/apis/site/v2/sports/'
 ESPN_TABLE = 'https://site.api.espn.com/apis/v2/sports/'
-# v5.10.542: Arab leagues ESPN does not have. Not an official API: it can change
-# or stop, and a failed read leaves the last games on the page
-FOTMOB = 'https://www.fotmob.com/api/data/'
-FOTMOB_LOGO = 'https://images.fotmob.com/image_resources/logo/teamlogo/%s.png'
+# v5.10.542: Arab leagues ESPN does not have. v5.10.657: from LiveScore's public app
+# feed (FotMob's answers every request with 401 since it signs them). Not an official
+# API either: it can change or stop, and a failed read leaves the last games on the page
+LIVESCORE = 'https://prod-public-api.livescore.com/v1/api/app/'
+LIVESCORE_LOGO = 'https://lsm-static-prod.livescore.com/medium/%s'
 GUIDE_TTL = 3 * 3600.0
 GUIDE_BUDGET = 45.0
 MAX_CHANNELS = 60
@@ -42,16 +43,16 @@ LEAGUES = (
     ('afc.cup', 'soccer/afc.cup', 'دوري أبطال آسيا 2', 'AFC Champions League Two', ('أبطال آسيا 2', 'afc champions league two')),
     ('caf.champions', 'soccer/caf.champions', 'دوري أبطال أفريقيا', 'CAF Champions League', ('أبطال أفريقيا', 'caf champions league')),
     ('caf.confed', 'soccer/caf.confed', 'كأس الكونفدرالية الأفريقية', 'CAF Confederation Cup', ('الكونفدرالية', 'caf confederation')),
-    ('fm.ksa2', 'fotmob/10721', 'دوري يلو', 'Saudi First Division', ('دوري يلو', 'saudi first division')),
-    ('fm.egy', 'fotmob/519', 'الدوري المصري', 'Egyptian Premier League', ('الدوري المصري', 'egyptian premier')),
-    ('fm.egycup', 'fotmob/9941', 'كأس مصر', 'Egypt Cup', ('كأس مصر', 'egypt cup')),
-    ('fm.uae', 'fotmob/538', 'دوري أدنوك الإماراتي', 'UAE Pro League', ('الدوري الإماراتي', 'دوري أدنوك', 'uae pro league')),
-    ('fm.qat', 'fotmob/535', 'دوري نجوم قطر', 'Qatar Stars League', ('دوري نجوم قطر', 'qatar stars')),
-    ('fm.kuw', 'fotmob/529', 'الدوري الكويتي', 'Kuwait Premier League', ('الدوري الكويتي', 'kuwait premier')),
-    ('fm.irq', 'fotmob/524', 'دوري نجوم العراق', 'Iraq Stars League', ('دوري نجوم العراق', 'iraq stars')),
-    ('fm.mar', 'fotmob/530', 'البطولة المغربية', 'Botola Pro', ('البطولة المغربية', 'botola')),
-    ('fm.alg', 'fotmob/516', 'الدوري الجزائري', 'Algerian Ligue 1', ('الدوري الجزائري', 'algerian ligue')),
-    ('fm.tun', 'fotmob/544', 'الدوري التونسي', 'Tunisian Ligue 1', ('الدوري التونسي', 'tunisian ligue')),
+    ('fm.ksa2', 'livescore/saudi-arabia/division-1', 'دوري يلو', 'Saudi First Division', ('دوري يلو', 'saudi first division')),
+    ('fm.egy', 'livescore/egypt/premier-league', 'الدوري المصري', 'Egyptian Premier League', ('الدوري المصري', 'egyptian premier')),
+    ('fm.egycup', 'livescore/egypt/cup', 'كأس مصر', 'Egypt Cup', ('كأس مصر', 'egypt cup')),
+    ('fm.uae', 'livescore/united-arab-emirates/uae-league', 'دوري أدنوك الإماراتي', 'UAE Pro League', ('الدوري الإماراتي', 'دوري أدنوك', 'uae pro league')),
+    ('fm.qat', 'livescore/qatar/qatar-stars-league', 'دوري نجوم قطر', 'Qatar Stars League', ('دوري نجوم قطر', 'qatar stars')),
+    ('fm.kuw', 'livescore/kuwait/premier-league', 'الدوري الكويتي', 'Kuwait Premier League', ('الدوري الكويتي', 'kuwait premier')),
+    ('fm.irq', 'livescore/iraq/iraq-stars-league', 'دوري نجوم العراق', 'Iraq Stars League', ('دوري نجوم العراق', 'iraq stars')),
+    ('fm.mar', 'livescore/morocco/botola-pro', 'البطولة المغربية', 'Botola Pro', ('البطولة المغربية', 'botola')),
+    ('fm.alg', 'livescore/algeria/ligue-1-2025', 'الدوري الجزائري', 'Algerian Ligue 1', ('الدوري الجزائري', 'algerian ligue')),
+    ('fm.tun', 'livescore/tunisia/ligue-i', 'الدوري التونسي', 'Tunisian Ligue 1', ('الدوري التونسي', 'tunisian ligue')),
     ('uefa.champions', 'soccer/uefa.champions', 'دوري أبطال أوروبا', 'Champions League', ('أبطال أوروبا', 'champions league')),
     ('uefa.europa', 'soccer/uefa.europa', 'الدوري الأوروبي', 'Europa League', ('الدوري الأوروبي', 'europa league')),
     ('eng.1', 'soccer/eng.1', 'الدوري الإنجليزي', 'Premier League', ('الدوري الإنجليزي', 'premier league')),
@@ -110,7 +111,8 @@ RECAP_WORDS = ('highlights', 'replay', 'repeat', 'review', 'magazine', 'preview'
                'استديو', 'أهداف الأسبوع')
 _NOISE = {'fc', 'cf', 'sc', 'afc', 'club', 'al', 'the', 'de', 'ac', 'as', 'cd', 'fk', 'sk', 'ال', 'نادي'}
 _LOCK = threading.Lock()
-_FOTMOB_LOCK = threading.Lock()
+_LIVESCORE_LOCK = threading.Lock()
+_LS_SLUGS = {}          # (country, stage without its season) -> the stage's code this season
 _guide_lock = threading.Lock()
 _memory = {}
 
@@ -374,102 +376,236 @@ def parse_game(data):
     return {'home': sides['home'], 'away': sides['away'], 'state': game_kind(kind),
             'status': kind.get('shortDetail') or kind.get('detail') or '',
             'venue': ((data.get('gameInfo') or {}).get('venue') or {}).get('fullName') or '',
-            'stats': stats, 'events': events}
+            'stats': stats, 'events': events, 'lineups': parse_lineups(data, sides)}
 
 
-def _fotmob_id(key):
-    path = (LEAGUE_BY_KEY.get(key) or (None, ''))[1]
-    return path.split('/', 1)[1] if path.startswith('fotmob/') else ''
-
-
-def _fotmob_side(row):
-    tid = str((row or {}).get('id') or '')
-    score = (row or {}).get('score')
-    return {'id': 'fm%s' % tid, 'name': (row or {}).get('name') or '', 'short': (row or {}).get('name') or '',
-            'logo': FOTMOB_LOGO % tid if tid else '', 'color': '', 'alt': '',
-            'score': '' if score is None else str(score), 'winner': False}
-
-
-def parse_fotmob(key, data):
-    """One league's games in a day of FotMob, in the shape of parse_scoreboard."""
-    wanted, out = _fotmob_id(key), []
-    for league in (data or {}).get('leagues') or []:
-        if str(league.get('primaryId') or '') != wanted:
-            continue
-        for raw in league.get('matches') or []:
-            status = raw.get('status') or {}
-            reason = status.get('reason') or {}
-            start = int((raw.get('timeTS') or 0) / 1000) or _epoch(status.get('utcTime'))
-            if not start or not raw.get('id'):
+def parse_lineups(data, sides):
+    """v5.10.657: each club's line-up from ESPN's summary: {'home'|'away': {'formation',
+    'starters': [player], 'bench': [player]}}, a player {'number', 'name', 'pos', 'off', 'on'}
+    (off: taken off, on: came on). {} before ESPN has them."""
+    out = {}
+    for team in (data or {}).get('rosters') or []:
+        tid = str((team.get('team') or {}).get('id') or '')
+        side = team.get('homeAway') or ('home' if tid == sides['home'].get('id') else 'away')
+        starters, bench = [], []
+        for row in team.get('roster') or []:
+            athlete = row.get('athlete') or {}
+            player = {'number': str(row.get('jersey') or ''),
+                      'name': athlete.get('displayName') or athlete.get('shortName') or '',
+                      'pos': str((row.get('position') or {}).get('abbreviation') or ''),
+                      'off': bool(row.get('subbedOut')), 'on': bool(row.get('subbedIn')),
+                      'place': int(row.get('formationPlace') or 99) if str(row.get('formationPlace') or '').isdigit() else 99}
+            if not player['name']:
                 continue
-            if status.get('cancelled'):
-                state = 'off'
-            elif status.get('finished'):
-                state = 'post'
-            elif status.get('started'):
-                state = 'in'
-            else:
-                state = 'pre'
-            home, away = _fotmob_side(raw.get('home')), _fotmob_side(raw.get('away'))
-            live = (status.get('liveTime') or {}).get('short') or ''
-            out.append({'id': '%s:%s' % (key, raw['id']), 'league': key, 'start': start, 'state': state,
-                        'status': reason.get('long') or '', 'clock': live, 'title': '%s at %s' % (away['name'], home['name']),
-                        'home': home, 'away': away, 'venue': '', 'broadcasts': []})
+            (starters if row.get('starter') else bench).append(player)
+        if not starters and not bench:
+            continue
+        starters.sort(key=lambda p: p['place'])
+        bench.sort(key=lambda p: (not p['on'], p['place']))
+        out[side] = {'formation': str(team.get('formation') or ''), 'starters': starters, 'bench': bench}
     return out
 
 
-def _fotmob_day(day):
+def _ls_ref(key):
+    """(country, stage) of a LiveScore league; None for an ESPN one."""
+    path = (LEAGUE_BY_KEY.get(key) or (None, ''))[1]
+    if not path.startswith('livescore/'):
+        return None
+    _l, country, stage = path.split('/', 2)
+    return country, stage
+
+
+def _ls_base(stage):
+    """A stage's code without its season (ligue-1-2025 -> ligue-1)."""
+    return re.sub(r'-(19|20)\d\d$', '', str(stage or ''))
+
+
+def _ls_offset():
+    """The device's offset from UTC in whole hours (LiveScore's days and times use it)."""
+    return int(round(time.localtime().tm_gmtoff / 3600.0))
+
+
+def _ls_epoch(stamp, offset):
+    try:
+        text = str(stamp)
+        moment = datetime.datetime(int(text[0:4]), int(text[4:6]), int(text[6:8]), int(text[8:10]), int(text[10:12]))
+    except (ValueError, TypeError):
+        return 0
+    import calendar
+    return calendar.timegm(moment.timetuple()) - offset * 3600
+
+
+def _ls_state(code):
+    code = str(code or '').strip()
+    low = code.lower()
+    if not code or low in ('ns', 'tba'):
+        return 'pre'
+    if low in ('ft', 'aet', 'ap', 'pen.', 'aw', 'awarded', 'fin'):
+        return 'post'
+    if low.startswith(('postp', 'canc', 'abd', 'susp', 'int', 'del')):
+        return 'off'
+    return 'in'
+
+
+def _ls_side(team, score, state):
+    team = (team or [{}])[0] if isinstance(team, list) else (team or {})
+    image = team.get('Img') or ''
+    return {'id': 'ls%s' % (team.get('ID') or ''), 'name': team.get('Nm') or '', 'short': team.get('Abr') or '',
+            'logo': LIVESCORE_LOGO % image if image else '', 'color': team.get('Fc') or '', 'alt': team.get('Sc') or '',
+            'score': '' if state == 'pre' else str(score if score not in (None, '') else ''), 'winner': False}
+
+
+def _ls_game_row(key, raw, offset, venue=''):
+    state = _ls_state(raw.get('Eps'))
+    home = _ls_side(raw.get('T1'), raw.get('Tr1'), state)
+    away = _ls_side(raw.get('T2'), raw.get('Tr2'), state)
+    code = str(raw.get('Eps') or '')
+    return {'id': '%s:%s' % (key, raw.get('Eid')), 'league': key, 'start': _ls_epoch(raw.get('Esd'), offset),
+            'state': state, 'status': '' if state == 'pre' else code, 'clock': code if state == 'in' else '',
+            'title': '%s at %s' % (away['name'], home['name']), 'home': home, 'away': away, 'venue': venue,
+            'broadcasts': []}
+
+
+def parse_livescore(key, data, offset):
+    """One league's games in a day of LiveScore, in the shape of parse_scoreboard."""
+    ref, out = _ls_ref(key), []
+    if not ref:
+        return out
+    for stage in (data or {}).get('Stages') or []:
+        if stage.get('Ccd') != ref[0] or _ls_base(stage.get('Scd')) != _ls_base(ref[1]):
+            continue
+        _LS_SLUGS[(ref[0], _ls_base(ref[1]))] = stage.get('Scd')
+        for raw in stage.get('Events') or []:
+            if raw.get('Eid') and raw.get('Esd'):
+                out.append(_ls_game_row(key, raw, offset))
+    return [game for game in out if game['start']]
+
+
+def _ls_day(day):
     """Every league of a day comes in one answer: asked once, not per league."""
-    ident = ('fotmob', day.isoformat())
+    offset = _ls_offset()
+    ident = ('livescore', day.isoformat(), offset)
     with _LOCK:
         known = _memory.get(ident)
     now = time.time()
     if known and now - known[0] < known[1]:
-        return known[2]
-    with _FOTMOB_LOCK:
+        return known[2], offset
+    with _LIVESCORE_LOCK:
         with _LOCK:
             known = _memory.get(ident)
         if known and now - known[0] < known[1]:
-            return known[2]
-        data = _http('%smatches?date=%s' % (FOTMOB, day.strftime('%Y%m%d')), timeout=12)
+            return known[2], offset
+        data = _http('%sdate/soccer/%s/%d' % (LIVESCORE, day.strftime('%Y%m%d'), offset), timeout=12)
         with _LOCK:
             _memory[ident] = (time.time(), 40.0, data)
-    return data
+    return data, offset
 
 
-def _fotmob_table(key):
-    data = _http('%stltable?leagueId=%s' % (FOTMOB, _fotmob_id(key)))
-    block = (data[0] if isinstance(data, list) and data else {}).get('data') or {}
-    groups = block.get('tables') or [block]
+def _ls_table(key):
+    country, stage = _ls_ref(key)
+    stage = _LS_SLUGS.get((country, _ls_base(stage))) or stage
+    data = _http('%sstage/soccer/%s/%s/%d' % (LIVESCORE, country, stage, _ls_offset()))
     rows = []
-    for group in groups:
-        for row in (group.get('table') or {}).get('all') or []:
-            tid = str(row.get('id') or '')
-            rows.append({'id': 'fm%s' % tid, 'name': row.get('name') or '', 'logo': FOTMOB_LOGO % tid if tid else '',
-                         'rank': str(row.get('idx') or len(rows) + 1), 'played': str(row.get('played') or 0),
-                         'won': str(row.get('wins') or 0), 'drawn': str(row.get('draws') or 0),
-                         'lost': str(row.get('losses') or 0), 'diff': str(row.get('goalConDiff') or 0),
-                         'points': str(row.get('pts') or 0), 'group': group.get('leagueName') or ''})
+    for block in (((data or {}).get('Stages') or [{}])[0].get('LeagueTable') or {}).get('L') or []:
+        tables = block.get('Tables') or []
+        for table_ in tables:
+            if table_.get('LTT', 1) != 1:          # 2 and 3: at home, away; 4: form
+                continue
+            for row in table_.get('team') or []:
+                image = row.get('Img') or ''
+                gd = row.get('gd')
+                rows.append({'id': 'ls%s' % (row.get('Tid') or ''), 'name': row.get('Tnm') or '',
+                             'logo': LIVESCORE_LOGO % image if image else '', 'rank': str(row.get('rnk') or len(rows) + 1),
+                             'played': str(row.get('pld') or 0), 'won': str(row.get('win') or 0),
+                             'drawn': str(row.get('drw') or 0), 'lost': str(row.get('lst') or 0),
+                             'diff': ('+%s' % gd) if isinstance(gd, int) and gd > 0 else str(gd or 0),
+                             'points': str(row.get('pts') or 0), 'group': block.get('name') or ''})
     return rows
 
 
-def _fotmob_game(game, event):
-    """The game page: goals and cards. The score comes with the day's list."""
-    data = _http('%smatchDetails?matchId=%s' % (FOTMOB, event))
+_LS_KINDS = {36: 'goal', 37: 'goal', 38: 'goal', 39: 'own', 43: 'yellow', 44: 'red', 45: 'red'}
+_LS_POS = {'goalkeeper': 'G', 'defender': 'D', 'midfielder': 'M', 'forward': 'F'}
+_LS_STATS = (('possession', lambda s: s.get('Pss')), ('totalShots', lambda s: (s.get('Shon') or 0) + (s.get('Shof') or 0) + (s.get('Shbl') or 0)),
+             ('shotsOnTarget', lambda s: s.get('Shon')), ('wonCorners', lambda s: s.get('Cos')),
+             ('foulsCommitted', lambda s: s.get('Fls')), ('offsides', lambda s: s.get('Ofs')),
+             ('yellowCards', lambda s: s.get('Ycs')), ('redCards', lambda s: s.get('Rcs')))
+
+
+def _ls_name(player):
+    return player.get('Snm') or ('%s %s' % (player.get('Fn') or '', player.get('Ln') or '')).strip() or player.get('Pn') or ''
+
+
+def _ls_game(game, event):
+    """The game page from LiveScore: the score and state, goals and cards, statistics, line-ups."""
+    offset = _ls_offset()
+    board = _http('%sscoreboard/soccer/%s' % (LIVESCORE, event)) or {}
+    venue = (board.get('Venue') or {}).get('Vnm') or ''
+    head = _ls_game_row(game.get('league'), board, offset, venue) if board.get('Eid') else dict(game)
     events = []
-    for row in (((data.get('content') or {}).get('matchFacts') or {}).get('events') or {}).get('events') or []:
-        kind = str(row.get('type') or '')
-        if kind == 'Goal':
-            what = 'own' if row.get('ownGoal') else 'penalty' if row.get('goalDescriptionKey') == 'penalty' else 'goal'
-        elif kind == 'Card':
-            what = 'red' if 'red' in str(row.get('card') or '').lower() else 'yellow'
-        else:
-            continue
-        events.append({'minute': "%s'" % (row.get('timeStr') or row.get('time') or ''), 'kind': what,
-                       'side': 'home' if row.get('isHome') else 'away',
-                       'text': (row.get('player') or {}).get('name') or row.get('nameStr') or ''})
-    return {'home': game.get('home') or {}, 'away': game.get('away') or {}, 'state': game.get('state') or 'pre',
-            'status': game.get('status') or '', 'venue': game.get('venue') or '', 'stats': [], 'events': events}
+    try:
+        incidents = _http('%sincidents/soccer/%s' % (LIVESCORE, event)) or {}
+    except Exception:
+        incidents = {}
+    for _half, rows in sorted((incidents.get('Incs') or {}).items()):
+        for row in rows:
+            parts = [row] + list(row.get('Incs') or [])
+            main = next((p for p in parts if p.get('IT') in _LS_KINDS), None)
+            if not main:
+                continue
+            minute = '%s%s\'' % (row.get('Min') or main.get('Min') or '',
+                                  ('+%s' % row['MinEx']) if row.get('MinEx') else '')
+            events.append({'minute': minute, 'kind': _LS_KINDS[main['IT']],
+                           'side': 'home' if (row.get('Nm') or main.get('Nm')) == 1 else 'away',
+                           'text': main.get('Pn') or _ls_name(main)})
+    stats = []
+    try:
+        numbers = dict((s.get('Tnb'), s) for s in (_http('%sstatistics/soccer/%s' % (LIVESCORE, event)) or {}).get('Stat') or [])
+    except Exception:
+        numbers = {}
+    if numbers.get(1) and numbers.get(2):
+        names = dict((key, (ar, en, unit)) for key, ar, en, unit in STATS)
+        names['possession'] = names.get('possessionPct')
+        for key, read in _LS_STATS:
+            left, right = read(numbers[1]), read(numbers[2])
+            if left is None and right is None:
+                continue
+            ar, en, unit = names[key]
+            a, b = float(left or 0), float(right or 0)
+            whole = (a + b) or 1.0
+            stats.append({'name': _t(ar, en), 'home': '%s%s' % (left or 0, unit), 'away': '%s%s' % (right or 0, unit),
+                          'home_step': int(round(a / whole * 20)), 'away_step': int(round(b / whole * 20))})
+    lineups = {}
+    try:
+        teams_ = (_http('%slineups/soccer/%s' % (LIVESCORE, event)) or {}).get('Lu') or []
+    except Exception:
+        teams_ = []
+    for team in teams_:
+        side = 'home' if team.get('Tnb') == 1 else 'away'
+        starters, bench = [], []
+        for player in team.get('Ps') or []:
+            role = str(player.get('Pon') or '')
+            if role.upper() == 'COACH' or not _ls_name(player):
+                continue
+            place = str(player.get('Fp') or '')
+            row = {'number': str(player.get('Snu') or ''), 'name': _ls_name(player),
+                   'pos': _LS_POS.get(role.lower(), role[:1]), 'off': False, 'on': False, 'minute': '',
+                   'place': tuple(int(x) for x in place.split(':') if x.isdigit()) or (99,)}
+            if player.get('Mo'):
+                row['minute'] = "%s'" % player['Mo']
+            if place:
+                row['off'] = bool(player.get('Mo'))
+                starters.append(row)
+            else:
+                row['on'] = bool(player.get('Mo'))
+                bench.append(row)
+        if starters or bench:
+            starters.sort(key=lambda p: p['place'])
+            bench.sort(key=lambda p: (not p['on'], p['place']))
+            formation = '-'.join(str(n) for n in team.get('Fo') or [])
+            lineups[side] = {'formation': formation, 'starters': starters, 'bench': bench}
+    return {'home': head.get('home') or game.get('home') or {}, 'away': head.get('away') or game.get('away') or {},
+            'state': head.get('state') or game.get('state') or 'pre', 'status': head.get('status') or '',
+            'venue': venue, 'stats': stats, 'events': events, 'lineups': lineups}
 
 
 def game_detail(game):
@@ -478,14 +614,15 @@ def game_detail(game):
     path = (LEAGUE_BY_KEY.get(league) or (None, None))[1]
     if not path or not event:
         return {}
-    if path.startswith('fotmob/'):
-        return _fotmob_game(game, event)
+    if path.startswith('livescore/'):
+        return _ls_game(game, event)
     return parse_game(_http('%s%s/summary?event=%s' % (ESPN, path, event)))
 
 
 def _fetch_day(key, day):
-    if _fotmob_id(key):
-        return parse_fotmob(key, _fotmob_day(day))
+    if _ls_ref(key):
+        data, offset = _ls_day(day)
+        return parse_livescore(key, data, offset)
     return parse_scoreboard(key, _http('%s%s/scoreboard?dates=%s&limit=200' % (ESPN, LEAGUE_BY_KEY[key][1], day.strftime('%Y%m%d'))))
 
 
@@ -561,7 +698,7 @@ def table(key):
     if known and time.time() - known[0] < 1800:
         return known[2]
     try:
-        rows = _fotmob_table(key) if _fotmob_id(key) else parse_table(_http('%s%s/standings' % (ESPN_TABLE, LEAGUE_BY_KEY[key][1])))
+        rows = _ls_table(key) if _ls_ref(key) else parse_table(_http('%s%s/standings' % (ESPN_TABLE, LEAGUE_BY_KEY[key][1])))
     except Exception as exc:
         _log('table %s: %s %s' % (key, exc.__class__.__name__, exc))
         return known[2] if known else []
@@ -573,7 +710,7 @@ def table(key):
 def teams(key):
     """A league's teams for the follow page: its table's order, else ESPN's list."""
     rows = [{'id': r['id'], 'name': r['name'], 'logo': r['logo']} for r in table(key) if r['id']]
-    if rows or _fotmob_id(key):
+    if rows or _ls_ref(key):
         return rows
     try:
         data = _http('%s%s/teams?limit=200' % (ESPN, LEAGUE_BY_KEY[key][1]))
@@ -646,7 +783,11 @@ def toggle_league(key):
 
 def is_mine(game, data):
     sides = (game.get('home') or {}, game.get('away') or {})
-    return any(side.get('id') and side['id'] in data['teams'] for side in sides)
+    if any(side.get('id') and side['id'] in data['teams'] for side in sides):
+        return True
+    # v5.10.657: a club followed while the Arab leagues came from FotMob (its id 'fm...'): by its name
+    old = set(norm(row.get('name') or '') for tid, row in data['teams'].items() if str(tid).startswith('fm'))
+    return bool(old) and any(norm(side.get('name') or '') in old for side in sides if side.get('name'))
 
 
 def mine(days=14):

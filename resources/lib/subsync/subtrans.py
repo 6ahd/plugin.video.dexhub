@@ -210,21 +210,78 @@ _AI_SYSTEM = ('You translate film and TV subtitles into %s. The user sends a JSO
               'lines merged or split. Keep a leading "- " where a line has one.')
 
 
-def _ai_batch(texts, target_name, chat):
-    answer = chat(_AI_SYSTEM % (target_name, target_name), json.dumps(texts, ensure_ascii=False))
+# v5.10.657: a series' names stay the same from one episode to the next (a glossary per
+# series and language, as MegaNexus keeps): the names met so far go with every batch, and
+# the model lists the new ones it met
+_AI_NAMES = (' Write these names exactly so, as before in this series: %s.'
+             ' Answer with a JSON object instead: {"lines": [the translations], "names": {"a person\'s or a'
+             ' place\'s name as it is in the lines": "the same name in %s"}} listing the names met in these lines.')
+_names_lock = threading.Lock()
+
+
+def _ai_batch(texts, target_name, chat, glossary=None):
+    system = _AI_SYSTEM % (target_name, target_name)
+    if glossary is not None:
+        with _names_lock:
+            known = dict(list(glossary.items())[:150])
+        system += _AI_NAMES % (json.dumps(known, ensure_ascii=False) if known else '{}', target_name)
+    answer = chat(system, json.dumps(texts, ensure_ascii=False))
     if answer is None:
         raise TranslateError('service', 'ai')
     s = str(answer)
-    a, b = s.find('['), s.rfind(']')
-    if a < 0 or b <= a:
-        return None
-    try:
-        got = json.loads(s[a:b + 1])
-    except Exception:
-        return None
+    got = None
+    if glossary is not None:
+        a, b = s.find('{'), s.rfind('}')
+        if 0 <= a < b:
+            try:
+                obj = json.loads(s[a:b + 1])
+                got = obj.get('lines') if isinstance(obj, dict) else None
+                names = obj.get('names') if isinstance(obj, dict) else None
+                if isinstance(names, dict):
+                    with _names_lock:
+                        for k, v in names.items():
+                            k, v = str(k or '').strip(), str(v or '').strip()
+                            if k and v and len(k) <= 40 and len(v) <= 40 and k not in glossary:
+                                glossary[k] = v
+            except Exception:
+                got = None
+    if got is None:
+        a, b = s.find('['), s.rfind(']')
+        if a < 0 or b <= a:
+            return None
+        try:
+            got = json.loads(s[a:b + 1])
+        except Exception:
+            return None
     if not isinstance(got, list) or len(got) != len(texts):
         return None
     return [str(x or '').strip() for x in got]
+
+
+def glossary_load(folder, series, target):
+    """{name: its translation} kept for this series and language ({} when none)."""
+    if not series:
+        return None
+    path = os.path.join(folder, 'names', '%s_%s.json' % (hashlib.sha1(series.encode('utf-8')).hexdigest()[:16], target))
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+        return dict(data.get('names') or {})
+    except Exception:
+        return {}
+
+
+def glossary_save(folder, series, target, names):
+    if not series or names is None:
+        return
+    base = os.path.join(folder, 'names')
+    try:
+        os.makedirs(base, exist_ok=True)
+        path = os.path.join(base, '%s_%s.json' % (hashlib.sha1(series.encode('utf-8')).hexdigest()[:16], target))
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump({'series': series, 'target': target, 'names': names}, handle, ensure_ascii=False)
+    except Exception:
+        pass
 
 
 def _dexworld_batch(texts, target, post):
@@ -266,7 +323,8 @@ def _chunks(items, service):
     return out
 
 
-def translate_texts(texts, service, target, call, target_name='', progress=None, cancelled=None, first=0):
+def translate_texts(texts, service, target, call, target_name='', progress=None, cancelled=None, first=0,
+                    glossary=None):
     """The translations of ``texts`` (same length). ``call`` is the service's batch call:
     http_post(url, body, headers) -> (status, bytes) for Google, chat(system, user) -> text
     for the AI. Lines from index ``first`` (where the viewer is) go out first."""
@@ -289,7 +347,7 @@ def translate_texts(texts, service, target, call, target_name='', progress=None,
                 elif service == 'dexworld':
                     got = _dexworld_batch(words, target, call)
                 else:
-                    got = _ai_batch(words, target_name or target, call)
+                    got = _ai_batch(words, target_name or target, call, glossary)
                 break
             except TranslateError as e:
                 if e.reason != 'busy' or attempt == 3:
@@ -339,11 +397,13 @@ def translate_texts(texts, service, target, call, target_name='', progress=None,
     return out
 
 
-def translate_lines(lines, service, target, call, target_name='', progress=None, cancelled=None, at_ms=0):
+def translate_lines(lines, service, target, call, target_name='', progress=None, cancelled=None, at_ms=0,
+                    glossary=None):
     """[(start, end, text)] -> the same lines with the text translated and laid out for the screen."""
     flat = [flatten(t) for _a, _b, t in lines]
     first = next((i for i, (a, b, _t) in enumerate(lines) if b >= at_ms), 0)
-    got = translate_texts([f[1] for f in flat], service, target, call, target_name, progress, cancelled, first)
+    got = translate_texts([f[1] for f in flat], service, target, call, target_name, progress, cancelled, first,
+                          glossary)
     out = []
     for (a, b, _t), (pos, _src, dialogue), g in zip(lines, flat, got):
         body = layout(g, dialogue)

@@ -721,10 +721,22 @@ class MultiReporter(BaseReporter):
         return self._call('paused', ctx, position_ms)
 
     def stopped(self, ctx, position_ms):
-        return self._call('stopped', ctx, position_ms)
+        results = self._call('stopped', ctx, position_ms)
+        self._after(results, ctx, position_ms, False)
+        return results
 
     def ended(self, ctx, position_ms=0):
-        return self._call('ended', ctx, position_ms)
+        results = self._call('ended', ctx, position_ms)
+        self._after(results, ctx, position_ms, True)
+        return results
+
+    def _after(self, results, ctx, position_ms, ended):
+        # v5.10.657: the screen after the film hears where the watch went
+        try:
+            from . import after_play
+            after_play.note(self.reporters, results, ctx, position_ms, ended=ended)
+        except Exception:
+            pass
 
 
 def _ask_rating(ctx, finale):
@@ -736,7 +748,22 @@ def _ask_rating(ctx, finale):
         xbmc.log('[DexHub] rating prompt: %s' % exc.__class__.__name__, xbmc.LOGINFO)
 
 
+TEST_NO_REPORT = 'dexhub.test.noreport'
+
+
+def _test_no_report():
+    """v5.10.657: a test play (Home property dexhub.test.noreport set by a test, cleared after)
+    sends nothing to any account or server and keeps no progress here."""
+    try:
+        return xbmcgui.Window(10000).getProperty(TEST_NO_REPORT) == '1'
+    except Exception:
+        return False
+
+
 def get_reporter(ctx):
+    if _test_no_report():
+        xbmc.log('[DexHub] test play: no progress is sent anywhere', xbmc.LOGINFO)
+        return None
     if not ctx or ctx.get('iptv'):
         # v5.10.239: an IPTV play is kept on this device only
         return None
@@ -840,6 +867,8 @@ def _save_show_name(ctx, media_type, canonical_id, video_id):
 
 
 def _save_local_progress(ctx, position_ms=0, duration_ms=0, finished=False):
+    if _test_no_report():
+        return
     if not isinstance(ctx, dict) or not ctx:
         return
     if ctx.get('iptv'):
@@ -1089,6 +1118,12 @@ def _is_internal_navigation_path(path):
 class CompanionPlayer(xbmc.Player):
     def onAVStarted(self):
         try:
+            # v5.10.657: the new title's own file plays: its clock can be read
+            if self._current_playing_file() != getattr(self, '_clock_old_file', ''):
+                self._clock_ready = True
+        except Exception:
+            pass
+        try:
             from . import youtube_feed
             youtube_feed.isa_try_ok()
         except Exception:
@@ -1216,7 +1251,21 @@ class CompanionPlayer(xbmc.Player):
         self._started_probe_pending = False
 
     def _refresh_context(self):
+        # v5.10.657: a new title while the old video still plays (the next episode, a
+        # title started over another): its position and length were the old video's,
+        # so the old one's stop went out under the new title (S2E6 "at 2700 s", a film's
+        # time on a series). The new title's clock starts at zero and is read only once
+        # its own file plays.
+        had_old = bool(getattr(self, '_last_position_ms', 0) or getattr(self, '_progress_seen_ms', 0))
+        self._last_position_ms = 0
+        self._last_duration_ms = 0
+        self._clock_old_file = self._current_playing_file() if had_old else ''
+        self._clock_ready = not had_old
         self.ctx = load_session() or {}
+        if not self._clock_ready:
+            stream = str(self.ctx.get('stream_url') or '').split('|', 1)[0]
+            if stream and self._clock_old_file and _same_address(self._clock_old_file, stream):
+                self._clock_ready = True     # the new title's own file is the one playing
         base = self.ctx.get('provider_base_url') or self.ctx.get('server_url') or ''
         for key in ('bootstrapUrl', 'companionUrl', 'companionScrobbleUrl', 'companionUnscrobbleUrl'):
             if self.ctx.get(key):
@@ -1410,9 +1459,16 @@ class CompanionPlayer(xbmc.Player):
 
     def _player_looks_active_for_clock(self):
         try:
-            return bool(self.isPlaying() or self.isPlayingVideo())
+            if not (self.isPlaying() or self.isPlayingVideo()):
+                return False
         except Exception:
             return False
+        if not getattr(self, '_clock_ready', True):
+            playing = self._current_playing_file()
+            if not playing or playing == getattr(self, '_clock_old_file', ''):
+                return False            # still the old video's clock (v5.10.657)
+            self._clock_ready = True
+        return True
 
     def _current_playing_file(self):
         try:
@@ -2420,6 +2476,9 @@ class CompanionPlayer(xbmc.Player):
             self.ctx = {}
             self.reporter = None
             self._fallback_chain = []
+            # v5.10.657: what is left of the title stopped is not "an old video playing"
+            self._last_position_ms = 0
+            self._progress_seen_ms = 0
             self._next_episode = None
             return
         pos = int(self._last_position_ms or self._progress_seen_ms or 0)
@@ -2504,6 +2563,9 @@ class CompanionPlayer(xbmc.Player):
         self.ctx = {}
         self.reporter = None
         self._fallback_chain = []
+        # v5.10.657: what is left of the title stopped is not "an old video playing"
+        self._last_position_ms = 0
+        self._progress_seen_ms = 0
         self._next_episode = None
         self._active_playback_uid = ''
         self._fallback_pending = False
@@ -2560,6 +2622,9 @@ class CompanionPlayer(xbmc.Player):
         self.ctx = {}
         self.reporter = None
         self._fallback_chain = []
+        # v5.10.657: what is left of the title stopped is not "an old video playing"
+        self._last_position_ms = 0
+        self._progress_seen_ms = 0
         self._next_episode = None
         self._started_reported = False
         self._started_probe_pending = False

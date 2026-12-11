@@ -120,7 +120,7 @@ class SportWindow(xbmcgui.WindowXMLDialog):
                           ('channels', _t('القنوات', 'Channels')), ('table', _t('الترتيب', 'Table')),
                           ('loading', _t('يجيب مباريات اليوم…', 'Loading the games…')),
                           ('hold', _t('اضغط مطولاً للقنوات كلها وتفاصيل المباراة', 'Hold OK for every channel and the game details')),
-                          ('source', _t('النتائج من ESPN وFotMob · القنوات من دليل قنواتك', 'Scores from ESPN and FotMob · channels from your own guide'))):
+                          ('source', _t('النتائج من ESPN وLiveScore · القنوات من دليل قنواتك', 'Scores from ESPN and LiveScore · channels from your own guide'))):
             self.setProperty('sw.t.%s' % key, text)
         self.setProperty('tone', '402F6DE0')
         self._fill_days()
@@ -651,7 +651,7 @@ class SportWindow(xbmcgui.WindowXMLDialog):
             text = _t('ألغِ التذكير', 'Cancel the reminder') if game['id'] in data['reminders'] else _t('ذكّرني قبلها بخمس دقايق', 'Remind me 5 minutes before')
             choices.insert(0, ('bell', None, (text, '')))
         # v5.10.535: the game's own page: statistics and what happened
-        choices.insert(0, ('game', None, (_t('تفاصيل المباراة', 'Game details'), _t('الإحصائيات والأحداث', 'Statistics and events'))))
+        choices.insert(0, ('game', None, (_t('تفاصيل المباراة', 'Game details'), _t('الإحصائيات والتشكيلة والأحداث والترتيب', 'Statistics, line-ups, events and table'))))
         subtitle = '%s  ·  %s' % (F.league_name(game['league']), _day_word(game['start']))
         pick = choose(F.game_line(game), [row[2] for row in choices], subtitle=subtitle)
         if pick < 0:

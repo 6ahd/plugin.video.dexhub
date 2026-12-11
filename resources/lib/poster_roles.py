@@ -21,14 +21,24 @@ def _url(value):
         value = unquote(value[8:].rstrip('/'))
     return value
 
+_DB = {}
+
+
 def _database():
+    """Kodi's texture database (its name stays while Kodi runs: looked for once in ten minutes;
+    v5.10.657, the look took 0.3 s a card on the Mac)."""
+    held = _DB.get('path')
+    if held is not None and time.monotonic() - _DB.get('at', 0) < 600:
+        return held
     try:
         import xbmcvfs
         folder = xbmcvfs.translatePath('special://database/')
         files = glob.glob(os.path.join(folder, 'Textures*.db'))
-        return max(files, key=lambda p: int(re.search(r'Textures(\d+)', p).group(1))) if files else ''
+        found = max(files, key=lambda p: int(re.search(r'Textures(\d+)', p).group(1))) if files else ''
     except Exception:
-        return ''
+        found = ''
+    _DB.update(path=found, at=time.monotonic())
+    return found
 
 def dimensions(value):
     url = _url(value)

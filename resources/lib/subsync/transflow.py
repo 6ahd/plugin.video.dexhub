@@ -225,6 +225,20 @@ def _external_lines(media, pid, s, lang):
     return subtrans.parse(normalize(raw, lang or '').decode('utf-8', 'replace'))
 
 
+def _series_key():
+    """v5.10.657: the series playing (its show id, else its name) for its names glossary;
+    '' for a film or an unknown title."""
+    try:
+        from ..session_store import load_session
+        ctx = load_session() or {}
+    except Exception:
+        return ''
+    if str(ctx.get('media_type') or '').lower() not in ('series', 'episode', 'tv', 'anime'):
+        return ''
+    show = str(ctx.get('canonical_id') or ctx.get('imdb_id') or '').split(':')[0]
+    return show or str(ctx.get('show_title') or '').strip().lower()
+
+
 def _media_key(media, track_number, which, target, model):
     """The same embedded track translated before (same address, size of the read index): its
     translation opens without reading the lines again. Addresses with a changing token miss."""
@@ -927,7 +941,13 @@ def run():
             def step(done, n):
                 bar.update(100.0 * done / max(1, n), '%s  %d / %d' % (T('أترجم بـ %s…' % label, 'Translating with %s…' % label), done, n))
                 _keep_lock()
-            out1 = subtrans.translate_lines(first, which, target, call, tname_en, step, stop, at_ms) if first else []
+            # v5.10.657: the series' names kept from one episode to the next (AI services)
+            series = _series_key() if which not in ('google', 'dexworld') else ''
+            names = subtrans.glossary_load(folder(), series, target) if series else None
+            out1 = subtrans.translate_lines(first, which, target, call, tname_en, step, stop, at_ms,
+                                            glossary=names) if first else []
+            if names:
+                subtrans.glossary_save(folder(), series, target, names)
             if late():                         # a request that ran past the limit still cancels it
                 raise _Stop('cancelled')
             if out1:
@@ -948,7 +968,10 @@ def run():
                     part = [x for x in all_lines if inside(x[0])]
                 else:
                     part = _embedded_lines(media, track, bar, stop, want=inside, label=reading)
-                out = subtrans.translate_lines(part, which, target, call, tname_en, step, stop, 0) if part else []
+                out = subtrans.translate_lines(part, which, target, call, tname_en, step, stop, 0,
+                                               glossary=names) if part else []
+                if names:
+                    subtrans.glossary_save(folder(), series, target, names)
                 rest += part
                 out2 += out
                 if out and n < len(parts) - 1:

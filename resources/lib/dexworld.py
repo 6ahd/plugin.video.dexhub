@@ -402,6 +402,14 @@ def network_sources(member):
     name = member.get('title') or ''
     out = [('dw:%s' % member['id'], _t('مختارات DexWorld', "DexWorld's picks"), name,
             {'action': 'dexworld_row', 'id': member['id'], 'title': name})]
+    # v5.10.657: a streaming service's network opens its whole page (its films too)
+    try:
+        from . import streaming
+        service = streaming.BY_NETWORK.get(tid)
+        if service:
+            return out + streaming.sources(service)
+    except Exception as exc:
+        _log('streaming page: %s' % exc)
     for sort, genre, when, ar, en in NETWORK_ROWS:
         route = {'action': 'tmdb_titles', 'mode': 'network', 'id': tid, 'media': 'series', 'name': name}
         for k, v in (('sort', sort), ('genre', genre), ('when', when)):
@@ -474,7 +482,16 @@ def fold_sources(kit_id, member_id='', data=None):
     sources = [('dw:%s' % m['id'], m.get('title') or '', m.get('meta') or '',
                 {'action': 'dexworld_row', 'id': m['id'], 'title': m.get('title') or ''}) for m in blocks]
     if kit_id == 'k:platforms' and members and member_id:
-        sources.extend(_platform_collection_sources(member_id, skip_top10=len(blocks) > len(members)))
+        # v5.10.657: a platform's DexWorld lists, then its streaming page's sections
+        try:
+            from . import streaming
+            service = streaming.DEXWORLD_PLATFORMS.get(member_id)
+        except Exception:
+            service = ''
+        if service:
+            sources.extend(streaming.sources(service))
+        else:
+            sources.extend(_platform_collection_sources(member_id, skip_top10=len(blocks) > len(members)))
     return sources, members
 
 

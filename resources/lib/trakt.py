@@ -729,6 +729,91 @@ def _save_next_up(rows):
     _write_json(ACT_PATH, data)
 
 
+# v5.10.657: the account's watched shows as one snapshot on this device (as Nuvio's
+# Trakt sync engine): /sync/watched/shows read once, again only when Trakt's watched
+# stamp changes; a title page's ticks and Next Up read it instead of a request per show
+SNAP_PATH = _scope.ScopedPath('trakt_snapshot.json')
+
+
+def watched_snapshot(force=False):
+    """{'stamp', 'at', 'shows': [Trakt's /sync/watched/shows rows]}; None when it cannot be read."""
+    current = _section_stamp(last_activities(), 'watched')
+    held = _read_json(SNAP_PATH, {})
+    shows = held.get('shows') if isinstance(held.get('shows'), list) else None
+    if shows is not None and not force:
+        age = time.time() - float(held.get('at') or 0)
+        if (current and held.get('stamp') == current) or (not current and age < 3600):
+            return held
+    # every page of the list (Trakt answered 100 shows a page on the Mac, 11 Dec 2026); a page
+    # that repeats the one before (a list given whole whatever the page) ends it
+    rows, first_ids = [], set()
+    try:
+        _ensure_auth()
+        for page in range(1, 31):
+            part = _request('/sync/watched/shows?page=%d&limit=100' % page, method='GET', auth=True, timeout=20)
+            if not isinstance(part, list) or not part:
+                break
+            ids = set(str(((r.get('show') or {}).get('ids') or {}).get('trakt') or '') for r in part if isinstance(r, dict))
+            if ids and ids <= first_ids:
+                break
+            first_ids |= ids
+            rows += part
+            if len(part) < 100:
+                break
+    except Exception as exc:
+        _note('trakt snapshot: %s' % exc.__class__.__name__)
+        if not rows:
+            return held if shows is not None else None
+    slim = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        show = row.get('show') or {}
+        slim.append({'show': {'title': show.get('title') or '', 'year': show.get('year'),
+                              'ids': show.get('ids') or {}, 'overview': ''},
+                     'last_watched_at': row.get('last_watched_at'), 'reset_at': row.get('reset_at'),
+                     'seasons': [{'number': s.get('number'),
+                                  'episodes': [{'number': e.get('number'), 'last_watched_at': e.get('last_watched_at')}
+                                               for e in s.get('episodes') or []]}
+                                 for s in row.get('seasons') or []]})
+    held = {'stamp': current, 'at': int(time.time()), 'shows': slim}
+    _write_json(SNAP_PATH, held)
+    _note('trakt snapshot: %d watched shows' % len(rows))
+    return held
+
+
+def _snapshot_show(snapshot, imdb_id='', tmdb_id='', trakt_id=''):
+    for row in (snapshot or {}).get('shows') or []:
+        ids = (row.get('show') or {}).get('ids') or {}
+        if (imdb_id and ids.get('imdb') == imdb_id) or (tmdb_id and str(ids.get('tmdb') or '') == str(tmdb_id)) \
+                or (trakt_id and str(ids.get('trakt') or '') == str(trakt_id)):
+            return row
+    return None
+
+
+def _snapshot_episodes(row):
+    """The (season, episode) seen of a snapshot row, after its last reset (a rewatch
+    started over counts only what was seen since)."""
+    reset = _parse_trakt_ts(row.get('reset_at') or '') or 0
+    out = set()
+    for season in row.get('seasons') or []:
+        try:
+            number = int(season.get('number') or 0)
+        except (TypeError, ValueError):
+            continue
+        if number <= 0:
+            continue
+        for episode in season.get('episodes') or []:
+            seen = _parse_trakt_ts(episode.get('last_watched_at') or '') or 0
+            if reset and seen and seen <= reset:
+                continue
+            try:
+                out.add((number, int(episode.get('number') or 0)))
+            except (TypeError, ValueError):
+                continue
+    return out
+
+
 def watched_episodes(imdb_id='', tmdb_id=''):
     """v5.10.208: the episodes of a show watched on Trakt, as a set of
     (season, episode), so a title page ticks what was watched anywhere.
@@ -744,6 +829,17 @@ def watched_episodes(imdb_id='', tmdb_id=''):
     key = imdb_id or ('tmdb:%s' % tmdb_id if tmdb_id.isdigit() else '')
     if not key:
         return set()
+    try:
+        snapshot = watched_snapshot()
+    except Exception:
+        snapshot = None
+    if snapshot is not None:
+        # only a row that carries its seasons answers (Trakt's list came without them on
+        # the Mac, 11 Dec 2026, and every title page then showed nothing watched): else the
+        # show's own progress, as before
+        row = _snapshot_show(snapshot, imdb_id, tmdb_id)
+        if row and row.get('seasons'):
+            return _snapshot_episodes(row)
     data = _read_json(ACT_PATH, {})
     shows = data.get('shows') if isinstance(data.get('shows'), dict) else {}
     hit = shows.get(key) or {}
@@ -956,30 +1052,75 @@ def fetch_next_up(limit=40):
         return saved
     out = []
     watched_ok = True
+    snapshot = None
     try:
-        watched = _request('/sync/watched/shows', method='GET', auth=True) or []
+        snapshot = watched_snapshot()
     except Exception:
-        watched = []
-        watched_ok = False
+        snapshot = None
+    if snapshot is not None:
+        watched = list(snapshot.get('shows') or [])
+    else:
+        try:
+            watched = _request('/sync/watched/shows', method='GET', auth=True) or []
+        except Exception:
+            watched = []
+            watched_ok = False
     # Sort by last_watched_at descending so the home row leads with the most
     # recently active shows.
     def _key(row):
         return _parse_trakt_ts((row.get('last_watched_at') or '')) or 0
     watched = sorted(watched, key=_key, reverse=True)[:limit]
+    # v5.10.657: a show's next episode is kept with the time it was last watched: only
+    # the shows watched since (or kept over 12 hours: a new episode may be out) are asked
+    # again, a few at a time, in place of one request per show on every change
+    store = _read_json(ACT_PATH, {})
+    known = store.get('progress') if isinstance(store.get('progress'), dict) else {}
+    todo, nexts = [], {}
+    for row in watched:
+        ids = ((row.get('show') or {}).get('ids') or {})
+        slug = str(ids.get('slug') or ids.get('trakt') or '')
+        if not slug:
+            continue
+        hit = known.get(slug) or {}
+        if hit.get('lw') == row.get('last_watched_at') and time.time() - float(hit.get('at') or 0) < 12 * 3600:
+            nexts[slug] = hit.get('next') or {}
+        else:
+            todo.append(slug)
+
+    def ask(slug):
+        try:
+            # v5.10.374: extended=full carries the next episode's air date
+            return slug, _request('/shows/%s/progress/watched?hidden=false&specials=false&extended=full' % slug,
+                                  method='GET', auth=True) or {}
+        except Exception:
+            return slug, None
+    if todo:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(4, len(todo))) as pool:
+            answers = list(pool.map(ask, todo))
+        lw = dict((str(((r.get('show') or {}).get('ids') or {}).get('slug') or
+                        ((r.get('show') or {}).get('ids') or {}).get('trakt') or ''), r.get('last_watched_at'))
+                  for r in watched)
+        for slug, progress in answers:
+            if progress is None:
+                continue
+            nexts[slug] = (progress or {}).get('next_episode') or {}
+            known[slug] = {'lw': lw.get(slug), 'at': int(time.time()), 'next': nexts[slug]}
+        if len(known) > 300:
+            for old in sorted(known, key=lambda k: known[k].get('at') or 0)[:len(known) - 300]:
+                known.pop(old, None)
+        store = _read_json(ACT_PATH, {})
+        store['progress'] = known
+        _write_json(ACT_PATH, store)
+        _note('trakt next up: %d of %d shows asked again' % (len(todo), len(watched)))
     for row in watched:
         try:
             show = row.get('show') or {}
             ids = show.get('ids') or {}
-            slug = ids.get('slug') or ids.get('trakt')
-            if not slug:
+            slug = str(ids.get('slug') or ids.get('trakt') or '')
+            if not slug or slug not in nexts:
                 continue
-            try:
-                # v5.10.374: extended=full carries the next episode's air date
-                progress = _request('/shows/%s/progress/watched?hidden=false&specials=false&extended=full' % slug,
-                                    method='GET', auth=True) or {}
-            except Exception:
-                continue
-            nxt = (progress or {}).get('next_episode') or {}
+            nxt = nexts.get(slug) or {}
             if not nxt:
                 continue
             title = show.get('title') or 'Unknown'

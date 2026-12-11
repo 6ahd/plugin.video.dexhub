@@ -38,6 +38,7 @@ def _run():
         name, fn, attempt = job
         try:
             fn()
+            _after(name, True)
         except Exception as exc:
             if attempt < len(_RETRY_DELAYS):
                 delay = _RETRY_DELAYS[attempt]
@@ -47,6 +48,16 @@ def _run():
                 timer.start()
             else:
                 _log('%s gave up: %s' % (name, exc), xbmc.LOGWARNING)
+                _after(name, False)
+
+
+def _after(name, ok):
+    # v5.10.657: the screen after the film ticks the service
+    try:
+        from . import after_play
+        after_play.done(name, ok)
+    except Exception:
+        pass
 
 
 def stop():

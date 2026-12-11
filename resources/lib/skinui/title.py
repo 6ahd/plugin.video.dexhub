@@ -898,6 +898,10 @@ class HeadlessTitle(object):
                 row = dict(row, plot=known['overview'])
             label = ET.list_label(self.tr, _int(row.get('episode')), name, started=started)
             thumb = row.get('thumb') or backdrop
+            if not started and thumb != backdrop:
+                from .. import spoiler
+                if spoiler.on():
+                    thumb = spoiler.picture(thumb, backdrop)     # v5.10.657: no spoilers
             sub = []
             if row.get('aired'):
                 sub.append(row['aired'])

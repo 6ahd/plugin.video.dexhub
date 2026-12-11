@@ -170,6 +170,28 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
                     self.setProperty('dw.wall.p%d' % (n + 1), wall[n % len(wall)] if wall else '')
             owner = by_id.get(self.params['dw']) or {}
             self.params.setdefault('group_name', owner.get('title') or '')
+        elif self.params.get('svc'):
+            # v5.10.657: a streaming service's page (streaming.py)
+            from .. import streaming as SV
+            key = self.params['svc']
+            self.ref = {'set_id': 'streaming', 'group_id': key, 'folder_id': '', 'media_filter': ''}
+            sources = SV.sources(key)
+            service = SV.BY_KEY.get(key) or (key, key, '', '', '')
+            folder = {'name': SV.name_of(service[0])}
+            try:
+                folder['clearlogo'] = SV.logo(key)     # a wide logo, else its name (an app icon is too small there)
+                wall = SV.wall(key)
+            except Exception:
+                xbmc.log('[DexHub] collection page: %s' % traceback.format_exc(), xbmc.LOGWARNING)
+                wall = []
+            if wall:
+                folder['background'] = wall[0]
+            with self._lock:
+                if self._closing:
+                    return
+                for n in range(8):
+                    self.setProperty('dw.wall.p%d' % (n + 1), wall[n % len(wall)] if wall else '')
+            self.params.setdefault('group_name', _t('منصات البث', 'Streaming services'))
         else:
             from . import window as W
             try:
@@ -185,6 +207,9 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
         if self.params.get('dw'):
             for spec in specs:
                 spec['media'] = DW.fold_media(spec['params'], spec['key'])
+        elif self.params.get('svc'):
+            for spec in specs:
+                spec['media'] = spec['params'].get('media') or ''
         else:
             from .rows import matching_sources
             movies = set(matching_sources(folder, 'movie'))

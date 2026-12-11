@@ -129,14 +129,51 @@ def servers():
 
 # ------------------------------------------------------------ the search
 
+# v5.10.657: an indexer's own settings (as Nuvio's per-indexer overrides): its search and
+# NZB User-Agents, its film and series categories, its time limit and how many results a
+# search asks for. A blank one keeps Dex Hub's: 'Dex Hub (Kodi)', 2000 / 5000, 20 s, 100.
+def _opt(indexer, key, default=''):
+    value = str((indexer or {}).get(key) or '').strip()
+    return value or default
+
+
+def _seconds(indexer, seconds):
+    try:
+        own = int(float(_opt(indexer, 'timeout', '0')))
+    except ValueError:
+        own = 0
+    return max(3, min(own, 120)) if own > 0 else seconds
+
+
+def _limit(indexer):
+    try:
+        own = int(float(_opt(indexer, 'limit', '0')))
+    except ValueError:
+        own = 0
+    return max(10, min(own, 500)) if own > 0 else 100
+
+
 def _api(indexer, params, seconds=20):
     base = str(indexer.get('url') or '').rstrip('/')
     if not base.endswith('/api'):
         base += '/api'
     request = urllib.request.Request(base + '?' + urlencode(dict(params, apikey=indexer.get('key') or '')),
-                                     headers={'User-Agent': _AGENT})
-    with urllib.request.urlopen(request, timeout=seconds) as answer:
+                                     headers={'User-Agent': _opt(indexer, 'agent', _AGENT)})
+    with urllib.request.urlopen(request, timeout=_seconds(indexer, seconds)) as answer:
         return answer.read()
+
+
+def _indexer_for(link):
+    """The saved indexer a release's NZB link comes from (by its host), else {}."""
+    from urllib.parse import urlsplit
+    host = urlsplit(str(link or '')).hostname or ''
+    try:
+        for indexer in config().get('indexers') or []:
+            if host and urlsplit(str(indexer.get('url') or '')).hostname == host:
+                return indexer
+    except Exception:
+        pass
+    return {}
 
 
 def _cache_path(indexer, params):
@@ -485,20 +522,24 @@ def _search_one(indexer, provider, out, deadline):
     imdb = re.sub(r'\D', '', str(ids.get('imdb_id') or ''))
     season, episode = provider.get('_season'), provider.get('_episode')
     title = str(provider.get('_title') or '')
+    tv_cat, movie_cat = _opt(indexer, 'tv_cat'), _opt(indexer, 'movie_cat')
+    own_tv = {'cat': tv_cat} if tv_cat else {}           # an id search narrowed only when asked to
+    own_movie = {'cat': movie_cat} if movie_cat else {}
     plan = []
     if season is not None:
         if ids.get('tvdb_id'):
-            plan.append(({'t': 'tvsearch', 'tvdbid': str(ids.get('tvdb_id')), 'season': season, 'ep': episode}, None, True))
+            plan.append((dict({'t': 'tvsearch', 'tvdbid': str(ids.get('tvdb_id')), 'season': season, 'ep': episode}, **own_tv),
+                         None, True))
         if imdb:
-            plan.append(({'t': 'tvsearch', 'imdbid': imdb, 'season': season, 'ep': episode}, None, not plan))
+            plan.append((dict({'t': 'tvsearch', 'imdbid': imdb, 'season': season, 'ep': episode}, **own_tv), None, not plan))
         if title:
-            plan.append(({'t': 'search', 'cat': '5000', 'q': '%s S%02dE%02d' % (title, int(season), int(episode))},
+            plan.append(({'t': 'search', 'cat': tv_cat or '5000', 'q': '%s S%02dE%02d' % (title, int(season), int(episode))},
                          None, False))
     else:
         if imdb:
-            plan.append(({'t': 'movie', 'imdbid': imdb}, None, True))
+            plan.append((dict({'t': 'movie', 'imdbid': imdb}, **own_movie), None, True))
         if title:
-            plan.append(({'t': 'search', 'cat': '2000', 'q': ('%s %s' % (title, provider.get('_year') or '')).strip()},
+            plan.append(({'t': 'search', 'cat': movie_cat or '2000', 'q': ('%s %s' % (title, provider.get('_year') or '')).strip()},
                          _film_check(provider), _recent(provider) or not plan))
     name = str(indexer.get('name') or indexer.get('url') or 'indexer')
     started = time.time()
@@ -506,7 +547,7 @@ def _search_one(indexer, provider, out, deadline):
 
     def ask(params, seconds):
         try:
-            raw, cached = _cached_api(indexer, dict(params, limit=100), seconds, fresh=fresh)
+            raw, cached = _cached_api(indexer, dict(params, limit=_limit(indexer)), seconds, fresh=fresh)
         except urllib.error.HTTPError as exc:
             try:
                 why = _refusal(exc.read()) or 'HTTP %s' % exc.code
@@ -657,7 +698,10 @@ def resolve(ctx):
         season = episode = None
     asked = time.time()
     try:
-        opened = usenet_engine.open_release(link, servers(), season, episode, private=config().get('private'))
+        # v5.10.657: the indexer's own User-Agent for its NZB, when it has one
+        agent = _opt(_indexer_for(link), 'nzb_agent')
+        opened = usenet_engine.open_release(link, servers(), season, episode, private=config().get('private'),
+                                            headers={'User-Agent': agent} if agent else None)
     except Exception as exc:
         kind = getattr(exc, 'kind', '') or ''
         _log('the release did not open (%s): %s' % (kind or '-', exc), xbmc.LOGWARNING)
@@ -1056,6 +1100,7 @@ def _edit_indexer(i, new=False):
                 (_t('العنوان: %s', 'Address: %s') % i.get('url'), 'url'),
                 (_t('مفتاح API: %s', 'API key: %s') % ('••••••' if i.get('key') else '-'), 'key'),
                 (_t('الحالة: %s', 'State: %s') % (_t('موقّف', 'switched off') if i.get('off') else _t('شغال', 'on')), 'off'),
+                (_t('إعدادات متقدمة: %s', 'Advanced: %s') % _advanced_line(i), 'advanced'),
                 (_t('فحص المفهرس', 'Test the indexer'), 'test'),
                 (_t('حذف هذا المفهرس', 'Remove this indexer'), 'remove')]
         choice = dialog.select(_t('مفهرس: %s', 'Indexer: %s') % i.get('name'), [r[0] for r in rows])
@@ -1076,6 +1121,8 @@ def _edit_indexer(i, new=False):
                 i['key'], changed = value, True
         elif what == 'off':
             i['off'], changed = not i.get('off'), True
+        elif what == 'advanced':
+            changed = _edit_advanced(i) or changed
         elif what == 'test':
             wrong = _test_indexer(i)
             dialog.ok('Usenet', _t('المفهرس شغال والمفتاح صحيح.', 'The indexer answers and the key is right.') if not wrong
@@ -1083,6 +1130,47 @@ def _edit_indexer(i, new=False):
         elif what == 'remove' and dialog.yesno('Usenet', _t('أحذف المفهرس %s؟', 'Remove the indexer %s?') % i.get('name')):
             i['_remove'] = True
             return True
+
+
+ADVANCED = (('agent', 'User-Agent البحث', 'Search User-Agent', 'Dex Hub (Kodi)'),
+            ('nzb_agent', 'User-Agent تحميل NZB', 'NZB download User-Agent', _t('محرك Usenet', 'the Usenet engine')),
+            ('movie_cat', 'فئات الأفلام', 'Film categories', '2000'),
+            ('tv_cat', 'فئات المسلسلات', 'Series categories', '5000'),
+            ('timeout', 'المهلة (ثواني)', 'Time limit (seconds)', '20'),
+            ('limit', 'عدد النتائج لكل بحث', 'Results per search', '100'))
+
+
+def _advanced_line(i):
+    own = [key for key, _a, _e, _d in ADVANCED if _opt(i, key)]
+    return _t('%d مخصّص', '%d set') % len(own) if own else _t('الافتراضي', 'default')
+
+
+def _edit_advanced(i):
+    """v5.10.657: the indexer's own settings; blank keeps Dex Hub's."""
+    dialog = xbmcgui.Dialog()
+    changed = False
+    while True:
+        rows = []
+        for key, ar, en, default in ADVANCED:
+            value = _opt(i, key)
+            rows.append('%s: %s' % (_t(ar, en), value if value else _t('الافتراضي (%s)', 'default (%s)') % default))
+        choice = dialog.select(_t('إعدادات متقدمة: %s', 'Advanced: %s') % i.get('name'), rows)
+        if choice < 0:
+            return changed
+        key, ar, en, default = ADVANCED[choice]
+        hint = {'movie_cat': _t(' (أرقام بفواصل، مثل 2000,2040)', ' (numbers with commas, like 2000,2040)'),
+                'tv_cat': _t(' (أرقام بفواصل، مثل 5000,5040)', ' (numbers with commas, like 5000,5040)')}.get(key, '')
+        value = _ask(_t(ar, en) + hint + _t(' — فاضي للافتراضي', ' (blank for the default)'), _opt(i, key)).strip()
+        if key in ('movie_cat', 'tv_cat'):
+            value = ','.join(x for x in re.split(r'[\s,]+', value) if x.isdigit())
+        elif key in ('timeout', 'limit'):
+            value = value if value.isdigit() and int(value) > 0 else ''
+        if value != _opt(i, key):
+            if value:
+                i[key] = value
+            else:
+                i.pop(key, None)
+            changed = True
 
 
 def _engine_menu():
