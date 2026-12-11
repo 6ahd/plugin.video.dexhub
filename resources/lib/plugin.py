@@ -27171,6 +27171,11 @@ def favorites(source='', view='', page='0'):
                         if name:
                             favorites_store.set_title(row['media_type'], row['canonical_id'], name)
                             row['title'] = name
+                    # v5.10.658: art is kept only for the automatic source; a chosen one (one
+                    # source for every section, say) brings its own art as the row is drawn,
+                    # so looking it up here (about 2 s for 12 titles, every time) kept nothing
+                    if _target_meta_source_id(_fav_target_key(row)) not in ('', 'auto', 'native'):
+                        continue
                     _favorite_row_art(row)
                 except Exception:
                     pass

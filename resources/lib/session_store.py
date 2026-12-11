@@ -31,6 +31,13 @@ def _window():
 def save_session(data):
     data = dict(data or {})
     data.setdefault('profile_scope', _scope.key())
+    # v5.10.658: when it was armed: a start long after it is not this session's
+    # (a live channel 2.5 h after a play that failed to open took its title)
+    try:
+        import time as _time
+        data['saved_at'] = round(_time.time(), 1)
+    except Exception:
+        pass
     payload = json.dumps(data, ensure_ascii=False)
     win = _window()
     if win is not None:

@@ -21,6 +21,7 @@ Python on every call).
 import json
 import os
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -210,6 +211,13 @@ def cached_get(key, path, params=None, ttl=600.0, stale_ok=True, cache_only=Fals
         return disk.get('v')
     if cache_only:
         return hit[1] if hit else (disk.get('v') if disk else None)
+    # v5.10.658: an answer under a day old is given at once and asked again behind it (a Home
+    # row waited 6.6 s for Floppy's own 4.5 s answer each time its ten minutes had passed);
+    # a change made here forgets the cache, so what it shows after a change is asked first
+    old = hit if hit else ((float(disk.get('at') or 0), disk.get('v')) if disk else None)
+    if stale_ok and old and old[1] is not None and now - old[0] < _STALE_FOR:
+        _refresh_behind(owner, key, path, params)
+        return old[1]
     status, data = request('GET', path, params=params)
     if account_key() != owner:
         return None
@@ -220,6 +228,33 @@ def cached_get(key, path, params=None, ttl=600.0, stale_ok=True, cache_only=Fals
     if stale_ok and disk:
         return disk.get('v')
     return None
+
+
+_STALE_FOR = 86400.0
+_ASKING = set()
+_ASKING_LOCK = threading.Lock()
+
+
+def _refresh_behind(owner, key, path, params):
+    """Ask Floppy again in a thread of its own (once per key at a time)."""
+    with _ASKING_LOCK:
+        if key in _ASKING:
+            return
+        _ASKING.add(key)
+
+    def ask():
+        try:
+            status, data = request('GET', path, params=params)
+            if status == 200 and data is not None and account_key() == owner:
+                _MEM[key] = (time.time(), data)
+                _disk_put(key, data)
+        except Exception as exc:
+            xbmc.log('[DexHub] floppy refresh: %s' % exc.__class__.__name__, xbmc.LOGDEBUG)
+        finally:
+            with _ASKING_LOCK:
+                _ASKING.discard(key)
+    worker = threading.Thread(target=ask, name='DexHub-floppy-refresh', daemon=True)
+    worker.start()
 
 
 # ---------------------------------------------------------------- one title

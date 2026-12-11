@@ -218,7 +218,32 @@ if __name__ == '__main__':
     import gc
     gc.disable()
     try:
-        run()
+        # v5.10.658: a test can ask where a call's time goes: Home property dexhub.test.profile
+        # holding the call's action (or *) logs its 45 costliest functions
+        _profile = ''
+        try:
+            import sys as _sys_p
+            import xbmcgui as _xbmcgui_p
+            from urllib.parse import parse_qs as _parse_qs_p
+            _want = _xbmcgui_p.Window(10000).getProperty('dexhub.test.profile')
+            _act = (_parse_qs_p((_sys_p.argv[2] if len(_sys_p.argv) > 2 else '').lstrip('?')).get('action') or [''])[0]
+            if _want and (_want == '*' or _want == _act):
+                _profile = _act or '?'
+        except Exception:
+            _profile = ''
+        if _profile:
+            import cProfile as _cprofile
+            import io as _io_p
+            import pstats as _pstats
+            _prof = _cprofile.Profile()
+            try:
+                _prof.runcall(run)
+            finally:
+                _out = io_buf = _io_p.StringIO()
+                _pstats.Stats(_prof, stream=_out).sort_stats('cumulative').print_stats(45)
+                xbmc.log('[DexHub] PROFILE %s:\n%s' % (_profile, io_buf.getvalue()[:14000]), xbmc.LOGINFO)
+        else:
+            run()
         _restore_page()
         _settle()
         _lanes_done()

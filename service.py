@@ -877,6 +877,17 @@ if __name__ == '__main__':
         except Exception as exc:
             xbmc.log('[DexHub] Picture & Disc rows: %s' % exc, xbmc.LOGWARNING)
     threading.Thread(target=_av_rows_worker, name='DexHub-av-rows', daemon=True).start()
+    # v5.10.657: where the service's start goes (one line per step over 0.3 s; 2m45s on the Mac,
+    # 11 Dec 2026, before the Home's rows were worked out)
+    import time as _boot_time
+    _boot = {'t0': _boot_time.monotonic(), 'last': _boot_time.monotonic()}
+
+    def _boot_step(label):
+        now = _boot_time.monotonic()
+        if now - _boot['last'] >= 0.3:
+            xbmc.log('[DexHub] startup: %s took %.1f s (%.1f s since the service started)' % (label, now - _boot['last'], now - _boot['t0']), xbmc.LOGINFO)
+        _boot['last'] = now
+
     _retire_apple_tv_addon()
     try:
         import xbmcaddon
@@ -913,6 +924,7 @@ if __name__ == '__main__':
         skin_theme.publish_theme(log=lambda m: xbmc.log('[DexHub] %s' % m, xbmc.LOGINFO))
     except Exception as exc:
         xbmc.log('[DexHub] skin_theme publish failed: %s' % exc, xbmc.LOGWARNING)
+    _boot_step('theme')
 
     # v5.10.96: a Dex Hub Home trailer that was muted when Kodi stopped (crash,
     # power loss) must not leave the whole system muted.
@@ -982,6 +994,7 @@ if __name__ == '__main__':
 
     _publish_core_props('')
     _publish_badge_props()
+    _boot_step('core and badge properties')
     # v5.10.142: a pack's or the folder's badges need skin.dexhub 3.19 (an
     # older skin draws them on plates); said once, after the Home is up
     try:
@@ -1015,6 +1028,7 @@ if __name__ == '__main__':
             xbmc.log('[DexHub] poster-proxy not started: %s' % exc, xbmc.LOGWARNING)
     else:
         xbmc.log('[DexHub] Lightweight Mode — poster proxy skipped', xbmc.LOGINFO)
+    _boot_step('poster proxy')
 
     # v5.10.571: whole Blu-ray discs from a Debrid account, served to Kodi's disc reader (127.0.0.1 only)
     try:
@@ -1024,6 +1038,7 @@ if __name__ == '__main__':
         threading.Thread(target=_discserver.start_process, name='DexHub-disc-process', daemon=True).start()
     except Exception as exc:
         xbmc.log('[DexHub] disc server not started: %s' % exc, xbmc.LOGWARNING)
+    _boot_step('disc server')
 
     # v3.9.27: launch the library-index sync scheduler. Runs the first
     # sync 30s after Kodi boot, then every `index_sync_interval_hours`.
@@ -1387,6 +1402,7 @@ if __name__ == '__main__':
 
     # v5.10.109: skin.dexhub's rows (published and kept fresh here while that
     # skin is in use; the thread waits quietly under any other skin)
+    _boot_step('before the skin worker')
     def _skin_worker():
         try:
             from resources.lib.skinui import worker as _skin_worker_mod

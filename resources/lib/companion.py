@@ -2272,6 +2272,21 @@ class CompanionPlayer(xbmc.Player):
         self._foreign_active = False
         import time as _t
         now = _t.time()
+        # v5.10.658: a session armed long ago for another address is not this start's
+        # (a play that failed to open left it; a live channel 2.5 h later took its
+        # title and subtitles)
+        try:
+            saved_at = float(pending.get('saved_at') or 0)
+        except (TypeError, ValueError):
+            saved_at = 0.0
+        if (pending_uid and pending_uid != self._active_playback_uid and saved_at
+                and now - saved_at > 600 and current_file
+                and not _same_address(current_file, pending.get('stream_url') or '')):
+            _monitor('stale-session-ignored', title=pending.get('title') or '',
+                     age_seconds='%.0f' % (now - saved_at), playing_file=current_file)
+            clear_session()
+            self._enter_foreign_playback('stale-session', current_file)
+            return
         same_uid = bool(pending_uid and pending_uid == self._active_playback_uid)
         same_file = bool(current_file and current_file == self._last_started_file)
         # A new source can resolve to the exact same URL/file. When both sides

@@ -7,8 +7,20 @@ import xbmc
 _LOCK = threading.RLock()
 
 
-def play_video(url, item, player=None, windowed=False):
+def play_video(url, item, player=None, windowed=False, session=False):
+    """``session``: the caller armed a playback session for this video (VOD).
+    v5.10.658: without one (a live channel, a preview), a session left from an
+    earlier play is cleared first, or the player took the channel for that
+    title (its subtitles on the channel, with no button there to turn them off)."""
     player = player if player is not None else xbmc.Player()
+    if not session:
+        try:
+            from .. import session_store
+            if session_store.load_session():
+                session_store.clear_session()
+                xbmc.log('[DexHub] live handoff: an earlier play\'s session cleared', xbmc.LOGINFO)
+        except Exception as exc:
+            xbmc.log('[DexHub] live handoff: session not cleared: %s' % exc, xbmc.LOGDEBUG)
     major = 0
     try:
         match = re.match(r'(\d+)', xbmc.getInfoLabel('System.BuildVersion') or '')

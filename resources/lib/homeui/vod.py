@@ -467,7 +467,7 @@ def play(params):
     from .. import refresh_guard
     refresh_guard.restore()
     from .player_handoff import play_video
-    play_video(stream['url'], item)
+    play_video(stream['url'], item, session=True)
 
 
 _TAG = re.compile(r'^\s*(?:\|[^|]{1,10}\|\s*|\[[^\]]{1,10}\]\s*|[A-Z0-9]{1,6}(?:[-_ ][A-Z0-9]{1,6})?\s*(?::|\s-|\s\|)\s+)')
