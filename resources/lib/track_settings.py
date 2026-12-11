@@ -34,6 +34,6 @@ def edit(addon,txt):
         elif pick==len(fields)+1:
             codes=LP.edit_order(txt,txt('لغات الترجمة','Subtitle languages'),subs[:3])
             if codes:addon.setSetting('preferred_subtitle_langs',','.join(codes+[c for c in subs[3:] if c not in codes]))
-        elif pick==len(fields)+2:xbmc.executebuiltin('ActivateWindow(osdaudiosettings)' if xbmc.Player().isPlayingVideo() else 'ActivateWindow(settingssystem)');return True
-        else:xbmc.executebuiltin('ActivateWindow(osdsubtitlesettings)' if xbmc.Player().isPlayingVideo() else 'ActivateWindow(settingsplayer)');return True
+        elif pick==len(fields)+2:xbmc.executebuiltin('ActivateWindow(osdaudiosettings)' if xbmc.Player().isPlayingVideo() else 'ActivateWindow(systemsettings)');return True
+        else:xbmc.executebuiltin('ActivateWindow(osdsubtitlesettings)' if xbmc.Player().isPlayingVideo() else 'ActivateWindow(playersettings)');return True
         invalidate()

@@ -23,6 +23,7 @@ Layout: dexhub_control.xml (gen_control_xml.py).
 """
 import os
 import threading
+import time
 
 import xbmc
 import xbmcaddon
@@ -33,6 +34,41 @@ SECTIONS, ENTRIES = 100, 200
 A_BACK = {9, 10, 92, 216, 247, 257, 275, 61448, 61467}
 LAST_PROP = 'dexhub.control.section'
 ENTRY_PROP = 'dexhub.control.entry'     # v5.10.358: the entry last opened
+OPEN_PROP = 'dexhub.control.open'       # v5.10.656: the centre is on screen (it is modal)
+PAGE_PROP = 'dexhub.control.page'       # v5.10.656: a route run over it asks it to step aside
+HERE_ARG = 'dh_cc=1'                    # a route run over the centre (plugin.py's hook)
+
+
+def install_route_hook(argv):
+    """v5.10.656: in a route run over the control centre (HERE_ARG), a page
+    (ActivateWindow / ReplaceWindow) waits for the centre to step aside: Kodi
+    refuses a window while a modal dialog is up. Dialogs show over it as they are."""
+    if HERE_ARG not in ' '.join(str(a) for a in (argv or [])):
+        return
+    real = xbmc.executebuiltin
+    home = xbmcgui.Window(10000)
+
+    def step_aside():
+        if not home.getProperty(OPEN_PROP):
+            return
+        home.setProperty(PAGE_PROP, '1')
+        monitor = xbmc.Monitor()
+        end = time.time() + 5.0
+        while home.getProperty(OPEN_PROP) and time.time() < end:
+            if monitor.waitForAbort(0.05):
+                return
+        # its closing (and the list that asked) still count as modal for a moment
+        end = time.time() + 3.0
+        while xbmc.getCondVisibility('System.HasModalDialog') and time.time() < end:
+            if monitor.waitForAbort(0.05):
+                return
+        monitor.waitForAbort(0.1)
+
+    def executebuiltin(command, *args, **kwargs):
+        if str(command).strip().lower().startswith(('activatewindow', 'replacewindow')):
+            step_aside()
+        return real(command, *args, **kwargs)
+    xbmc.executebuiltin = executebuiltin
 
 # (key, kind, icon, title, line, where); where: '' everywhere, 'skin' in
 # skin.dexhub, 'addon' outside it, 'player' in skin.dexhub or Arctic Fuse 3,
@@ -48,6 +84,9 @@ SECTION_LIST = tuple(row[:4] + (row[4] + (_HEADER_ROWS if row[0] == 'home' else 
 
 # open entries the callers leave to their route
 ROUTES = {'debrid': 'debrid_setup', 'usenet': 'usenet_setup', 'easynews': 'easynews_setup', 'bar_sections': 'bar_sections', 'title_look': 'skin_title_look', 'bar_order': 'bar_order', 'dexworld_rows': 'dexworld_rows', 'quick_setup': 'quick_setup', 'interface_fonts': 'interface_fonts', 'audio_tracks': 'av_settings', 'glass_focus': 'appearance_options', 'leave_dexhub': 'temporary_skin_exit', 'phone': 'phone_setup', 'add_source': 'add_provider', 'library': 'home_library', 'follow': 'home_follow', 'watching': 'simple_watching', 'nuvio': 'simple_open_page&target=nuvio_sync_menu', 'trakt': 'simple_trakt', 'playback': 'playback_mode', 'source_behavior': 'simple_source_behavior', 'source_addons': 'source_addons', 'nas': 'nas_setup', 'subtitles': 'setup_subtitles', 'subtrans': 'subtitle_trans_service', 'episodes': 'simple_episode_controls', 'posters': 'poster_pick_global', 'logos': 'simple_fanarttv', 'speed': 'setup_stability', 'diagnostics': 'setup_diagnostics', 'backup': 'backup_menu', 'hub_extra': 'hub_extra', 'party': 'party', 'clear_cache': 'clear_cache', 'osd_buttons': 'osd_buttons', 'category_player': 'preferences_player', 'category_trailers': 'preferences_trailers', 'category_theme': 'preferences_theme', 'category_home': 'preferences_home', 'category_metadata': 'preferences_metadata', 'category_sources': 'preferences_sources', 'category_subtitles': 'preferences_subtitles', 'category_accounts': 'preferences_accounts', 'category_library': 'preferences_library', 'category_live': 'preferences_live', 'category_skin': 'preferences_skin', 'category_maintenance': 'preferences_maintenance', 'category_system': 'preferences_system', 'kodi_addons': 'open_kodi_addons', 'theme': 'theme_select', 'catalogs': 'simple_nuvio_collections'}
+
+# v5.10.656: open entries whose route is a page (the centre steps aside for them)
+PAGE_ENTRIES = ('catalogs', 'library', 'follow', 'kodi_addons', 'leave_dexhub')
 
 TRAILER_STEPS = ((0, 'فوري'), (1, 'بعد ثانية'), (2, 'بعد ثانيتين'), (3, 'بعد 3 ثوانٍ'),
                  (5, 'بعد 5 ثوانٍ'), (8, 'بعد 8 ثوانٍ'))
@@ -926,9 +965,11 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             return
         key, kind = li.getProperty('key'), li.getProperty('kind')
         if kind == 'open':
-            self.choice = key
             # v5.10.358: Back from what it opens finds this card again
             xbmcgui.Window(10000).setProperty(ENTRY_PROP, key)
+            if self._open_here(key):
+                return
+            self.choice = key
             self._closing = True
             self.close()
             return
@@ -954,6 +995,61 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             if key in ('meta_source', 'tmdb_key', 'mdblist_key', 'posters'):
                 threading.Thread(target=self._slow_values, name='dexhub-control-values', daemon=True).start()
             self._paint()
+
+    def _open_here(self, key):
+        """v5.10.656: an entry whose route shows dialogs (a list, a question)
+        runs over the centre, which stays: Back from it lands here, with no
+        trip through the Home and no centre built again. A route that opens
+        a page makes the centre step aside ('opened:' + key: the Menu comes
+        back after the page, as before)."""
+        route = ROUTES.get(key)
+        if not route or key in PAGE_ENTRIES:
+            return False
+        base = xbmcgui.getCurrentWindowId()
+        mine = xbmcgui.getCurrentWindowDialogId()
+        home = xbmcgui.Window(10000)
+        home.clearProperty(PAGE_PROP)
+        xbmc.executebuiltin('RunPlugin(plugin://%s/?action=%s&%s)' % (ADDON_ID, route, HERE_ARG))
+        monitor = xbmc.Monitor()
+        begin, shown, quiet = time.time(), False, 0
+        while not monitor.abortRequested():
+            if monitor.waitForAbort(0.15):
+                return True
+            if home.getProperty(PAGE_PROP) or xbmcgui.getCurrentWindowId() != base:
+                self.choice = 'opened:' + key
+                self._closing = True
+                self.close()
+                return True
+            over = xbmcgui.getCurrentWindowDialogId() != mine or xbmc.getCondVisibility(
+                'Window.IsActive(busydialog) | Window.IsActive(busydialognocancel)')
+            if over:
+                shown, quiet = True, 0
+                continue
+            quiet += 1
+            # closed (seen twice: one dialog often opens the next), or nothing came
+            if (shown and quiet >= 3) or (not shown and time.time() - begin > 8):
+                break
+        try:
+            self._read()
+            self._paint()
+        except Exception:
+            pass
+        # a page the route opens after its last dialog (Kodi's own settings):
+        # the centre steps aside for it then too
+        threading.Thread(target=self._page_after, args=(base, key), name='dexhub-control-page', daemon=True).start()
+        return True
+
+    def _page_after(self, base, key, seconds=6.0):
+        monitor = xbmc.Monitor()
+        end = time.time() + seconds
+        while time.time() < end and not monitor.abortRequested() and not self._closing:
+            if monitor.waitForAbort(0.2):
+                return
+            if xbmcgui.Window(10000).getProperty(PAGE_PROP) or xbmcgui.getCurrentWindowId() != base:
+                self.choice = 'opened:' + key
+                self._closing = True
+                self.close()
+                return
 
     def _rebuild(self):
         """v5.10.627: the sections again (the Dex Hub TV mode has options of
@@ -1237,7 +1333,13 @@ def open_centre(tr=None, media=''):
                                version=addon.getAddonInfo('version'),
                                menu_dir=os.path.join(path, 'resources', 'media', 'menu'))
         _RELOAD['skin'] = False
-        window.doModal()
+        home = xbmcgui.Window(10000)
+        home.setProperty(OPEN_PROP, '1')
+        try:
+            window.doModal()
+        finally:
+            home.clearProperty(OPEN_PROP)
+            home.clearProperty(PAGE_PROP)
         choice = window.choice
         window._closing = True
         if _RELOAD['skin']:

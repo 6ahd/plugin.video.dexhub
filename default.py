@@ -25,6 +25,14 @@ if not (sys.argv and str(sys.argv[0]).startswith('plugin://')):
 from resources.lib.tvos_compat import install as install_tvos_compat
 install_tvos_compat()
 
+# v5.10.656: a route run over the control centre opens its pages once the centre stepped aside
+if 'dh_cc=1' in ' '.join(sys.argv[1:]):
+    try:
+        from resources.lib.homeui.control import install_route_hook as _centre_hook
+        _centre_hook(sys.argv)
+    except Exception:
+        pass
+
 # v5.10.499: IPv4 first where IPv6 goes nowhere (net_guard.py)
 from resources.lib.net_guard import install as _ipv4_first
 _ipv4_first()

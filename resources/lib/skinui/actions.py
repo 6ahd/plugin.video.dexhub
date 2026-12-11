@@ -242,6 +242,8 @@ def _menu_once(params, from_menu=False):
             key = control.fallback_choose(tr)   # a skin without the window: a plain list
         if not key:
             return ''
+    if key.startswith('opened:'):
+        return 'control:' + key[len('opened:'):]    # v5.10.656: a page the centre opened itself
     if key == 'search':
         # Dex Hub's search page over the skin (catalogs, servers, people)
         launch('RunPlugin(%s)' % _arg(C.url('home_search')))

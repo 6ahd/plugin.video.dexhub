@@ -3420,7 +3420,7 @@ class BrowseWindow(_BaseWindow):
         key = control.open_centre(tr=self.tr, media=self.media)
         if key is None:
             key = control.fallback_choose(self.tr)      # a skin without the window
-        if not key:
+        if not key or key.startswith('opened:'):
             return
         if key == 'size':
             self.stop_trailer(wait=False)

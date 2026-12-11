@@ -13,12 +13,12 @@ def show(addon, txt):
     n=(0,1,3,4,5)[n]    # rows 0 and 2 (audio, subtitles) are one page since 5.10.427
     if n==3:return track_settings.edit(addon,txt)
     if n in (0,1) and not playing:
-        if n==1:xbmc.executebuiltin('ActivateWindow(settingsplayer)')
+        if n==1:xbmc.executebuiltin('ActivateWindow(playersettings)')
         else:track_settings.edit(addon,txt)
         return True
     commands={0:'RunPlugin(plugin://plugin.video.dexhub/?action=skin_osd_subtitles)',
               1:'ActivateWindow(osdvideosettings)',
-              4:'ActivateWindow(settingsplayer)',5:'ActivateWindow(settingssystem)'}
+              4:'ActivateWindow(playersettings)',5:'ActivateWindow(systemsettings)'}
     xbmc.executebuiltin('Dialog.Close(1101,true)')
     xbmc.executebuiltin(commands[n])
     return True
