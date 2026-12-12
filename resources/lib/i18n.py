@@ -4107,6 +4107,13 @@ STRINGS.update({  # v5.10.595: the actor page (homeui/person_page.py)
     'تابعتها في': 'Seen in',
     'تابعت %d حلقة': '%d episodes seen',
     'تابعت حلقة وحدة': '1 episode seen',
+    # v5.10.662: the actor page's header, Coming soon and the whole story
+    'القصة كاملة': 'Full story',
+    'منذ %d': 'Since %d',
+    'تابعت %d من %d': 'Seen %d of %d',
+    'تابعت %d': 'Seen %d',
+    'توفي %s عن %d سنة': 'Died %s, aged %d',
+    '%d سنة': '%d years old',
 })
 
 

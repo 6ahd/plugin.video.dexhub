@@ -1741,6 +1741,19 @@ def title_look_next(params, handle):
     publish_title_look(nxt)
 
 
+def title_look_save(params, handle):
+    """5.10.662: the look button switched the look in the skin (DHTPTV1, at once); the poster
+    choice is kept here, written only when it changed."""
+    import xbmcgui
+    from ..homeui import control as CT
+    shown = xbmcgui.Window(10000).getProperty('dhs.pref.homeui_title_poster')
+    if shown not in ('true', 'false'):
+        return
+    addon = CT._addon()
+    if (addon.getSetting('homeui_title_poster') or 'true').lower() != shown:
+        addon.setSetting('homeui_title_poster', shown)
+
+
 def _social(name):
     # v5.10.406: the title page's Reviews and Pictures rows (title_social)
     def run(params, handle):
@@ -1756,6 +1769,7 @@ ROUTES = {
     'skin_trailer_config': trailer_config,
     'skin_title_look': title_look,
     'skin_title_look_next': title_look_next,
+    'skin_title_look_save': title_look_save,
     'skin_row_shape': row_shape,
     'skin_row_follow': row_follow,
     'skin_publish': publish,

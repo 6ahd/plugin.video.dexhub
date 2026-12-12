@@ -2,6 +2,7 @@
 import datetime
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -316,9 +317,14 @@ def logout():
 
 def _ids_payload(ctx):
     ids = {}
-    imdb = str(ctx.get('imdb_id') or '').strip()
-    tmdb = str(ctx.get('tmdb_id') or '').strip()
-    tvdb = str(ctx.get('tvdb_id') or '').strip()
+    # v5.10.662: the series' own ids for an episode, and never an episode's tt…:2:3 (Trakt answers
+    # 422 to an id it cannot read)
+    series = bool(ctx.get('season') or ctx.get('episode'))
+    imdb = str((ctx.get('show_imdb_id') if series else '') or ctx.get('imdb_id') or '').strip().split(':', 1)[0]
+    tmdb = str((ctx.get('show_tmdb_id') if series else '') or ctx.get('tmdb_id') or '').strip()
+    tvdb = str((ctx.get('show_tvdb_id') if series else '') or ctx.get('tvdb_id') or '').strip()
+    if imdb and not re.match(r'^(tt)?\d+$', imdb):
+        imdb = ''
     if imdb:
         ids['imdb'] = imdb if imdb.startswith('tt') else 'tt%s' % imdb
     if tmdb and tmdb.isdigit():
@@ -488,7 +494,12 @@ def _scrobble_refused(exc):
         xbmc.log('[DexHub] trakt scrobble failed: HTTP %d; trying again in 2 minutes' % code,
                  xbmc.LOGWARNING)
     else:
-        xbmc.log('[DexHub] trakt scrobble failed: HTTP %d' % code, xbmc.LOGWARNING)
+        # v5.10.662: what Trakt said (a 422 told nothing more)
+        try:
+            said = exc.read()[:300].decode('utf-8', 'replace')
+        except Exception:
+            said = ''
+        xbmc.log('[DexHub] trakt scrobble failed: HTTP %d %s' % (code, said), xbmc.LOGWARNING)
 
 
 def scrobble(action, ctx, position_ms=0):

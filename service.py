@@ -803,6 +803,15 @@ if __name__ == '__main__':
         # call compiled the add-on again (bytecode_warm.py); once per update
         # here, after the Home is up and never over a video
         watch = xbmc.Monitor()
+        root = os.path.dirname(os.path.abspath(__file__))
+        try:
+            import xbmcaddon as _xa
+            version = _xa.Addon().getAddonInfo('version')
+            from resources.lib import bytecode_warm
+            if bytecode_warm.is_warm(root, version):
+                return          # v5.10.662: this version was compiled whole once; no check at every start
+        except Exception:
+            version = ''
         if watch.waitForAbort(40):
             return
         while xbmc.getCondVisibility('Player.HasVideo'):
@@ -811,7 +820,6 @@ if __name__ == '__main__':
         try:
             from resources.lib import bytecode_warm
             started = time.time()
-            root = os.path.dirname(os.path.abspath(__file__))
             def _quiet():
                 # v5.10.614: only while the remote rests (5 s) and nothing plays
                 try:
@@ -819,6 +827,8 @@ if __name__ == '__main__':
                 except Exception:
                     return True
             checked, compiled = bytecode_warm.warm(root, watch, ready=_quiet)
+            if version and not watch.abortRequested():
+                bytecode_warm.mark_warm(root, version)
             if compiled:
                 xbmc.log('[DexHub] compiled %d of %d files in %.1f s' % (compiled, checked, time.time() - started),
                          xbmc.LOGINFO)

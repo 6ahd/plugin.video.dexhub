@@ -15,6 +15,7 @@ LOGO = 'dexhub.np.logo'
 TITLE = 'dexhub.np.title'
 KEY = 'dexhub.np.key'
 EPISODE = 'dexhub.np.episode'     # v5.10.539: Kodi 22's minimal item has no season or episode
+PLOT = 'dexhub.np.plot'           # v5.10.662: nor a story (the player's story box reads this then)
 
 _LOCK = threading.Lock()
 
@@ -74,6 +75,16 @@ def _logo_from(ctx):
     return ''
 
 
+def _plot_from(ctx):
+    ctx = ctx or {}
+    info = ctx.get('kodi_info') if isinstance(ctx.get('kodi_info'), dict) else {}
+    for value in (info.get('plot'), ctx.get('plot'), ctx.get('overview'), ctx.get('description')):
+        text = ' '.join(str(value or '').split())
+        if text:
+            return text
+    return ''
+
+
 def publish(ctx, lookup=True):
     """Remember the playing title; look its logo up when it came without."""
     try:
@@ -90,7 +101,11 @@ def publish(ctx, lookup=True):
         if not title and key and same:
             title = kept
         home.setProperty(TITLE, title)
-        if (not logo or not title) and lookup:
+        plot = _plot_from(ctx)
+        if not plot and key and same:
+            plot = home.getProperty(PLOT)
+        home.setProperty(PLOT, plot)
+        if (not logo or not title or not plot) and lookup:
             _lookup_async(dict(ctx or {}), key)
     except Exception:
         pass
@@ -99,7 +114,7 @@ def publish(ctx, lookup=True):
 def clear():
     try:
         home = _home()
-        for prop in (LOGO, TITLE, KEY, EPISODE):
+        for prop in (LOGO, TITLE, KEY, EPISODE, PLOT):
             home.clearProperty(prop)
     except Exception:
         pass
@@ -152,5 +167,31 @@ def _lookup(ctx, key):
                 name = str(meta.get('name') or meta.get('title') or '').strip()
                 if name and home.getProperty(KEY) == key:
                     home.setProperty(TITLE, name)
+            if not home.getProperty(PLOT) and home.getProperty(KEY) == key:
+                _plot_lookup(ctx, key, media, imdb)
         except Exception:
             pass
+
+
+def _plot_lookup(ctx, key, media, imdb):
+    """v5.10.662: the story of what is playing from TMDb: the episode's own (in the
+    cards' language, else English), else the film's or the series'."""
+    from . import tmdb_direct
+    tmdb = str(ctx.get('show_tmdb_id') or ctx.get('tmdb_id') or '')
+    text = ''
+    if media == 'tv' and ctx.get('season') not in (None, '') and ctx.get('episode') not in (None, ''):
+        try:
+            language = tmdb_direct._card_language()
+        except Exception:
+            language = ''
+        for lang in ([language] if language else []) + ['en-US']:
+            rows = tmdb_direct.season_episodes(tmdb, imdb, ctx.get('season'), False, lang) or {}
+            text = ((rows.get(str(int(ctx.get('episode')))) or {}).get('overview') or '').strip()
+            if text:
+                break
+    if not text:
+        meta = tmdb_direct.meta_for(tmdb_id=tmdb, imdb_id=imdb, media_type=media) or {}
+        text = str(meta.get('plot') or meta.get('overview') or '').strip()
+    home = _home()
+    if text and home.getProperty(KEY) == key and not home.getProperty(PLOT):
+        home.setProperty(PLOT, ' '.join(text.split()))

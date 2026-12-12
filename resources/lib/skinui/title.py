@@ -244,7 +244,9 @@ class HeadlessTitle(object):
                      '_load_tmdb', '_apply_tmdb', '_tmdb_tile', '_addon_meta', '_load_episodes',
                      '_remember_series', '_ids', '_episode', '_episode_row', '_server_path', '_tmdb_season', '_helper_season',
                      '_load_progress', '_load_favorite', '_percent', '_watched',
-                     '_next_episode', '_left_line', '_imdb_for_votes'):
+                     '_next_episode', '_left_line', '_imdb_for_votes',
+                     # v5.10.662: _apply_tmdb calls it (every title page logged "tmdb apply failed")
+                     '_nuvio_parity_hero'):
             setattr(cls, name, D.DetailsWindow.__dict__[name])
         for name in ('tmdb_settings', '_tmdb_language', '_supplement_badges', '_studio_badge', '_rating_badges'):
             setattr(cls, name, W._BaseWindow.__dict__[name])

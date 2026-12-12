@@ -1135,6 +1135,20 @@ class CompanionPlayer(xbmc.Player):
         except Exception:
             pass
         if not self._foreign_active:
+            # v5.10.662: the length read a few seconds in (the 30 s heartbeat first read it, so a
+            # stop sooner told Trakt 0 %, which is not sent, and the resume point never got there)
+            def _length_early():
+                for wait in (3, 5, 10):
+                    if xbmc.Monitor().waitForAbort(wait):
+                        return
+                    try:
+                        dur = self._duration_ms()
+                    except Exception:
+                        dur = 0
+                    if dur > 0:
+                        self.ctx['duration_ms'] = int(dur)
+                        return
+            threading.Thread(target=_length_early, name='DexHub-length-early', daemon=True).start()
             # v5.10.615: the player's Sources panel built a few seconds into the film, so its
             # first opening shows at once (osd_sources.warm)
             def _sources_panel_ahead():
@@ -1353,6 +1367,12 @@ class CompanionPlayer(xbmc.Player):
                 extras = player_presentation.cached_extras(snapshot)
                 if self._active_playback_uid == str(snapshot.get('playback_uid') or ''):
                     player_presentation.publish(extras)
+                # v5.10.662: fewer than three ratings kept: asked for, as the title page does
+                if int(extras.get('dhs.osd.rating.count') or 0) < 3:
+                    more = player_presentation.cached_extras(snapshot, network=True)
+                    if self._active_playback_uid == str(snapshot.get('playback_uid') or '') and \
+                            int(more.get('dhs.osd.rating.count') or 0) > int(extras.get('dhs.osd.rating.count') or 0):
+                        player_presentation.publish(more)
             except Exception:
                 pass
 

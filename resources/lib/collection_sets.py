@@ -891,6 +891,7 @@ _ADDON_SNAPSHOT = {'key': (), 'value': None}
 def addons_changed():
     """v5.10.659: one of the two add-on files was written in this process: look again now."""
     _ADDON_SNAPSHOT['checked'] = -60.0
+    _PROVIDER_MEMO.update(at=0.0, rows={})
 
 
 def _stamp_of(path):
@@ -1072,6 +1073,10 @@ def find_provider_by_addon_id(addon_id, exclude_provider_id=''):
     return rows[0] if rows else None
 
 
+_PROVIDER_MEMO = {'at': 0.0, 'rows': {}}
+_PROVIDER_TTL = 3.0         # v5.10.662: one Home publish asks for each catalog's add-on again and again
+
+
 @_scope.bound
 def find_nuvio_provider_by_addon_id(addon_id, exclude_provider_id=''):
     """Resolve a provider for a Nuvio source without legacy guessed URLs.
@@ -1079,7 +1084,28 @@ def find_nuvio_provider_by_addon_id(addon_id, exclude_provider_id=''):
     If Nuvio supplied an enabled URL list, only a provider whose transport is
     in that list is authoritative.  This prevents a stale hard-coded/previous
     hostname from winning merely because it shares the same manifest.id.
+
+    v5.10.662: the answer is kept 3 s (cleared by addons_changed): every call stat'ed the
+    providers file twice and asked the profile scope (2.2 s of a 5.6 s Home build on a Mac).
     """
+    import time as _time
+    now = _time.monotonic()
+    if now - _PROVIDER_MEMO['at'] > _PROVIDER_TTL:
+        _PROVIDER_MEMO.update(at=now, rows={})
+    try:
+        memo_key = (_scope.key(), str(addon_id or '').strip().lower(), str(exclude_provider_id or '').strip())
+    except Exception:
+        memo_key = None
+    if memo_key is not None and memo_key in _PROVIDER_MEMO['rows']:
+        hit = _PROVIDER_MEMO['rows'][memo_key]
+        return dict(hit) if isinstance(hit, dict) else hit
+    found = _find_nuvio_provider_by_addon_id(addon_id, exclude_provider_id)
+    if memo_key is not None:
+        _PROVIDER_MEMO['rows'][memo_key] = dict(found) if isinstance(found, dict) else found
+    return found
+
+
+def _find_nuvio_provider_by_addon_id(addon_id, exclude_provider_id=''):
     rows = find_provider_candidates_by_addon_id(addon_id, exclude_provider_id=exclude_provider_id)
     if not rows:
         return None

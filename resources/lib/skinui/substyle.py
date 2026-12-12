@@ -371,9 +371,37 @@ def preset(params):
 # userdata/media/Fonts in its subtitle font setting (read when Kodi starts).
 # v5.10.627: Al Nile, a subtitle face of Dex Hub TV (skin 3.28.246 carries it);
 # the new mark lets the copy run once more (files already there are kept)
-FONTS = ('InterArabic-Bold.ttf', 'InterArabic-Regular.ttf', 'Jazeerah bold.ttf', 'MOHANDbold.ttf',
-         'iphone.ttf', 'Hacen-Promoter -Bold.ttf', 'AlNile.ttf')
-_MARK = '.dexhub-fonts-v2'
+# v5.10.662: every subtitle face of Dex Hub TV (DexSubtitleFonts.kt: Dex Hub's, Kodi's folder's,
+# Al Nile, and Nuvio's subtitle fonts), the skin's own and those it took from the app
+# (tools/fonts_tv.py); a new mark runs the copy once more, files already there are kept
+# (5.10.662 took them all, the user saw squares: a face with no Arabic letters draws an Arabic
+# subtitle as boxes in Kodi, which borrows no letter from another font as Android does; those
+# are left out, and the copies Dex Hub itself put there are taken back)
+FONTS = ('InterArabic-Bold.ttf', 'InterArabic-Regular.ttf', 'InterArabic-Light.ttf', 'Jazeerah bold.ttf', 'Jazeerah.ttf',
+         'MOHANDbold.ttf', 'MOHAND-Regular.ttf', 'iphone.ttf', 'iphone-Regular.ttf', 'Hacen-Promoter -Bold.ttf',
+         'Hacen-Promoter .ttf', 'monadi BOLD.ttf', 'monadi-reg.ttf', 'tonos bold.ttf', 'tonos.ttf',
+         'AmazonEmberV2-Bold.ttf', 'AmazonEmberV2-Medium.ttf', 'RobotoNotoCondensed-Regular.ttf', 'AlNile.ttf',
+         'dexhub_font_adobe_arabic.ttf', 'dexhub_font_al_mohanad.ttf', 'dexhub_font_al_mohanad_bold.ttf',
+         'dexhub_font_amazon_arabic_ember.ttf', 'dexhub_font_bahij_droid_naskh.ttf',
+         'dexhub_font_droid_arabic_naskh.ttf', 'dexhub_font_ios_medium.ttf', 'dexhub_font_kodi_arial.ttf',
+         'dexhub_font_osama.ttf', 'dexhub_font_samim_medium.ttf', 'dexhub_font_xb_zar.ttf',
+         'ui_cairo_variable.ttf', 'ui_ibm_plex_sans_arabic_bold.ttf', 'ui_ibm_plex_sans_arabic_medium.ttf',
+         'ui_ibm_plex_sans_arabic_regular.ttf', 'ui_ibm_plex_sans_arabic_semibold.ttf', 'ui_tajawal_bold.ttf',
+         'ui_tajawal_medium.ttf', 'ui_tajawal_regular.ttf',
+         'subtitle_noto_sans_arabic_bold.ttf', 'subtitle_noto_sans_arabic_semibold.ttf')
+NO_ARABIC_FAMILIES = ('Montserrat', 'Asap Condensed', 'Roboto', 'Noto Sans', 'Noto Sans SemiBold', 'Noto Sans Hebrew',
+                      'Noto Sans Hebrew SemiBold', 'Noto Sans Devanagari', 'Noto Sans Devanagari SemiBold',
+                      'Noto Sans Bengali', 'Noto Sans Bengali SemiBold', 'Noto Sans Tamil', 'Noto Sans Tamil SemiBold',
+                      'DexHub LeagueSpartanExtraBold', 'DexHub NotoMonoRegular', '.Al Nile PUA')
+# the faces with no Arabic letters 5.10.662's first copy (mark v3) put in the folder
+NO_ARABIC = ('LeagueSpartan-ExtraBold.ttf', 'NotoMono-Regular.ttf', 'dexhub_font_al_nile_pua.ttf',
+             'subtitle_asap_condensed_bold.ttf', 'subtitle_asap_condensed_regular.ttf', 'subtitle_montserrat_bold.ttf',
+             'subtitle_montserrat_regular.ttf', 'subtitle_noto_sans_bold.ttf', 'subtitle_noto_sans_semibold.ttf',
+             'subtitle_noto_sans_hebrew_bold.ttf', 'subtitle_noto_sans_hebrew_semibold.ttf',
+             'subtitle_noto_sans_devanagari_bold.ttf', 'subtitle_noto_sans_devanagari_semibold.ttf',
+             'subtitle_noto_sans_bengali_bold.ttf', 'subtitle_noto_sans_bengali_semibold.ttf',
+             'subtitle_noto_sans_tamil_bold.ttf', 'subtitle_noto_sans_tamil_semibold.ttf', 'subtitle_roboto_variable.ttf')
+_MARK = '.dexhub-fonts-v4'
 
 
 def _user_fonts():
@@ -404,6 +432,22 @@ def install_fonts():
             return 0
         os.makedirs(target, exist_ok=True)
         copied = 0
+        # v5.10.662: the faces with no Arabic letters, only where they are Dex Hub's own copy
+        # (the same size as the skin's file), so a font of the viewer's stays
+        for name in NO_ARABIC:
+            dest, source = os.path.join(target, name), os.path.join(skin, name)
+            try:
+                if os.path.isfile(dest) and os.path.isfile(source) and os.path.getsize(dest) == os.path.getsize(source):
+                    os.remove(dest)
+            except OSError:
+                pass
+        try:
+            # a subtitle font that is gone (or never had Arabic letters) back to Dex Hub's
+            chosen = str((_get('subtitles.fontname') if '_get' in globals() else '') or '')
+            if chosen in NO_ARABIC_FAMILIES:
+                _set('subtitles.fontname', 'DexHub Jazeerahbold')
+        except Exception:
+            pass
         for name in FONTS:
             source = os.path.join(skin, name)
             dest = os.path.join(target, name)

@@ -2,7 +2,9 @@
 """Additive player badges from local caches, outside playback callbacks."""
 
 
-def cached_extras(ctx):
+def cached_extras(ctx, network=False):
+    """v5.10.662: network=True asks for the ratings the cache did not have (MDBList and the rest,
+    as the title page does; the player showed none for a title whose page was not opened)."""
     from . import ui_preferences as prefs
     from .homeui import ratings
     extra = {}
@@ -13,11 +15,23 @@ def cached_extras(ctx):
         ids = ctx.get('external_ids') or {}
         kind = str(ctx.get('media_type') or '').lower()
         series = kind in ('series', 'tv', 'episode') or (kind not in ('movie', 'movies') and bool(ctx.get('season')))
-        imdb = str(ctx.get('imdb_id') or ids.get('imdb_id') or ids.get('imdb') or '')
+        imdb = str(ctx.get('show_imdb_id') or ctx.get('imdb_id') or ids.get('imdb_id') or ids.get('imdb') or '')
+        imdb = imdb.split(':', 1)[0]      # an episode's tt…:1:2 is its series' id
         tmdb = str(ctx.get('show_tmdb_id') or ctx.get('tmdb_id') or ids.get('tmdb_id') or ids.get('tmdb') or '')
         media = 'series' if series else 'movie'
         if prefs.enabled('player_show_ratings'):
-            values = ratings.collect(imdb_id=imdb, tmdb_id=tmdb, media_type=media, network=False)
+            values = ratings.collect(imdb_id=imdb, tmdb_id=tmdb, media_type=media, network=network, full=network)
+            if network and not values.get('tmdb'):
+                # TMDb's own score, which every title has (no MDBList key needed)
+                try:
+                    from . import tmdb_direct
+                    meta = tmdb_direct.meta_for(tmdb_id=tmdb, imdb_id=imdb, media_type='tv' if series else 'movie',
+                                                timeout=6, max_attempts=1) or {}
+                    score = float(meta.get('rating') or 0)
+                    if score > 0 and int(meta.get('vote_count') or 0) >= 10:
+                        values = dict(values, tmdb='%.1f' % score)
+                except Exception:
+                    pass
         if prefs.enabled('player_show_studio'):
             try:
                 # v5.10.140: a pack logo only (white first), drawn without a
@@ -35,6 +49,7 @@ def cached_extras(ctx):
             except Exception:
                 logo = ''
     extra.update(ratings.props(values, prefix='dhs.osd.rating.'))
+    extra['dhs.osd.rating.count'] = str(len([k for k in values if values.get(k)]))
     extra['dhs.osd.studio'] = logo
     extra['dhs.osd.studio.chip'] = '1' if chip else ''
     return extra

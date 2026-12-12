@@ -55,6 +55,43 @@ def font_name(path):
     except (OSError,ValueError,struct.error,UnicodeError):return ''
 
 
+def coverage(path):
+    """v5.10.662: (has English letters, has Arabic letters) from the font's cmap; (True, True) when
+    it cannot be read. Kodi borrows no letter from another font, so a missing one is a square
+    (Apple's Al Nile, picked as the interface font on box .54, has no A-Z at all)."""
+    try:
+        with open(path, 'rb') as fh:
+            d = fh.read(4 * 1024 * 1024)
+        n = struct.unpack_from('>H', d, 4)[0]
+        cmap = None
+        for i in range(min(n, 64)):
+            tag, _, at, _size = struct.unpack_from('>4sIII', d, 12 + i * 16)
+            if tag == b'cmap':
+                cmap = at
+        if cmap is None:
+            return True, True
+        segments = []
+        for i in range(struct.unpack_from('>H', d, cmap + 2)[0]):
+            _pid, _eid, sub = struct.unpack_from('>HHI', d, cmap + 4 + i * 8)
+            st = cmap + sub
+            fmt = struct.unpack_from('>H', d, st)[0]
+            if fmt == 4:
+                seg = struct.unpack_from('>H', d, st + 6)[0] // 2
+                ends = struct.unpack_from('>%dH' % seg, d, st + 14)
+                starts = struct.unpack_from('>%dH' % seg, d, st + 16 + seg * 2)
+                segments.extend(zip(starts, ends))
+            elif fmt == 12:
+                for g in range(struct.unpack_from('>I', d, st + 12)[0]):
+                    a, b, _ = struct.unpack_from('>III', d, st + 16 + g * 12)
+                    segments.append((a, b))
+
+        def has(text):
+            return all(any(a <= ord(ch) <= b for a, b in segments) for ch in text)
+        return has('AZaz'), has('\u0627\u0644\u0639')
+    except Exception:
+        return True, True
+
+
 def media_fonts(extra=''):
     import xbmcvfs
     found=[];seen=set()
@@ -70,8 +107,11 @@ def media_fonts(extra=''):
                 if not label:continue
                 # Include the filename to distinguish regular/bold faces and
                 # identical family names from different user directories.
+                latin,arabic=coverage(path)
+                note=('' if latin and arabic else
+                      '  ⚠ عربي فقط: الإنجليزي يطلع مربعات' if arabic else '  ⚠ بدون عربي: العربي يطلع مربعات')
                 found.append({'id':USER_PREFIX+hashlib.sha256(path.encode()).hexdigest()[:16],
-                              'label':label+' — '+entry.name,'source':path})
+                              'label':label+' — '+entry.name+note,'source':path,'latin':latin,'arabic':arabic})
                 if len(found)>=256:return found
         except OSError:continue
     return found

@@ -70,17 +70,36 @@ def _cloud_entry(collection_id):
     return cloud, None
 
 
+_MATCH_MEMO = {'at': 0.0, 'rows': {}}
+
+
 def _catalog_match(item):
     addon_id = str((item or {}).get('addon_id') or '').strip()
     catalog_id = str((item or {}).get('catalog_id') or '').strip()
     media_type = _contract.catalog_type((item or {}).get('type') or '')
     if not (addon_id and catalog_id and media_type):
         return None, None
+    # v5.10.662: one Home publish matches the same catalogs for every tab; the answer is kept 3 s
+    import time as _time
+    now = _time.monotonic()
+    if now - _MATCH_MEMO['at'] > 3.0:
+        _MATCH_MEMO.update(at=now, rows={})
+    try:
+        from . import profile_scope as _ps
+        scope = _ps.active_key()
+    except Exception:
+        scope = ''
+    key = (scope, addon_id, catalog_id, media_type)
+    if key in _MATCH_MEMO['rows']:
+        return _MATCH_MEMO['rows'][key]
     provider = _collections.find_nuvio_provider_by_addon_id(addon_id)
     if not provider:
-        return None, None
-    catalogs = _plugin._provider_catalogs(provider)
-    return provider, _contract.match_catalog(catalogs, catalog_id, media_type)
+        found = (None, None)
+    else:
+        catalogs = _plugin._provider_catalogs(provider)
+        found = (provider, _contract.match_catalog(catalogs, catalog_id, media_type))
+    _MATCH_MEMO['rows'][key] = found
+    return found
 
 
 def _account_provider_specs(snapshot):

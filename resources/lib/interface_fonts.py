@@ -108,6 +108,12 @@ def choose(addon,txt):
     selected=xbmcgui.Dialog().select(txt('خطوط مجلد الميديا','Media folder fonts'),[c['label'] for c in choices])
     if selected<0:return True
     face=choices[selected]
+    # v5.10.662: a font missing English or Arabic letters draws them as squares in Kodi
+    if not (face.get('latin',True) and face.get('arabic',True)):
+        missing=txt('الحروف الإنجليزية','English letters') if not face.get('latin',True) else txt('الحروف العربية','Arabic letters')
+        if not xbmcgui.Dialog().yesno(txt('خط الواجهة','Interface font'),
+                txt('هذا الخط ما فيه %s، فبتطلع مربعات في الواجهة. تبيه مع ذلك؟','This font has no %s, so they show as squares. Use it anyway?')%missing):
+            return True
     try:
         font_catalog.register(face['id'],face['source'],100,'normal')
     except Exception:

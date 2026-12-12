@@ -17,7 +17,9 @@ import xbmc
 import xbmcgui
 
 SEEN, KNOWN, MOVIES, TV, DIRECTED, TIMELINE = 300, 301, 302, 303, 304, 305
-ROWS = (SEEN, KNOWN, MOVIES, TV, DIRECTED, TIMELINE)
+SOON = 306                          # v5.10.662: Coming soon (after Seen in)
+BIO_BUTTON = 320                    # v5.10.662: the whole story
+ROWS = (SEEN, SOON, KNOWN, MOVIES, TV, DIRECTED, TIMELINE)
 A_BACK = (9, 10, 92, 216, 247, 257, 275, 61467, 61448)
 TTL = 3 * 24 * 3600
 SKIP_GENRES = {10763, 10767}         # news and talk shows: a guest's every visit
@@ -29,6 +31,18 @@ OVER_TONE = '70000000'
 OVER_PROP = 'dhs.person.over'       # the Cast panel steps aside while this page is up
 MONTHS_AR = ('يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر')
 MONTHS_EN = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def _age(born, died=''):
+    """v5.10.662: their age today (or when they died), from TMDb's dates; 0 when unknown."""
+    import datetime
+    try:
+        start = datetime.date(int(born[:4]), int(born[5:7]), int(born[8:10]))
+        end = datetime.date(int(died[:4]), int(died[5:7]), int(died[8:10])) if died[:4].isdigit() else datetime.date.today()
+    except (TypeError, ValueError):
+        return 0
+    years = end.year - start.year - ((end.month, end.day) < (start.month, start.day))
+    return years if 0 < years < 125 else 0
 
 
 def _over_video():
@@ -76,7 +90,9 @@ def person_data(person_id):
 
 
 def _date(entry):
-    return str(entry.get('release_date') or entry.get('first_air_date') or '')
+    # v5.10.662: a series' date is their first episode in it (first_credit_air_date), not the
+    # series' own start (Law & Order's 1990 made Timothée Chalamet "active since 1990")
+    return str(entry.get('release_date') or entry.get('first_credit_air_date') or entry.get('first_air_date') or '')
 
 
 def _credit(entry, role):
@@ -124,8 +140,30 @@ def shape(data):
     timeline = sorted(unique([c for c in cast + directed if c['date']]), key=lambda c: c['date'], reverse=True)[:60]
     wall = [c['poster'] for c in sorted(pool, key=lambda c: -c['popularity']) if c['poster']][:12]
     every = {(c['media'], c['tmdb']) for c in cast} | {(c['media'], c['tmdb']) for c in crew}
+    # v5.10.662: Coming soon (a date ahead, soonest first; announced ones with no date after them)
+    # and the years they have worked
+    import datetime
+    today = datetime.date.today().isoformat()
+    # a part played or a film directed: not archive footage of them, nor them as themselves in a
+    # documentary or an award show (Timothée Chalamet "since 1953", Harrison Ford "since 1948")
+    def real(c):
+        what, part = c['role']
+        if c['genres'] & {99, 10763, 10767}:
+            return False
+        part = str(part or '').lower()
+        return not (what == 'character' and (not part or 'self' in part or 'archive' in part or 'نفسه' in part))
+    works = [c for c in unique(cast + directed) if real(c)]
+    ahead = [c for c in works if c['date'] > today]
+    ahead.sort(key=lambda c: c['date'])
+    undated = [c for c in works if not c['date'] and c['poster']]
+    born = str(data.get('birthday') or '')[:4]
+    floor = int(born) + 3 if born.isdigit() else 0
+    years = sorted(int(c['year']) for c in works if c['year'].isdigit() and c['date'] <= today
+                   and int(c['year']) >= floor)
+    backdrop = next((c['fanart'].replace('/w780/', '/w1280/') for c in known if c['fanart']), '')
     return {'known': known, 'movie': movies, 'tv': shows, 'directed': directed, 'timeline': timeline,
-            'wall': wall, 'credits': len(every)}
+            'wall': wall, 'credits': len(every), 'soon': (ahead + undated)[:20],
+            'years': (years[0], years[-1]) if years else None, 'backdrop': backdrop}
 
 
 class PersonWindow(xbmcgui.WindowXMLDialog):
@@ -172,6 +210,14 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         colour = str(colour or PAGE_TONE)
         return OVER_TONE if self.over else str(colour or PAGE_TONE)
 
+    def _release(self, date):
+        try:
+            year, month, day = int(date[:4]), int(date[5:7]), int(date[8:10])
+        except (TypeError, ValueError):
+            return ''
+        months = MONTHS_AR if self._arabic() else MONTHS_EN
+        return '%d %s %d' % (day, months[month - 1], year)
+
     def _arabic(self):
         try:
             return xbmc.getInfoLabel('System.Language').lower().startswith('arab')
@@ -190,7 +236,8 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         words = [w for w in self.name.split() if w]
         self.setProperty('initials', ''.join(w[0] for w in words[:2]).upper())
         self.setProperty('busy', self.tr('جاري التحميل…'))
-        for key, title in (('seen', 'تابعته في'), ('known', 'معروف بـ'), ('movie', 'أفلام'), ('tv', 'مسلسلات'),
+        self.setProperty('biobutton', self.tr('القصة كاملة'))
+        for key, title in (('seen', 'تابعته في'), ('soon', 'قريباً'), ('known', 'معروف بـ'), ('movie', 'أفلام'), ('tv', 'مسلسلات'),
                            ('directed', 'أعمال من إخراجه'), ('timeline', 'الخط الزمني')):
             self.setProperty('row.%s' % key, self.tr(title))
         threading.Thread(target=self._load, name='DexHubPersonPage', daemon=True).start()
@@ -212,6 +259,15 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         self.setProperty('photo', _img(data.get('profile_path'), 'w500'))
         self.setProperty('meta', self._meta(data))
         self.setProperty('credits', self.tr('%d مشاركة') % page['credits'] if page['credits'] else '')
+        self.total = page['credits']
+        if page['years']:
+            first, last = page['years']
+            import datetime
+            now = datetime.date.today().year
+            self.setProperty('years', (self.tr('منذ %d') % first) if last >= now - 1 else
+                             ('%d – %d' % (first, last) if first != last else str(first)))
+        if not self.over and page.get('backdrop'):
+            self.setProperty('backdrop', page['backdrop'])
         # "Seen in", said of her or of him (TMDb's gender 1: a woman)
         self.setProperty('row.seen', self.tr('تابعتها في' if data.get('gender') == 1 else 'تابعته في'))
         bio = (data.get('biography') or '').strip()
@@ -220,7 +276,8 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         self._translate_bio(bio, data.get('name') or self.name)
         for index, poster in enumerate(page['wall']):
             self.setProperty('wall.%d' % index, poster)
-        for cid, key in ((KNOWN, 'known'), (MOVIES, 'movie'), (TV, 'tv'), (DIRECTED, 'directed'), (TIMELINE, 'timeline')):
+        for cid, key in ((SOON, 'soon'), (KNOWN, 'known'), (MOVIES, 'movie'), (TV, 'tv'), (DIRECTED, 'directed'),
+                         (TIMELINE, 'timeline')):
             self._fill(cid, key, page[key])
         self._focus_first()
         known = page['known'] or page['movie'] or page['tv']
@@ -259,6 +316,12 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
                         pass
         if not rows:
             return
+        # v5.10.662: how many of their works you have seen
+        total = getattr(self, 'total', 0) or 0
+        self.setProperty('seen', (self.tr('تابعت %d من %d') % (len(rows), total)) if total else
+                         (self.tr('تابعت %d') % len(rows)))
+        if total:
+            self.setProperty('seenpct', str(max(4, min(100, int(round(len(rows) * 100.0 / total))))))
         self._fill(SEEN, 'seen', rows)
         if not self._touched and not self._closing:
             self.setFocusId(SEEN)
@@ -271,11 +334,14 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         if department:
             parts.append(self.tr(names.get(department, department)))
         born = str(data.get('birthday') or '')
+        died = str(data.get('deathday') or '')
+        age = _age(born, died)
         if born[:4].isdigit():
             parts.append(self.tr('وُلد %s') % born[:4])
-        died = str(data.get('deathday') or '')
         if died[:4].isdigit():
-            parts.append(self.tr('توفي %s') % died[:4])
+            parts.append((self.tr('توفي %s عن %d سنة') % (died[:4], age)) if age else (self.tr('توفي %s') % died[:4]))
+        elif age:
+            parts.append(self.tr('%d سنة') % age)
         place = str(data.get('place_of_birth') or '').strip()
         if place:
             parts.append(place)
@@ -290,8 +356,12 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         for row in rows:
             li = xbmcgui.ListItem(row['title'])
             kind = self.tr('فيلم') if row['media'] == 'movie' else self.tr('مسلسل')
-            if key == 'known':
-                bits = [row['year'], kind]
+            if key == 'soon':
+                # v5.10.662: when it comes out
+                li.setLabel2(self._release(row['date']) or self.tr('قريباً'))
+            elif key in ('known', 'movie', 'tv', 'directed'):
+                # v5.10.662: the year and the rating, the part played on a line under them
+                bits = [row['year']] + ([kind] if key == 'known' else [])
                 if row['rating'] and row['votes'] >= 20:
                     bits.append(u'★ %.1f' % row['rating'])
                 li.setLabel2(u'  ·  '.join(b for b in bits if b))
@@ -347,6 +417,12 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
 
     # -------------------------------------------------------------- events
     def onClick(self, cid):
+        if cid == BIO_BUTTON:
+            # v5.10.662: the whole story (the box shows three lines)
+            bio = self.getProperty('bio')
+            if bio:
+                xbmcgui.Dialog().textviewer(self.getProperty('name') or self.name, bio)
+            return
         rows = self.rows.get(cid) or []
         try:
             pos = self.getControl(cid).getSelectedPosition()

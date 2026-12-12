@@ -203,7 +203,9 @@ def _styles(pos):
         kind, outline, back, drop, outline_colour = 1, border, shadow_colour, shadow, border_colour
     margin_v = int(int(1080 / 100.0 * _num(s.get('subtitles.marginvertical'), 4.95)) * scale)
     margin_lr = int(20 * scale)
-    top = int(_num(s.get('subtitles.align'), 0)) in (2, 3)     # Kodi's "top" alignments
+    # Kodi's subtitles.align: 0 manual, 1 bottom inside, 2 bottom outside ("Below picture"),
+    # 3 top inside, 4 top outside (5.10.661 took 2 for a top one: on box .54 both lines went up)
+    top = int(_num(s.get('subtitles.align'), 0)) in (3, 4)
     align = 8 if top else 2
     # Dex Hub TV's soft yellow stands apart from a white subtitle; over a yellow one it is white
     main_rgb = str(s.get('subtitles.colorpick') or 'FFFFFFFF').strip().lstrip('#')[-6:].rjust(6, 'F')

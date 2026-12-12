@@ -69,6 +69,48 @@ def _stale(src):
         return True
 
 
+# v5.10.662: the files the Home, its rows and the title page load, compiled first after an update
+_FIRST = ('bootstrap.py', 'skinui', 'homeui', 'routes', 'plugin.py', 'nuvio_home_ui.py', 'collection_sets.py')
+_STAMP = '.dexhub_warm'
+
+
+def _order(root):
+    """Every .py under root, the hot ones first."""
+    lib = os.path.join(root, 'resources', 'lib')
+    files = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS)
+        files.extend(os.path.join(dirpath, n) for n in sorted(filenames) if n.endswith('.py'))
+
+    def rank(path):
+        rel = os.path.relpath(path, lib) if path.startswith(lib) else ''
+        head = rel.split(os.sep, 1)[0] if rel else ''
+        return (0 if head in _FIRST else 1)
+    return sorted(files, key=rank)
+
+
+def stamp_path(root):
+    return os.path.join(root, 'resources', 'lib', '__pycache__', _STAMP)
+
+
+def is_warm(root, version):
+    """v5.10.662: this version was compiled whole once: the 546-file check (several seconds of
+    the one Python thread at every start, beside the Home's rows) is skipped."""
+    try:
+        with open(stamp_path(root), encoding='utf-8') as handle:
+            return handle.read().strip() == '%s|%s' % (version, _OPT)
+    except OSError:
+        return False
+
+
+def mark_warm(root, version):
+    try:
+        with open(stamp_path(root), 'w', encoding='utf-8') as handle:
+            handle.write('%s|%s' % (version, _OPT))
+    except OSError:
+        pass
+
+
 def warm(root, monitor=None, throttle=0.05, ready=None):
     """Compile every stale .py under *root* to __pycache__.
 
@@ -81,35 +123,31 @@ def warm(root, monitor=None, throttle=0.05, ready=None):
     """
     checked = 0
     compiled = 0
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = [d for d in dirnames if d not in _SKIP_DIRS]
-        for name in sorted(filenames):
-            if not name.endswith('.py'):
-                continue
-            if monitor is not None and monitor.abortRequested():
+    for src in _order(root):
+        if monitor is not None and monitor.abortRequested():
+            return checked, compiled
+        checked += 1
+        if not _stale(src):
+            continue
+        while ready is not None and not ready():
+            if monitor is None:
+                break
+            if monitor.waitForAbort(1.0):
                 return checked, compiled
-            src = os.path.join(dirpath, name)
-            checked += 1
-            if not _stale(src):
-                continue
-            while ready is not None and not ready():
-                if monitor is None:
-                    break
-                if monitor.waitForAbort(1.0):
-                    return checked, compiled
-            try:
-                py_compile.compile(src, cfile=importlib.util.cache_from_source(src, optimization=_OPT),
-                                   doraise=False, quiet=2, optimize=sys.flags.optimize,
-                                   invalidation_mode=_MODE)
-                compiled += 1
-            except OSError:
-                # v5.10.512: a folder Kodi cannot write (an app's own
-                # copy): the rest would only be compiled and thrown away
+        try:
+            py_compile.compile(src, cfile=importlib.util.cache_from_source(src, optimization=_OPT),
+                               doraise=False, quiet=2, optimize=sys.flags.optimize,
+                               invalidation_mode=_MODE)
+            compiled += 1
+        except OSError:
+            # v5.10.512: a folder Kodi cannot write (an app's own
+            # copy): the rest would only be compiled and thrown away
+            return checked, compiled
+        except Exception:
+            # doraise=False already swallows compile errors
+            continue
+        if monitor is not None and throttle > 0:
+            if monitor.waitForAbort(throttle):
                 return checked, compiled
-            except Exception:
-                # doraise=False already swallows compile errors
-                continue
-            if monitor is not None and throttle > 0:
-                if monitor.waitForAbort(throttle):
-                    return checked, compiled
+    return checked, compiled
     return checked, compiled
