@@ -3199,6 +3199,9 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         if item is not None:
             actions.append('info')
             options.append((tr('تفاصيل المصدر'), tr('معلومات')))
+            # v5.10.661: the copy downloaded in the background (downloads.py)
+            actions.append('download')
+            options.append((tr('تحميل هذي النسخة'), tr('تتابعها في التحميلات')))
         if len(self.filters or []) > 1:
             actions.append('filters')
             options.append((tr('الفلاتر والترتيب'), tr('يسار') if at_all else ''))
@@ -3224,6 +3227,13 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         action = actions[choice]
         if action == 'info':
             self._show_info()
+        elif action == 'download':
+            try:
+                from . import downloads
+                downloads.start_from_row(item.getProperty('stream_key'), meta=dict(self.meta or {}),
+                                         label=_kodi_safe_text(item.getProperty('name') or ''))
+            except Exception as exc:
+                log.silent('RESULTS_WIN', exc)
         elif action == 'filters':
             self._open_filters()
         elif action == 'next_group':

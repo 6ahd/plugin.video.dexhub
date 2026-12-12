@@ -729,6 +729,23 @@ def resolve(ctx):
     return usenet_engine.disc_menu(opened['url']) or opened['url']
 
 
+def open_for_download(info):
+    """v5.10.661: a picked release opened for the Downloads page: (engine address, file name).
+    Raises the engine's UsenetError."""
+    from . import usenet_engine
+    link = str((info or {}).get('nzb') or '')
+    season, episode = info.get('season'), info.get('episode')
+    try:
+        season = int(season) if season not in (None, '') else None
+        episode = int(episode) if episode not in (None, '') else None
+    except (TypeError, ValueError):
+        season = episode = None
+    agent = _opt(_indexer_for(link), 'nzb_agent')
+    opened = usenet_engine.open_release(link, servers(), season, episode, private=config().get('private'),
+                                        headers={'User-Agent': agent} if agent else None, download=True)
+    return opened['url'], opened.get('filename') or ''
+
+
 _TEST_HINT = ('الإعدادات ← Usenet ← المزود ← فحص الاتصال', 'Settings › Usenet › provider › Test the sign-in')
 
 

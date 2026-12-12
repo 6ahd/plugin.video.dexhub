@@ -218,6 +218,13 @@ def _run_inner():
         # v5.10.474: the alert switches (the panel's Alert settings button)
         from .island import inbox as _inbox
         return _inbox(settings=True)
+    if _home_params.get('action') in ('downloads', 'download_op'):
+        # v5.10.661: the Downloads page and its items (downloads.py)
+        from . import downloads as _downloads
+        if _home_params.get('action') == 'downloads':
+            return _downloads.page(int(sys.argv[1]) if len(sys.argv) > 1 and str(sys.argv[1]).lstrip('-').isdigit() else -1,
+                                   _home_params)
+        return _downloads.op(_home_params)
     if _home_params.get('action') == 'island_inbox':
         # v5.10.218: the bell on skin.dexhub's Home
         from .island import inbox as _inbox

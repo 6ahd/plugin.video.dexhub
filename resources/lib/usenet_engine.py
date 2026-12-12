@@ -52,6 +52,7 @@ WANT, PORT, TOKEN, SESSION, STATE = ('dexhub.usenet.want', 'dexhub.usenet.port',
 INAPP, APP_START, APP_STOP, APP_PORT, APP_STATE = ('dexhub.usenet.inapp', 'dexhub.usenet.app.start',
                                                    'dexhub.usenet.app.stop', 'dexhub.usenet.app.port',
                                                    'dexhub.usenet.app.state')
+DL_SESSION = 'dexhub.usenet.dl'   # v5.10.661: the session a download reads (downloads.py); never closed for idling
 _IDLE_STOP = 1800           # the engine stops 30 minutes after its last session ended (v5.10.583: 10)
 _SESSION_IDLE = 45          # a session whose film is not playing any more is closed
 
@@ -304,6 +305,8 @@ def service_loop(monitor):
                             home.clearProperty(SESSION)
                             not_playing_since = 0.0
                             _log('the session of a film that stopped was closed')
+                elif home.getProperty(DL_SESSION):
+                    engine.idle_since = time.time()     # v5.10.661: a download is reading
                 elif time.time() - engine.idle_since > _IDLE_STOP:
                     _log('idle for %d minutes: stopped' % (_IDLE_STOP // 60))
                     engine.stop()
@@ -374,16 +377,26 @@ def ensure(seconds=25):
     return None
 
 
-def open_release(nzb_url, servers, season=None, episode=None, headers=None, private=False):
-    """One release as a stream: {'url', 'filename', 'size'}. Raises UsenetError."""
+def open_release(nzb_url, servers, season=None, episode=None, headers=None, private=False, download=False):
+    """One release as a stream: {'url', 'filename', 'size'}. Raises UsenetError.
+
+    v5.10.661: the engine keeps two sessions, and an open drops all but the one it is told to
+    keep. A film keeps the download that is reading (and drops the film before it); a download
+    keeps the film that is playing."""
     where = ensure()
     if not where:
         raise UsenetError('the Usenet engine is not on this device or did not start', 'engine')
     port, token = where
     home = _home()
-    body = {'nzbUrl': nzb_url, 'servers': list(servers), 'keepSessionId': '',
+    if download:
+        keep = (home.getProperty(SESSION) or '').split('|', 1)[0] or None
+    else:
+        keep = (home.getProperty(DL_SESSION) or '').split('|', 1)[0]
+    body = {'nzbUrl': nzb_url, 'servers': list(servers), 'keepSessionId': keep,
             'config': {'profile': 'balanced', 'fastMkvStartup': True, 'fastNzbFetch': True, 'cacheNzb': True,
                        'holeFilling': True, 'allowPrivateNetwork': bool(private)}}
+    if body['keepSessionId'] is None:
+        body.pop('keepSessionId')
     if headers:
         body['headers'] = dict(headers)
     if season is not None and episode is not None:
@@ -407,7 +420,10 @@ def open_release(nzb_url, servers, season=None, episode=None, headers=None, priv
     if status != 200 or not isinstance(answer, dict):
         raise UsenetError(str(answer) or 'the release did not open (%s)' % status,
                           got.get('X-Usenet-Failure') or got.get('x-usenet-failure') or '')
-    home.setProperty(SESSION, '%s|%d' % (answer.get('id'), int(time.time())))
+    if download:
+        home.setProperty(DL_SESSION, '%s|%d' % (answer.get('id'), int(time.time())))
+    else:
+        home.setProperty(SESSION, '%s|%d' % (answer.get('id'), int(time.time())))
     _log('%s opened in %.1f s (%.1f GB)' % (str(answer.get('filename'))[:70], time.time() - started,
                                             float(answer.get('size') or 0) / 1073741824.0))
     return {'url': 'http://127.0.0.1:%d%s' % (port, answer.get('path')), 'filename': answer.get('filename') or '',
@@ -415,6 +431,19 @@ def open_release(nzb_url, servers, season=None, episode=None, headers=None, priv
 
 
 _DISC_CLIP = re.compile(r'^(http://127\.0\.0\.1:\d+/stream/[^/]+/)BDMV/STREAM/[^/]+\.m2ts$', re.I)
+
+
+def close_download():
+    """v5.10.661: the download's session ends (finished, paused, cancelled or failed)."""
+    home = _home()
+    session = (home.getProperty(DL_SESSION) or '').split('|', 1)[0]
+    home.clearProperty(DL_SESSION)
+    port, token = home.getProperty(PORT), home.getProperty(TOKEN)
+    if session and port and token:
+        try:
+            _request(int(port), token, 'DELETE', '/sessions/' + session, seconds=5)
+        except Exception:
+            pass
 
 
 def disc_menu(url):

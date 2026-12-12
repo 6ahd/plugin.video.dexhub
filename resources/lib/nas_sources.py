@@ -109,6 +109,8 @@ def brand(share=None):
         return 'SMB'
     if kinds == {'nfs'}:
         return 'NFS'
+    if kinds == {'local'}:
+        return _t('ملفاتي', 'My files')       # v5.10.661: the Downloads page's folders and disks
     return 'NAS'
 
 

@@ -41,7 +41,9 @@ def remember(path, name='', source='', lang=''):
     if not base or not (name or source):
         return
     data = _load()
-    data[base] = {'n': str(name or '')[:160], 's': str(source or '')[:60], 'l': str(lang or ''), 't': int(time.time())}
+    # v5.10.661: the file itself too (the second subtitle merges two of them)
+    data[base] = {'n': str(name or '')[:160], 's': str(source or '')[:60], 'l': str(lang or ''), 't': int(time.time()),
+                  'p': str(path or '').split('|', 1)[0][:400]}
     if len(data) > _CAP:
         for key in sorted(data, key=lambda k: data[k].get('t', 0))[:len(data) - _CAP]:
             data.pop(key, None)
@@ -53,6 +55,18 @@ def remember(path, name='', source='', lang=''):
 
 def _words(text):
     return [w.lower() for w in _WORD.findall(str(text or ''))]
+
+
+def files():
+    """v5.10.661: [{'n', 's', 'l', 't', 'p'}] of the files Dex Hub handed the player that are
+    still on disk, newest first."""
+    out = []
+    for base, info in _load().items():
+        path = info.get('p') or ''
+        if path and os.path.exists(path):
+            out.append(dict(info, b=base))
+    out.sort(key=lambda i: -int(i.get('t') or 0))
+    return out
 
 
 def lookup(stream_name):

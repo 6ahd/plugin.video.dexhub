@@ -72,6 +72,8 @@ OPTIONS = {
     # v5.10.311: the title page asks for the sources while you look at it
     'sources_warm': ('true', None, 'تجهيز المصادر مسبقاً في صفحة العمل', 'Get sources ready on the title page'),
     'player_subtitle_filter': ('off', ('off', 'mine', 'first'), 'تصفية الترجمات في المشغّل', 'Subtitle filter in the player'),
+    # v5.10.661: where the second subtitle goes (playback/dual_subs.py)
+    'dual_sub_position': ('above', ('above', 'top'), 'مكان الترجمة الثانية', 'Second subtitle place'),
     # v5.10.405: on by default (a plain screen while the source opened);
     # never over a playing video or a source switched in the player
     'player_loading_art': ('true', None, 'خلفية وشعار أثناء التحميل', 'Artwork while loading'),

@@ -858,6 +858,15 @@ if __name__ == '__main__':
             xbmc.log('[DexHub] Usenet engine worker: %s' % exc, xbmc.LOGWARNING)
     threading.Thread(target=_usenet_worker, name='DexHub-usenet', daemon=True).start()
 
+    def _downloads_worker():
+        # v5.10.661: the Downloads page's files, fetched in the background (downloads.py)
+        try:
+            from resources.lib import downloads
+            downloads.run(xbmc.Monitor())
+        except Exception as exc:
+            xbmc.log('[DexHub] downloads worker: %s' % exc, xbmc.LOGWARNING)
+    threading.Thread(target=_downloads_worker, name='DexHub-downloads', daemon=True).start()
+
     def _clock_worker():
         try:
             from resources.lib import box_clock

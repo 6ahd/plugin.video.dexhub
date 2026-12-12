@@ -539,6 +539,8 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
                  'flag': 'dexhub/osd/legacy/download.png', 'opens': True},
                 {'id': 'off', 'label': _t('بدون ترجمة', 'No subtitles'), 'value': '', 'current': not enabled,
                  'flag': 'dexhub/osd/legacy/x.png'}]
+        # v5.10.661: Dex Hub TV's Subtitle 2, two subtitles on screen at once
+        rows[3:3] = self._second_rows()
         langs = {}
         for row in items:
             langs.setdefault(row.get('lang') or 'und', []).append(row)
@@ -555,6 +557,21 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
             rows.append({'id': 'L:' + code, 'label': _lang_label(code), 'value': '  ·  '.join(parts),
                          'count': len(group), 'flag': _flag_for(code), 'opens': True,
                          'current': any(r.get('current') for r in group)})
+        return rows
+
+    def _second_rows(self):
+        from ..playback import dual_subs as DS
+        on = bool(DS.state())
+        rows = [{'id': 'second', 'label': _t('الترجمة الثانية', 'Second subtitle'),
+                 'value': (_t('شغالة: %s', 'On: %s') % DS.label()) if on else
+                 _t('ترجمتين مع بعض على الشاشة', 'Two subtitles on screen at once'),
+                 'flag': 'dexhub/osd/legacy/languages.png', 'opens': True}]
+        if on:
+            top = DS.position() == 'top'
+            rows.append({'id': 'secondplace', 'label': _t('مكان الترجمة الثانية', 'Second subtitle place'),
+                         'value': _t('أعلى الشاشة', 'Top of the screen') if top else
+                         _t('فوق الترجمة الأساسية', 'Above the main subtitle'),
+                         'flag': 'dexhub/osd/legacy/style.png', 'opens': True})
         return rows
 
     def _subtitle_items(self):
@@ -823,6 +840,12 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
         if rid == 'file':
             self.load_file()
             return
+        if rid == 'second':
+            self.second_pick()
+            return
+        if rid == 'secondplace':
+            self.second_place()
+            return
         if rid == 'back':
             self.go_back()
             return
@@ -921,6 +944,11 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
     def _take(self, row):
         """Show a subtitle (off, a track, an add-on's result) or play an audio track."""
         rid = row['id']
+        if rid == 'off' or rid.startswith(('s:', 'r:')):
+            # v5.10.661: another subtitle (or none) ends the second subtitle's pair
+            from ..playback import dual_subs as DS
+            if DS.state() and not (rid.startswith('s:') and self._is_pair(row)):
+                DS._save({})
         if rid == 'off':
             xbmc.Player().showSubtitles(False)
         elif rid.startswith('s:'):
@@ -977,6 +1005,164 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
         row['_loading'] = True
         self.fill_side()
         self._start(self._download, row)
+
+    def _fetch(self, row):
+        """An add-on's subtitle downloaded next to Dex Hub's other subtitle files (its path, or '')."""
+        local = ''
+        try:
+            from .. import subtitle_service as SS
+            from ..playback import subtitle_files as sf
+            url = str(row.get('url') or '')
+            lang = str(row.get('lang') or 'und')
+            name = SS._row_name(row)
+            ext = sf._detect_subtitle_extension({'format': row.get('format') or row.get('codec') or ''}, url)
+            stem = (sf._safe_subtitle_filename_part(name, limit=60) or 'subtitle').replace(' ', '.')
+            target = os.path.join(sf._subs_tmp_dir(), 'dexhub.%s.%s.%s' % (stem, SS._base(lang) or 'und', ext))
+            local = sf._download_remote_subtitle(url, target) or ''
+            if local:
+                from ..playback import subtitle_names
+                subtitle_names.remember(local, name, SS._clean(row.get('sourceName') or '', ''), SS._base(lang))
+        except Exception as exc:
+            C.log('subtitle page: download failed: %s' % exc, xbmc.LOGWARNING)
+        return local
+
+    # ------------------------------------------------------------ second subtitle
+    def _is_pair(self, row):
+        """The row is the merged file of the second subtitle (it stays on)."""
+        from ..playback import subtitle_names
+        got = _props('subtitles')
+        for stream in got.get('subtitles') or []:
+            if stream.get('index') == row.get('index'):
+                known = subtitle_names.lookup(stream.get('name')) or {}
+                return os.path.basename(known.get('p') or '').startswith('dexhub.dual.')
+        return False
+
+    def _choices(self, exclude):
+        """[(label, line, kind, payload, lang)]: the subtitle files of this play, then the add-ons' results."""
+        from ..playback import dual_subs as DS
+        from .. import subtitle_service as SS
+        out = []
+        for info in DS.files(exclude=exclude):
+            code = _code(info.get('l') or 'und')
+            line = '  ·  '.join(x for x in (_readable(info.get('n') or ''), info.get('s') or '') if x)
+            out.append((_lang_label(code), line, 'file', info['p'], code))
+        if self.searching:
+            xbmc.executebuiltin('ActivateWindow(busydialognocancel)')
+            try:
+                end = time.time() + 15
+                while self.searching and time.time() < end and not self.closed:
+                    xbmc.sleep(200)
+            finally:
+                xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
+        rank = dict((c, i) for i, c in enumerate(_preferred()))
+        online = []
+        for i, row in enumerate(self.found or []):
+            if row.get('_loaded'):
+                continue
+            code = _code(SS._base(row.get('lang')) or 'und')
+            provider = SS._clean(row.get('sourceName') or 'Dex Hub', 'Dex Hub')
+            line = '  ·  '.join(x for x in (_readable(_release_name(SS._row_name(row), provider, code)), provider) if x)
+            online.append((_lang_label(code), line, 'online', i, code))
+        online.sort(key=lambda o: (rank.get(o[4], 99), o[0]))
+        return out + online
+
+    def _ask(self, title, choices, first=None):
+        items = []
+        if first:
+            items.append(xbmcgui.ListItem(first[0], first[1], offscreen=True))
+        for label, line, kind, _payload, code in choices:
+            li = xbmcgui.ListItem(label, line, offscreen=True)
+            li.setArt({'icon': _flag_for(code)})
+            items.append(li)
+        if not items:
+            return -2
+        pick = xbmcgui.Dialog().select(title, items, useDetails=True)
+        if pick < 0:
+            return -2
+        return pick - 1 if first else pick
+
+    def _path_of(self, choice):
+        _label, _line, kind, payload, _code_ = choice
+        if kind == 'file':
+            return payload
+        row = (self.found or [])[payload]
+        xbmc.executebuiltin('ActivateWindow(busydialognocancel)')
+        try:
+            local = self._fetch(row)
+        finally:
+            xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
+        if local:
+            row['_dual'] = True
+        return local
+
+    def second_pick(self):
+        """v5.10.661: the second subtitle: a file of this play or an add-on's result, merged with the one on screen."""
+        from ..playback import dual_subs as DS
+        on = DS.state()
+        if on:
+            main, main_index, main_lang = on.get('main'), on.get('main_index'), on.get('main_lang') or ''
+        else:
+            main_index, name, main = DS.current()
+            if os.path.basename(main or '').startswith('dexhub.dual.'):
+                main = ''
+            main_lang = ''
+            if main:
+                from ..playback import subtitle_names
+                main_lang = _code((subtitle_names.lookup(name) or {}).get('l') or 'und')
+        if not main:
+            # the subtitle on screen is inside the video (or none): the main one is picked first
+            choices = self._choices(())
+            if not choices:
+                xbmcgui.Dialog().ok(_t('الترجمة الثانية', 'Second subtitle'),
+                                    _t('ما فيه ملفات ترجمة لهذا الفيديو. ابحث عن ترجمة أولاً.',
+                                       'No subtitle files for this video yet. Find subtitles first.'))
+                return
+            at = self._ask(_t('الترجمة الأساسية (تحت)', 'Main subtitle (below)'), choices)
+            if at < 0:
+                return
+            main_lang = choices[at][4]
+            main = self._path_of(choices[at])
+            main_index = None
+            if not main:
+                self.setProperty('side_hint', _t('ما قدرت أنزل هذي الترجمة', 'Could not download it'))
+                return
+        choices = self._choices((main, on.get('second') if on else ''))
+        first = (_t('إيقاف الترجمة الثانية', 'Turn the second subtitle off'), '') if on else None
+        at = self._ask(_t('الترجمة الثانية (فوق)', 'Second subtitle (above)'), choices, first)
+        if at == -2:
+            return
+        if at == -1:
+            DS.disable()
+        else:
+            second = self._path_of(choices[at])
+            if not second:
+                self.setProperty('side_hint', _t('ما قدرت أنزل هذي الترجمة', 'Could not download it'))
+                return
+            xbmc.executebuiltin('ActivateWindow(busydialognocancel)')
+            try:
+                ok = DS.enable(main, second, main_index, main_lang, choices[at][4])
+            finally:
+                xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
+            self.setProperty('side_hint', (_t('ترجمتين: %s', 'Two subtitles: %s') % DS.label()) if ok else
+                             _t('ما قدرت أقرأ ملف الترجمة', 'Could not read the subtitle file'))
+        xbmc.sleep(500)         # Kodi adds the file a moment after setSubtitles
+        if not self.closed:
+            self.fill_side(select='second')
+
+    def second_place(self):
+        from ..playback import dual_subs as DS
+        on = DS.state()
+        pos = DS.set_position('above' if DS.position() == 'top' else 'top')
+        if on:
+            xbmc.executebuiltin('ActivateWindow(busydialognocancel)')
+            try:
+                DS.enable(on['main'], on['second'], on.get('main_index'), on.get('main_lang') or '',
+                          on.get('second_lang') or '', pos=pos)
+            finally:
+                xbmc.executebuiltin('Dialog.Close(busydialognocancel)')
+            xbmc.sleep(500)
+        if not self.closed:
+            self.fill_side(select='secondplace')
 
     def _download(self, row):
         local = ''
