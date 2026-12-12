@@ -16,14 +16,27 @@ import threading
 import xbmc
 import xbmcgui
 
-KNOWN, MOVIES, TV, DIRECTED, TIMELINE = 301, 302, 303, 304, 305
-ROWS = (KNOWN, MOVIES, TV, DIRECTED, TIMELINE)
+SEEN, KNOWN, MOVIES, TV, DIRECTED, TIMELINE = 300, 301, 302, 303, 304, 305
+ROWS = (SEEN, KNOWN, MOVIES, TV, DIRECTED, TIMELINE)
 A_BACK = (9, 10, 92, 216, 247, 257, 275, 61467, 61448)
 TTL = 3 * 24 * 3600
 SKIP_GENRES = {10763, 10767}         # news and talk shows: a guest's every visit
 PAGE_TONE = 'FF0B0C12'
+# v5.10.660: over a playing video (the player's Cast panel) the page is dark glass: a neutral
+# colour, more than half see-through (the title's own colour tinted the whole video), its side
+# and lower fades keeping the words and the rows readable
+OVER_TONE = '70000000'
+OVER_PROP = 'dhs.person.over'       # the Cast panel steps aside while this page is up
 MONTHS_AR = ('يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر')
 MONTHS_EN = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def _over_video():
+    """A video playing full screen under the page (not the Home's trailer behind its rows)."""
+    try:
+        return xbmc.Player().isPlayingVideo() and xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')
+    except Exception:
+        return False
 
 
 def _log(text, level=xbmc.LOGINFO):
@@ -125,6 +138,9 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         self.next = None
         self._closing = False
         self._inited = False
+        self._touched = False       # a key pressed on the page: "Seen in" does not take the focus
+        # v5.10.660: opened over a playing video (the player's Cast panel): see-through
+        self.over = _over_video()
 
     def _translate_bio(self, bio, name):
         """v5.10.604: TMDb often has the biography in English only: in the metadata language a
@@ -151,6 +167,11 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
     def tr(self, text):
         return self.app.tr(text) if self.app is not None else text
 
+    def _tone(self, colour):
+        """The page's colour; over a playing video a see-through one."""
+        colour = str(colour or PAGE_TONE)
+        return OVER_TONE if self.over else str(colour or PAGE_TONE)
+
     def _arabic(self):
         try:
             return xbmc.getInfoLabel('System.Language').lower().startswith('arab')
@@ -161,12 +182,15 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         if self._inited:
             return
         self._inited = True
-        self.setProperty('tone', PAGE_TONE)
+        self.setProperty('overplay', '1' if self.over else '')
+        if self.over:
+            xbmcgui.Window(10000).setProperty(OVER_PROP, '1')
+        self.setProperty('tone', self._tone(PAGE_TONE))
         self.setProperty('name', self.name)
         words = [w for w in self.name.split() if w]
         self.setProperty('initials', ''.join(w[0] for w in words[:2]).upper())
         self.setProperty('busy', self.tr('جاري التحميل…'))
-        for key, title in (('known', 'معروف بـ'), ('movie', 'أفلام'), ('tv', 'مسلسلات'),
+        for key, title in (('seen', 'تابعته في'), ('known', 'معروف بـ'), ('movie', 'أفلام'), ('tv', 'مسلسلات'),
                            ('directed', 'أعمال من إخراجه'), ('timeline', 'الخط الزمني')):
             self.setProperty('row.%s' % key, self.tr(title))
         threading.Thread(target=self._load, name='DexHubPersonPage', daemon=True).start()
@@ -188,6 +212,8 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         self.setProperty('photo', _img(data.get('profile_path'), 'w500'))
         self.setProperty('meta', self._meta(data))
         self.setProperty('credits', self.tr('%d مشاركة') % page['credits'] if page['credits'] else '')
+        # "Seen in", said of her or of him (TMDb's gender 1: a woman)
+        self.setProperty('row.seen', self.tr('تابعتها في' if data.get('gender') == 1 else 'تابعته في'))
         bio = (data.get('biography') or '').strip()
         self.setProperty('bio', bio)
         self.setProperty('busy', '')
@@ -200,6 +226,43 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         known = page['known'] or page['movie'] or page['tv']
         if known:
             self._tint(known[0].get('fanart') or known[0].get('poster'))
+        self._seen(page)
+
+    def _seen(self, page):
+        """v5.10.660: "Seen in": their titles you have seen (Trakt, MDBList, Floppy, Kodi's
+        library, Dex Hub's history; seen_titles.py), first on the page, and a tick on those
+        titles in every row."""
+        try:
+            from .. import seen_titles
+            seen = seen_titles.index()
+        except Exception as exc:
+            _log('seen titles: %s' % exc, xbmc.LOGWARNING)
+            return
+        if self._closing or not seen:
+            return
+        rows, done = [], set()
+        for row in page['timeline'] + page['movie'] + page['tv'] + page['directed']:
+            key = (row['media'], str(row['tmdb']))
+            if key in seen and key not in done:
+                done.add(key)
+                rows.append(dict(row, seen_eps=seen[key].get('eps') or 0))
+        for cid in (KNOWN, MOVIES, TV, DIRECTED, TIMELINE):
+            try:
+                ctrl = self.getControl(cid)
+            except Exception:
+                continue
+            for pos, row in enumerate(self.rows.get(cid) or []):
+                if (row['media'], str(row['tmdb'])) in seen:
+                    try:
+                        ctrl.getListItem(pos).setProperty('seen', '1')
+                    except Exception:
+                        pass
+        if not rows:
+            return
+        self._fill(SEEN, 'seen', rows)
+        if not self._touched and not self._closing:
+            self.setFocusId(SEEN)
+
 
     def _meta(self, data):
         parts = []
@@ -245,6 +308,14 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
                 li.setProperty('role', self.tr('بدور %s') % part)
             elif what == 'job':
                 li.setProperty('role', self.tr('مخرج') if part == 'Director' else part)
+            if key == 'seen':
+                # v5.10.660: the part played, and how much of a series you saw
+                eps = row.get('seen_eps') or 0
+                bits = [li.getProperty('role') or row['year']]
+                if row['media'] == 'series' and eps:
+                    bits.append(self.tr('تابعت حلقة وحدة') if eps == 1 else self.tr('تابعت %d حلقة') % eps)
+                li.setLabel2(u'  ·  '.join(b for b in bits if b))
+                li.setProperty('seen', '1')
             items.append(li)
         self.rows[cid] = list(rows)
         self.setProperty('row.%s.n' % key, str(len(rows)) if rows else '')
@@ -268,8 +339,8 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
                 found = art_colour.colour(url)
             except Exception:
                 found = None
-            if found and not self._closing:
-                self.setProperty('tone', found.get('tone') or PAGE_TONE)
+            if found and not self._closing and not self.over:
+                self.setProperty('tone', self._tone(found.get('tone') or PAGE_TONE))
                 self.setProperty('glow', found.get('glow') or '')
 
         threading.Thread(target=run, name='DexHubPersonTint', daemon=True).start()
@@ -298,6 +369,8 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
         self.close()
 
     def onAction(self, action):
+        if action.getId() not in (0, 107, 999):      # not a mouse move
+            self._touched = True
         if action.getId() in A_BACK:
             self._closing = True
             self.close()
@@ -312,8 +385,11 @@ def open_person(app, params):
         return
     window = PersonWindow(ui_size.xml('dexhub_person.xml'), app.addon_path, 'Default', '1080i',
                           app=app, person_id=person_id, name=params.get('name') or '')
-    window.setProperty('tone', PAGE_TONE)      # v5.10.621: no white flash before onInit (search_window)
-    app._show(window)
+    window.setProperty('tone', OVER_TONE if _over_video() else PAGE_TONE)  # v5.10.621: no flash before onInit
+    try:
+        app._show(window)
+    finally:
+        xbmcgui.Window(10000).clearProperty(OVER_PROP)
     tile = window.next
     del window
     if tile:

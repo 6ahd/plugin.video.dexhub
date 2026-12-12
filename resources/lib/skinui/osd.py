@@ -604,6 +604,75 @@ def episodes(params, handle):
     _end(handle, entries, 'episodes')
 
 
+def _episode_guests(tmdb_id, season, episode):
+    """TMDb's guest stars of one episode, cached a week; [] when unknown."""
+    if not (tmdb_id and season >= 0 and episode > 0):
+        return []
+    from .. import tmdb_direct as T
+    try:
+        from ..meta_source import meta_language
+        lang = 'ar-SA' if meta_language() == 'ar' else 'en-US'
+    except Exception:
+        lang = 'en-US'
+    key = 'dh-epguests-v1:%s:%d:%d:%s' % (tmdb_id, season, episode, lang)
+    data = T._cache_get(key)
+    if not isinstance(data, dict):
+        data = T._request('/tv/%s/season/%d/episode/%d/credits' % (tmdb_id, season, episode),
+                          {'language': lang}, timeout=6, max_attempts=1) or {}
+        T._cache_set(key, data or {'guest_stars': []}, 7 * 24 * 3600)
+    out = []
+    for row in data.get('guest_stars') or []:
+        if isinstance(row, dict) and row.get('id') and row.get('name'):
+            path = row.get('profile_path') or ''
+            out.append({'id': str(row['id']), 'name': row['name'], 'role': row.get('character') or '',
+                        'thumb': ('https://image.tmdb.org/t/p/w185' + path) if path else ''})
+    return out
+
+
+def cast(params, handle):
+    """v5.10.660: the player's Cast panel (Custom_1163, under the episodes): the title's cast,
+    then this episode's guests; OK on a person opens their page over the playing video."""
+    entries = []
+    home = xbmcgui.Window(10000)
+    playing = _playing() if xbmc.Player().isPlayingVideo() else {}
+    people = []
+    if playing:
+        try:
+            from . import title as T
+            page = T.HeadlessTitle(playing['q'])
+            page.load()
+            people = [dict(p, guest='') for p in (page.cast or []) if isinstance(p, dict)]
+            if playing.get('series'):
+                known = set(str(p.get('id') or '') for p in people)
+                for guest in _episode_guests(page.tmdb_id, playing.get('season', -1), playing.get('episode', -1)):
+                    if guest['id'] not in known:
+                        known.add(guest['id'])
+                        people.append(dict(guest, guest='1'))
+            home.setProperty('dhs.osd.cast.sub', page.hero.get('title') or playing['q'].get('title') or '')
+        except Exception as exc:
+            C.log('osd cast: %s' % exc, xbmc.LOGWARNING)
+    home.setProperty('dhs.osd.cast.head', _t('الممثلين', 'Cast'))
+    home.setProperty('dhs.osd.cast.guest', _t('ضيف الحلقة', 'Guest star'))
+    for person in people[:40]:
+        name = person.get('name') or ''
+        if not name:
+            continue
+        li = xbmcgui.ListItem(name, offscreen=True)
+        li.setLabel2(person.get('role') or '')
+        thumb = person.get('thumb') or ''
+        li.setArt({'thumb': thumb, 'icon': thumb or 'DefaultActor.png'})
+        person_id = str(person.get('id') or '')
+        if person_id:
+            li.setProperty('dhs.person', C.url('home_person', person_id=person_id, name=name))
+        li.setProperty('dhs.guest', person.get('guest') or '')
+        words = [w for w in name.split() if w]
+        li.setProperty('initials', ''.join(w[0] for w in words[:2]).upper())
+        entries.append(('', li, False))
+    home.setProperty('dhs.osd.cast.n', str(len(entries)))
+    C.log('osd cast: %d people for %s' % (len(entries), (playing.get('q') or {}).get('title') or '-'), xbmc.LOGINFO)
+    _end(handle, entries, 'actors')
+
+
 def _publish_seasons(home, seasons, now):
     """The season chips over the episodes panel (Custom_1140 list 7100)."""
     seasons = list(seasons or [])[:20]

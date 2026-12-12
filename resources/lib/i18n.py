@@ -4102,6 +4102,11 @@ STRINGS.update({  # v5.10.595: the actor page (homeui/person_page.py)
     'وُلد %s': 'Born %s',
     'توفي %s': 'Died %s',
     'ما لقينا صفحة هذا الشخص': 'This person\'s page could not be read',
+    # v5.10.660: the titles of theirs you have seen (seen_titles.py)
+    'تابعته في': 'Seen in',
+    'تابعتها في': 'Seen in',
+    'تابعت %d حلقة': '%d episodes seen',
+    'تابعت حلقة وحدة': '1 episode seen',
 })
 
 

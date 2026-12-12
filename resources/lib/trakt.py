@@ -782,6 +782,51 @@ def watched_snapshot(force=False):
     return held
 
 
+MOVIES_SNAP_PATH = _scope.ScopedPath('trakt_movies_snapshot.json')
+
+
+def watched_movies_snapshot(force=False):
+    """v5.10.660: {'stamp', 'at', 'movies': [{'ids': {...}, 'title', 'year', 'plays', 'last_watched_at'}]},
+    Trakt's /sync/watched/movies kept on disk and read again only when Trakt's watched stamp
+    changed (the actor page's "Seen in"); None when it cannot be read."""
+    current = _section_stamp(last_activities(), 'watched')
+    held = _read_json(MOVIES_SNAP_PATH, {})
+    movies = held.get('movies') if isinstance(held.get('movies'), list) else None
+    if movies is not None and not force:
+        age = time.time() - float(held.get('at') or 0)
+        if (current and held.get('stamp') == current) or (not current and age < 3600):
+            return held
+    rows, first_ids = [], set()
+    try:
+        _ensure_auth()
+        for page in range(1, 51):
+            part = _request('/sync/watched/movies?page=%d&limit=100' % page, method='GET', auth=True, timeout=20)
+            if not isinstance(part, list) or not part:
+                break
+            ids = set(str(((r.get('movie') or {}).get('ids') or {}).get('trakt') or '') for r in part if isinstance(r, dict))
+            if ids and ids <= first_ids:
+                break
+            first_ids |= ids
+            rows += part
+            if len(part) < 100:
+                break
+    except Exception as exc:
+        _note('trakt movies snapshot: %s' % exc.__class__.__name__)
+        if not rows:
+            return held if movies is not None else None
+    slim = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        movie = row.get('movie') or {}
+        slim.append({'ids': movie.get('ids') or {}, 'title': movie.get('title') or '', 'year': movie.get('year'),
+                     'plays': row.get('plays') or 0, 'last_watched_at': row.get('last_watched_at')})
+    held = {'stamp': current, 'at': int(time.time()), 'movies': slim}
+    _write_json(MOVIES_SNAP_PATH, held)
+    _note('trakt movies snapshot: %d watched films' % len(slim))
+    return held
+
+
 def _snapshot_show(snapshot, imdb_id='', tmdb_id='', trakt_id=''):
     for row in (snapshot or {}).get('shows') or []:
         ids = (row.get('show') or {}).get('ids') or {}
