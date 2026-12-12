@@ -888,6 +888,11 @@ def _transport_url_valid(url):
 _ADDON_SNAPSHOT = {'key': (), 'value': None}
 
 
+def addons_changed():
+    """v5.10.659: one of the two add-on files was written in this process: look again now."""
+    _ADDON_SNAPSHOT['checked'] = -60.0
+
+
 def _stamp_of(path):
     try:
         st = os.stat(path)
@@ -900,12 +905,23 @@ def _nuvio_addon_snapshot():
     """Return the canonical v2 Home add-on snapshot, then legacy fallback.
 
     v5.10.188: read again only when one of its two files changed (every
-    provider lookup of a Home publish read and parsed the Home mirror)."""
-    try:
-        from .dexhub import nuvio_home_mirror as _home_mirror
-        key = (_stamp_of(_home_mirror.MIRROR_PATH), _stamp_of(NUVIO_ADDON_URLS_FILE))
-    except Exception:
-        key = None
+    provider lookup of a Home publish read and parsed the Home mirror).
+    v5.10.659: the two files are looked at most once a second per profile (a Home build
+    asked thousands of times: 9.7 s of a 12 s build on the Mac, 12 Dec 2026)."""
+    import time as _time
+    now = _time.monotonic()
+    scope = _scope.key()
+    if (_ADDON_SNAPSHOT.get('value') is not None and _ADDON_SNAPSHOT.get('scope') == scope
+            and now - _ADDON_SNAPSHOT.get('checked', -60.0) < 1.0):
+        key = _ADDON_SNAPSHOT['key']
+    else:
+        try:
+            from .dexhub import nuvio_home_mirror as _home_mirror
+            key = (_stamp_of(_home_mirror.MIRROR_PATH), _stamp_of(NUVIO_ADDON_URLS_FILE))
+        except Exception:
+            key = None
+        _ADDON_SNAPSHOT['checked'] = now
+        _ADDON_SNAPSHOT['scope'] = scope
     if key is not None and key == _ADDON_SNAPSHOT['key'] and _ADDON_SNAPSHOT['value'] is not None:
         value = _ADDON_SNAPSHOT['value']
         return {'urls': list(value.get('urls') or []), 'authoritative': bool(value.get('authoritative'))} \

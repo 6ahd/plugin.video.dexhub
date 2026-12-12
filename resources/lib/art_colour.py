@@ -348,9 +348,83 @@ def _pil_pixels(data):
         return None
 
 
-def cached(url):
+# v5.10.659: the colours worked out are kept on disk too (art_colours.json, device-wide: a
+# picture's colour is the same for every profile). Each Kodi start fetched and decoded every
+# hero's picture again: 3.8 s of fetching and 3 s of decoding while the Mac's Home rows were
+# built (12 Dec 2026). A failed fetch is not kept (it may answer next time).
+_KNOWN = {}
+_DISK = {'loaded': False, 'dirty': 0, 'saved': 0.0}
+_DISK_MAX = 2000
+_DISK_LOCK = threading.Lock()
+
+
+def _disk_path():
+    import os
+    import xbmcvfs
+    return os.path.join(xbmcvfs.translatePath('special://profile/addon_data/plugin.video.dexhub/'), 'art_colours.json')
+
+
+def _load():
+    """Under _LOCK."""
+    if _DISK['loaded']:
+        return
+    _DISK['loaded'] = True
+    try:
+        import json
+        with open(_disk_path(), encoding='utf-8') as handle:
+            data = json.load(handle)
+        if isinstance(data, dict):
+            for key, value in list(data.items())[-_DISK_MAX:]:
+                if value is None or isinstance(value, dict):
+                    _KNOWN[key] = value
+    except Exception:
+        pass
+
+
+def _save_later():
+    """Write the file when 15 s have passed since the last write (called after a new colour)."""
+    import time
+    now = time.time()
     with _LOCK:
-        return _CACHE.get(str(url or '').strip(), False)
+        if not _DISK['dirty']:
+            return
+        if now - _DISK['saved'] < 15.0:
+            # the last ones of a burst: written once the 15 s are up
+            if not _DISK.get('timer'):
+                _DISK['timer'] = True
+                timer = threading.Timer(16.0, _save_due)
+                timer.daemon = True
+                timer.start()
+            return
+        _DISK['dirty'] = 0
+        _DISK['saved'] = now
+        snapshot = dict(list(_KNOWN.items())[-_DISK_MAX:])
+    with _DISK_LOCK:
+        try:
+            import json
+            import os
+            path = _disk_path()
+            temp = path + '.tmp'
+            with open(temp, 'w', encoding='utf-8') as handle:
+                json.dump(snapshot, handle, separators=(',', ':'))
+            os.replace(temp, path)
+        except Exception:
+            pass
+
+
+def _save_due():
+    with _LOCK:
+        _DISK['timer'] = False
+    _save_later()
+
+
+def cached(url):
+    url = str(url or '').strip()
+    with _LOCK:
+        if url in _CACHE:
+            return _CACHE[url]
+        _load()
+        return _KNOWN.get(url, False)
 
 
 def colour(url):
@@ -360,9 +434,15 @@ def colour(url):
     with _LOCK:
         if url in _CACHE:
             return _CACHE[url]
+        _load()
+        if url in _KNOWN:
+            _CACHE[url] = _KNOWN[url]
+            return _KNOWN[url]
     result = None
+    fetched = False
     try:
         data = _fetch(_small(url))
+        fetched = bool(data)
         pixels = block_means(data)
         if pixels is None:
             pixels = _pil_pixels(data)      # WebP, PNG: Kodi's image library, where it has one
@@ -373,6 +453,15 @@ def colour(url):
         if len(_CACHE) > _CACHE_MAX:
             _CACHE.clear()
         _CACHE[url] = result
+        if fetched:
+            _KNOWN.pop(url, None)
+            _KNOWN[url] = result
+            if len(_KNOWN) > _DISK_MAX + 200:
+                for old in list(_KNOWN)[:len(_KNOWN) - _DISK_MAX]:
+                    _KNOWN.pop(old, None)
+            _DISK['dirty'] += 1
+    if fetched:
+        _save_later()
     return result
 
 

@@ -212,7 +212,10 @@ BANNERS = ('landscape', 'wide', 'feature', 'landscape_info')
 
 
 def banner_shape(shape):
-    return shape if shape in BANNERS else 'landscape'
+    """v5.10.659: always the plain banner. The picture carries the section's name; the big
+    banner styles (wide, feature, landscape_info) wrote the name and its line over or under
+    it again (the user, 12 Dec 2026: the default banner, nothing written on it)."""
+    return 'landscape'
 
 
 def action_of(command):

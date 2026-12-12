@@ -19,10 +19,23 @@ _local = threading.local()
 _lock = threading.RLock()
 
 
-def root():
+def _root_live():
     import xbmcaddon
     import xbmcvfs
     return xbmcvfs.translatePath(xbmcaddon.Addon(ADDON_ID).getAddonInfo('profile'))
+
+
+# v5.10.659: the add-on's profile folder, worked out once per process. Every scoped path,
+# key() and is_current() asked Kodi for an Addon object and translated its path: thousands
+# of asks while the Home rows are built (12 Dec 2026, Mac: profile_scope 5 s of a 12 s
+# build). is_current() still asks Kodi live: an add-on being replaced raises there.
+_ROOT = []
+
+
+def root():
+    if not _ROOT:
+        _ROOT.append(_root_live())
+    return _ROOT[0]
 
 
 def _read(path, default):
@@ -81,11 +94,25 @@ def _stamp(path):
     return (path, st.st_mtime_ns, st.st_size, st.st_ino)
 
 
+_ACTIVE_TTL = 0.1     # v5.10.659: the token file's stamp is looked at most every 0.1 s
+
+
+def forget_active():
+    """The token file was just written here: the next key() reads it again (the 0.1 s memo
+    is for the asks of a Home build, never for the writer's own next step)."""
+    _ACTIVE.pop('checked', None)
+    _CURRENT.clear()
+
+
 def active_key():
+    now = time.monotonic()
+    hit = _ACTIVE.get('last')
+    if hit and now - _ACTIVE.get('checked', 0.0) < _ACTIVE_TTL:
+        return hit[1]
     token_path = os.path.join(root(), 'nuvio_token.json')
     stamp = _stamp(token_path)
-    hit = _ACTIVE.get('last')
     if stamp is not None and hit and hit[0] == stamp:
+        _ACTIVE['checked'] = now
         return hit[1]
     token = _read(token_path, {})
     if not token:
@@ -97,6 +124,7 @@ def active_key():
     value = token_key(token)
     if stamp is not None:
         _ACTIVE['last'] = (stamp, value)
+        _ACTIVE['checked'] = now
     return value
 
 
@@ -122,7 +150,7 @@ def is_current():
         # no pinned scope: key() is active_key() itself (read once, not twice)
         current = active_key()
         answer = (scope is None or scope == current) and \
-            not os.path.exists(os.path.join(root(), 'profile_transition.json'))
+            not os.path.exists(os.path.join(_root_live(), 'profile_transition.json'))
         _CURRENT[scope] = (now, answer)
         return answer
     except RuntimeError:
@@ -188,8 +216,15 @@ def path(relative='', scope=None):
     _ensure_initialized()
     scope = scope or key()
     base = os.path.join(root(), 'profiles', scope)
-    os.makedirs(base, exist_ok=True)
+    # v5.10.659: the folder is made once a few seconds, not at every path asked for
+    now = time.monotonic()
+    if now - _MADE.get(base, -60.0) > 5.0:
+        os.makedirs(base, exist_ok=True)
+        _MADE[base] = now
     return os.path.join(base, relative) if relative else base
+
+
+_MADE = {}
 
 
 class ScopedPath(os.PathLike):

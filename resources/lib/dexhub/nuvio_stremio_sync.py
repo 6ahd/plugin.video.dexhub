@@ -116,6 +116,15 @@ def _save_nuvio_enabled_addon_urls(rows):
         })
     except Exception:
         pass
+
+    # v5.10.659: collection_sets looks at this file at most once a second: look again now
+    try:
+        import sys as _sys
+        for _name, _mod in list(_sys.modules.items()):
+            if _name.endswith('collection_sets') and hasattr(_mod, 'addons_changed'):
+                _mod.addons_changed()
+    except Exception:
+        pass
     return urls
 
 
@@ -354,6 +363,7 @@ class Nuvio:
         if not d.get('user_id') and d.get('access_token'):
             d['user_id'] = _jwt_sub(d.get('access_token')) or None
         write_json(_NUVIO_TOKEN, d)
+        _scope.forget_active()
         from .. import token_keep
         token_keep.keep('nuvio', d)
 
@@ -386,6 +396,7 @@ class Nuvio:
                 if data.get('email') and not latest.get('email'):
                     latest['email'] = data['email']
                 write_json(_NUVIO_TOKEN, latest)
+                _scope.forget_active()
                 from .. import token_keep
                 token_keep.keep('nuvio', latest)
                 # v5.10.292: the files kept while the id was missing ('local')
@@ -408,6 +419,7 @@ class Nuvio:
                 pass
             except Exception:
                 pass
+        _scope.forget_active()
         try:
             from . import nuvio_home_mirror
             nuvio_home_mirror.clear()

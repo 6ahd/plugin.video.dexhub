@@ -188,6 +188,15 @@ def save(payload, platform='', updated_at='', addons=None, collections=None, com
         data['collections'] = list(current.get('collections') or [])
     write_json(MIRROR_PATH, data)
     _LOADED['key'] = ()
+
+    # v5.10.659: collection_sets looks at this file at most once a second: look again now
+    try:
+        import sys as _sys
+        for _name, _mod in list(_sys.modules.items()):
+            if _name.endswith('collection_sets') and hasattr(_mod, 'addons_changed'):
+                _mod.addons_changed()
+    except Exception:
+        pass
     return data
 
 
