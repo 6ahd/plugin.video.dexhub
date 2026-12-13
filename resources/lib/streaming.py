@@ -31,6 +31,10 @@ BY_KEY = dict((s[0], s) for s in SERVICES)
 # DexWorld's cards: its networks (b:dxk-net-<network>) and its platform lists
 BY_NETWORK = dict((s[3], s[0]) for s in SERVICES if s[3])
 BY_NETWORK['49'] = 'max'                    # HBO's own series: the HBO Max page
+# v5.10.663: the networks of a service's own series ('|': any of them; HBO's own are HBO Max's)
+OWN_NETWORKS = {'max': '3186|49'}
+# a service whose new episodes are other networks' (anime simulcasts): on the air by where to watch
+AIRING_BY_PROVIDER = ('crunchyroll',)
 DEXWORLD_PLATFORMS = {'b:dexworld-netflix-series': 'netflix', 'b:dexworld-hbo-series': 'max',
                       'b:dexworld-apple-series': 'apple', 'b:dexworld-disney-series': 'disney',
                       'b:dexworld-prime-series': 'prime', 'b:dexworld-shahid-series': 'shahid'}
@@ -218,6 +222,7 @@ def sources(key):
     if not service:
         return []
     key, _ids, network = service[0], service[2], service[3]
+    network = OWN_NETWORKS.get(key, network)
     name = name_of(key)
     out = []
     if network:
@@ -225,6 +230,11 @@ def sources(key):
                     {'action': 'tmdb_titles', 'mode': 'network', 'id': network, 'media': 'series', 'name': name}))
     for media, sort, genre, when, ar, en in SECTIONS:
         route = {'action': 'tmdb_titles', 'mode': 'provider', 'id': key, 'media': media, 'name': name}
+        if when == 'airing' and network and key not in AIRING_BY_PROVIDER:
+            # v5.10.663: "on the air" by where to watch was any series with an episode
+            # this week and an old season on the service (NCIS, Law & Order on Netflix);
+            # the service's own series are the ones whose new episodes come out on it
+            route = {'action': 'tmdb_titles', 'mode': 'network', 'id': network, 'media': 'series', 'name': name}
         for k, v in (('sort', sort), ('genre', genre), ('when', when)):
             if v and v != 'popular':
                 route[k] = v

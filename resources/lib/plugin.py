@@ -6876,7 +6876,7 @@ def tmdb_titles_view(mode='', tid='', media='movie', name='', page='1', sort='',
             rows.append({'tmdb_id': part['tmdb'], 'title': part['title'], 'year': part['year'],
                          'overview': part['overview'], 'poster': part['poster'], 'backdrop': part['backdrop'],
                          'rating': part['rating']})
-    elif (mode in ('company', 'network') and tid.isdigit()) or (mode == 'provider' and tid):
+    elif (mode in ('company', 'network') and tid.replace('|', '').isdigit()) or (mode == 'provider' and tid):
         # v5.10.657: 'provider': a streaming service's titles in the viewer's region (streaming.py)
         provider = {}
         if mode == 'provider':
