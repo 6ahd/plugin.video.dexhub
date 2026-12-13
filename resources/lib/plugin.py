@@ -18154,11 +18154,15 @@ def _start_stream_session_refresh(session_key, initial_entries, remaining_target
         failed_count = 0
         last_name = ''   # v5.10.439: the add-on that answered last (Halo)
 
+        # v5.10.668: what the list shows, duplicates out. A status update sent the rows as they
+        # came from the add-ons, so the list jumped to the raw count and back (1011, 482, 1755, 806).
+        shown = list(entries)
+
         def _publish_status(done=False):
             nonlocal version
             version += 1
             return source_session.update(session_key, {
-                'entries': list(entries), 'done': done, 'version': version,
+                'entries': list(shown), 'done': done, 'version': version,
                 'search_pending': pending_count,
                 'search_failed': failed_count,
                 'search_last': last_name,
@@ -18240,8 +18244,9 @@ def _start_stream_session_refresh(session_key, initial_entries, remaining_target
                 del entries[before:]
                 entries.extend(_finalize_stream_entries(fresh, media_type=media_type, canonical_id=canonical_id, video_id=last_request_id))
                 version += 1
+                shown = _finalize_stream_entries(list(entries), resort=False, media_type=media_type, canonical_id=canonical_id, video_id=last_request_id)
                 if not source_session.update(session_key, {
-                    'entries': _finalize_stream_entries(list(entries), resort=False, media_type=media_type, canonical_id=canonical_id, video_id=last_request_id),
+                    'entries': list(shown),
                     'done': False,
                     'version': version,
                     'search_pending': pending_count,
