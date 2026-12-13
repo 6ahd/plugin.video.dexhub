@@ -2079,7 +2079,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         except Exception as _silent_exc:
             log.silent('RESULTS_WIN', _silent_exc)
         self._build_filters()
-        self._apply_filter('ALL')
+        self._apply_filter(self.active_filter)
         if getattr(self, '_prism', False):
             self._finish_loading_window()
         self._update_play_mode_label()
@@ -2092,7 +2092,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         # navigation and runs in parallel with the source/subtitle search.
         self._start_remote_meta_enrich()
         try:
-            self.setFocusId(2000)
+            self.setFocusId(2000 if self._rendered_row_keys else 2200)
         except Exception as _silent_exc:
             log.silent('RESULTS_WIN', _silent_exc)
 
@@ -3512,8 +3512,17 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                     _HALO_NAMES.get(fact, fact) for fact in _hb[:5])))
             for _i in range(5):
                 _t = _hb[_i] if _i < len(_hb) else ''
-                li.setProperty('halo_b%d' % (_i + 1), _kodi_safe_text(_HALO_NAMES.get(_t, _t)))
-                li.setProperty('halo_t%d' % (_i + 1), _halo_tone(_t))
+                text = _kodi_safe_text(_HALO_NAMES.get(_t, _t))
+                tone = _halo_tone(_t)
+                slot = _i + 1
+                li.setProperty('halo_b%d' % slot, text)
+                if prism and text:
+                    image, tint, ink = _PRISM_BADGE_COLOURS.get(tone, ('round8.png', '2EFFFFFF', 'FFFFFFFF'))
+                    li.setProperty('prism_badge_image%d' % slot, image)
+                    li.setProperty('prism_badge_tint%d' % slot, tint)
+                    li.setProperty('prism_badge_label%d' % slot, '[B][COLOR %s]%s[/COLOR][/B]' % (ink, text))
+                elif not prism:
+                    li.setProperty('halo_t%d' % slot, tone)
         except Exception as _silent_exc:
             log.silent('RESULTS_WIN', _silent_exc)
         # v5.4.24: the Quality Badges setting owns badge visibility. Earlier
@@ -4492,6 +4501,19 @@ def _halo_tone(text):
              'DD', 'DD+', 'DDP', 'AC3', 'EAC3', 'DTS', 'DTS-HD', 'SDR', '3D', 'IMAX'):
         return 'outline'
     return ''
+
+
+_PRISM_BADGE_COLOURS = {
+    'dv': ('badge_dv.png', 'FFFFFFFF', 'FFFFFFFF'),
+    'hdr': ('badge_hdr.png', 'FFFFFFFF', 'FF2A1A05'),
+    'atmos': ('badge_atmos.png', 'FFFFFFFF', 'FFFFFFFF'),
+    'dtsx': ('badge_dtsx.png', 'FFFFFFFF', 'FFFFFFFF'),
+    'hybrid': ('badge_hybrid.png', 'FFFFFFFF', 'FFFFFFFF'),
+    'remux': ('round8.png', 'FFEDEEF0', 'FF0B0D12'),
+    'lossless': ('round8.png', 'FFDCDDE0', 'FF0B0D12'),
+    'low': ('round8.png', 'FFC83C3C', 'FFFFFFFF'),
+    'outline': ('badge_outline.png', 'FFFFFFFF', 'FFFFFFFF'),
+}
 
 
 _HALO_NAMES = {'DTS-X': 'DTS:X', 'DTSX': 'DTS:X', 'BLURAY': 'BLU-RAY', 'TRUEHD': 'TrueHD', 'H264': 'H.264',

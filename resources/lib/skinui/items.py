@@ -37,7 +37,7 @@ def listitem(item, tab='', row=''):
         art = display_art(art)
         try:
             from ..art_choice import apply_item    # v5.10.322: Change artwork
-            art = apply_item(item, art)
+            art = apply_item(item, art, fetch_missing=False)
         except Exception:
             pass
     if str(item.get('path') or '').startswith('favourites://'):

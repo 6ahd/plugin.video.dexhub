@@ -712,7 +712,7 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
             elif aid in (A_CONTEXT, A_MENU, A_PLAY):
                 n, row = self._row_at(focus)
                 if row and n != MORE and not row.get('catalog'):
-                    self._play(row)
+                    self._play(n, row)
 
     def onFocus(self, cid):
         self._row_wake.set()
@@ -748,7 +748,11 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
             if n != MORE:
                 self.state['back_to'] = (n, row['key'])
             self.close_window()
-        elif row.get('work'):
+        else:
+            self._open_row(n, row)
+
+    def _open_row(self, n, row):
+        if row.get('work'):
             query = {'m': row['kind'], 'title': row['title'], 'tmdb': row['tmdb'], 'imdb': row['imdb']}
             # v5.10.519: over this page, which stays (it closed and Back went to the Home)
             from ..skinui.items import title_over_window
@@ -761,9 +765,9 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
             self.next_action = row['path']
             self.close_window()
 
-    def _play(self, row):
+    def _play(self, n, row):
         from .discover_page import DiscoverWindow
-        DiscoverWindow._play(self, row)
+        DiscoverWindow._play(self, row, open_row=lambda item: self._open_row(n, item))
 
 
 def open_collection(app, params):

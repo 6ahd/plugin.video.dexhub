@@ -100,7 +100,7 @@ def _choose(rows, key):
     return rows[int(digest[:8], 16) % len(rows)]['file_path']
 
 
-def pick(tmdb, media):
+def pick(tmdb, media, fetch_missing=True):
     """{'poster': url, 'fanart': url} for this period, {} when rotation is
     off or the title's images are not known yet (then fetched behind)."""
     tmdb = str(tmdb or '').strip()
@@ -108,7 +108,8 @@ def pick(tmdb, media):
         return {}
     data = _cached(tmdb, media)
     if data is None:
-        _want(tmdb, media)
+        if fetch_missing:
+            _want(tmdb, media)
         return {}
     from .tmdb_direct import IMAGE_BASE_POSTER, IMAGE_BASE_BACKDROP
     key = '%s:%s:%s' % (_kind(media), tmdb, _period())
@@ -140,7 +141,7 @@ def _poster_logo():
     return _LOGO_ON['on']
 
 
-def clean_poster(tmdb, media):
+def clean_poster(tmdb, media, fetch_missing=True):
     """v5.10.598: a poster of the title with no words on it (TMDb's textless ones), '' when it has
     none or its images are not known yet (then fetched behind). Whatever the rotation's mode: the
     logo goes on such a poster only, or the title showed twice (printed on the poster, and the
@@ -150,7 +151,8 @@ def clean_poster(tmdb, media):
         return ''
     data = _cached(tmdb, media)
     if data is None:
-        _want(tmdb, media)
+        if fetch_missing:
+            _want(tmdb, media)
         return ''
     rows = [i for i in data.get('posters') or [] if isinstance(i, dict) and i.get('file_path')
             and i.get('iso_639_1') in (None, '', 'xx')]
@@ -167,13 +169,13 @@ def clean_poster(tmdb, media):
     return IMAGE_BASE_POSTER + _choose(rows[:POSTERS], key)
 
 
-def with_clean_poster(art, tmdb, media):
+def with_clean_poster(art, tmdb, media, fetch_missing=True):
     """art['clearposter']: a textless poster of the title, for the skin's poster cards that draw
     the title's logo (skin.dexhub 3.28.234 shows it over the title's own poster, and draws the logo
     only then). The card's own poster stays: a card style without the logo keeps its title."""
     if not art.get('clearlogo') or not art.get('poster'):
         return art
-    clean = clean_poster(tmdb, media)
+    clean = clean_poster(tmdb, media, fetch_missing=fetch_missing)
     if not clean:
         return art
     art = dict(art)
@@ -181,11 +183,11 @@ def with_clean_poster(art, tmdb, media):
     return art
 
 
-def apply(art, tmdb, media):
+def apply(art, tmdb, media, fetch_missing=True):
     """A card's art with this period's pictures (the logo stays)."""
-    chosen = pick(tmdb, media)
+    chosen = pick(tmdb, media, fetch_missing=fetch_missing)
     if not chosen:
-        return with_clean_poster(art, tmdb, media)
+        return with_clean_poster(art, tmdb, media, fetch_missing=fetch_missing)
     art = dict(art)
     if chosen.get('poster') and art.get('poster'):
         if art.get('thumb') == art['poster']:
@@ -195,10 +197,26 @@ def apply(art, tmdb, media):
         art['fanart'] = chosen['fanart']
         if art.get('landscape'):
             art['landscape'] = chosen['fanart']
-    return with_clean_poster(art, tmdb, media)
+    return with_clean_poster(art, tmdb, media, fetch_missing=fetch_missing)
 
 
 # ------------------------------------------------------------- background
+def prefetch_row(items, limit=12):
+    """Queue missing images near the cursor from the long-lived service."""
+    rotate = mode() != 'off'
+    clean = _poster_logo()
+    if not (rotate or clean):
+        return
+    for item in reversed(items[:limit]):
+        media = (item.get('info') or {}).get('mediatype') or ''
+        tmdb = str((item.get('ids') or {}).get('tmdb') or '')
+        art = item.get('art') or {}
+        if (item.get('props') or {}).get('kind') != 'work' or media == 'episode' or not tmdb.isdigit():
+            continue
+        if (rotate or (art.get('clearlogo') and art.get('poster'))) and _cached(tmdb, media) is None:
+            _want(tmdb, media)
+
+
 def _want(tmdb, media):
     key = (_kind(media), tmdb)
     with _LOCK:
@@ -218,20 +236,19 @@ def _work():
     """A few titles a second, the newest wanted first (what is on screen)."""
     from .art_choice import _images
     monitor = xbmc.Monitor()
-    idle = 0
     while not monitor.abortRequested():
         with _LOCK:
-            key = _QUEUE.pop() if _QUEUE else None
-        if key is None:
-            idle += 1
-            if idle > 40 or monitor.waitForAbort(0.5):
+            if not _QUEUE:
+                _WORKER['thread'] = None
                 return
-            continue
-        idle = 0
+            key = _QUEUE.pop()
         kind, tmdb = key
         try:
             _images(tmdb, 'series' if kind == 'tv' else 'movie')
         except Exception:
             pass
+        finally:
+            with _LOCK:
+                _QUEUED.discard(key)
         if monitor.waitForAbort(0.25):
             return

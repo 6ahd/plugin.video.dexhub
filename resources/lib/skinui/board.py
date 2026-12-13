@@ -9,6 +9,7 @@ import os
 import time
 
 from . import common as C
+from .. import profile_scope as _scope
 
 
 def load_specs(tab):
@@ -39,13 +40,15 @@ def session():
     return current
 
 
-def row_path(tab, row_id, version=0, slot=0):
+def row_path(tab, row_id, version=0, slot=0, session_id=None):
     """A row's plugin path; v5.10.165: with its slot (n), so the row's call
     finds its Home properties at once instead of reading the slots above
     it one by one (each read waits for Kodi's frame to end)."""
+    if session_id is None:
+        session_id = session()
     if slot:
-        return C.url('skin_row', m=tab, id=row_id, n=str(slot), v=str(version or 0), s=session())
-    return C.url('skin_row', m=tab, id=row_id, v=str(version or 0), s=session())
+        return C.url('skin_row', m=tab, id=row_id, n=str(slot), v=str(version or 0), s=session_id)
+    return C.url('skin_row', m=tab, id=row_id, v=str(version or 0), s=session_id)
 
 
 def slot_of(tab, row_id, hint=''):
@@ -290,7 +293,7 @@ def tidy_titles(specs):
     return out
 
 
-def _publish_tab(tab, specs):
+def _publish_tab(tab, specs, sync_layout=True):
     from .catalog_follow import compose
     from . import home_layouts
     specs = compose(tab, specs)
@@ -299,6 +302,8 @@ def _publish_tab(tab, specs):
     names = tidy_titles(specs) if clean_look() else {}
     shapes = []
     shown_specs = []
+    loaded_shapes = home_layouts._loaded()
+    session_id = session()
     for spec in specs:
         if shown >= C.ROWS:
             break
@@ -339,9 +344,9 @@ def _publish_tab(tab, specs):
             shape = 'feature'
         if shown > 10:
             shape = _FAR.get(shape, shape)
-        C.set_prop(prefix + 'shape', home_layouts.shown(shown, shape))    # v5.10.532
+        C.set_prop(prefix + 'shape', home_layouts.shown(shown, shape, loaded=loaded_shapes))    # v5.10.532
         C.set_prop(prefix + 'key', key)
-        C.set_prop(prefix + 'path', row_path(tab, spec['id'], _version(tab, spec['id']), slot=shown))
+        C.set_prop(prefix + 'path', row_path(tab, spec['id'], _version(tab, spec['id']), slot=shown, session_id=session_id))
         shapes.append(shape or 'poster')
         shown_specs.append(spec)
     for n in range(shown + 1, C.ROWS + 1):
@@ -357,7 +362,8 @@ def _publish_tab(tab, specs):
     C.set_prop('dhs.%s.shapes' % tab, '|'.join(shapes))
     # v5.10.447: the Home rows take only the card styles they use (skin.dexhub 3.28.167)
     try:
-        home_layouts.sync()
+        if sync_layout:
+            home_layouts.sync()
     except Exception as exc:
         C.log('home rows: %s' % exc)
     try:
@@ -431,6 +437,7 @@ def _let_rows_in(tab, limit=8.0):
             return
 
 
+@_scope.bound
 def publish_saved(tabs=C.TABS):
     """The rows saved by the last publish, put on the Home at once (a few
     milliseconds); False when there is nothing saved yet.
@@ -448,7 +455,7 @@ def publish_saved(tabs=C.TABS):
     for tab in ordered:
         specs = load_specs(tab)
         if specs:
-            total += _publish_tab(tab, specs)
+            total += _publish_tab(tab, specs, sync_layout=False)
             if not found:
                 found = True
                 C.set_prop(C.PROP_READY, '1')

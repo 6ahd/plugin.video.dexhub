@@ -451,9 +451,11 @@ class DiscoverWindow(xbmcgui.WindowXMLDialog):
             self.next_title = query
         self.close_window()
 
-    def _play(self, row):
+    def _play(self, row, open_row=None):
+        if open_row is None:
+            open_row = self._open
         if row.get('kind') == 'folder' or row.get('kind') != 'movie':
-            self._open(row)
+            open_row(row)
             return
         from .. import reminders, tmdb_direct as T
         imdb = row.get('imdb')
@@ -463,7 +465,7 @@ class DiscoverWindow(xbmcgui.WindowXMLDialog):
             except Exception:
                 imdb = ''
         if not imdb:
-            self._open(row)
+            open_row(row)
             return
         self.next_action = reminders._opener({'kind': 'movie', 'imdb': imdb, 'tmdb': row['tmdb'], 'title': row.get('title') or '',
                                               'poster': row.get('poster') or '', 'fanart': row.get('fanart') or ''}, play=True)

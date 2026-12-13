@@ -155,6 +155,8 @@ class Worker(object):
         self._section_check_at = 0.0
         self._ahead_window = None
         self._pending_updates = {}
+        self._title_progress_thread = None
+        self._title_progress_update = None
         self._warm_waiting = deque(maxlen=1)    # v5.10.617: the newest search waits, older ones go
         self._fold_waiting = deque(maxlen=1)
         self._pending_metadata = set()
@@ -416,6 +418,7 @@ class Worker(object):
                 continue
             self.dispatch_requests(rows)
             self.take_warm()
+            self.take_title_progress()
             self.watch_episode()
             self.take_fold()
             self.read_rows_ahead()
@@ -650,6 +653,9 @@ class Worker(object):
         for slot, spec in rows.published(tab):
             if max(1, center - 1) <= slot <= reach:
                 data = C.read_row(C.row_file(tab, spec['id']))
+                if slot == center and data and not C.prop('dhs.splash'):
+                    from ..art_rotate import prefetch_row
+                    prefetch_row(data.get('items') or [])
                 if not C.fresh_copy(data, rows.ttl_of(spec)):
                     C.request_refresh(tab, spec['id'])
                 elif not rows.is_enriched(data):
@@ -739,6 +745,65 @@ class Worker(object):
         thread.daemon = True
         self._warm_thread = thread
         thread.start()
+
+    def take_title_progress(self):
+        from . import title as T
+        from .. import profile_scope
+        update = self._title_progress_update
+        if update:
+            title, token, scope, seasons = update
+            with profile_scope.bind(scope):
+                if not self._progress_page_matches(title, token):
+                    self._title_progress_update = None
+                else:
+                    control = (C.layout().tp if self.mode == 'dexhub' else _TP_LISTS)['episodes']
+                    if xbmc.getCondVisibility('Window.IsActive(movieinformation) + !Control.HasFocus(%d) '
+                                              '+ !Container(%d).IsUpdating' % (control, control)):
+                        season = xbmc.getInfoLabel('Container(%d).ListItem.Property(season)' % control)
+                        if not season or season in seasons:
+                            C.set_prop('dhs.tp.rev.episodes', '%d' % int(time.time() * 1000))
+                        self._title_progress_update = None
+        if self._title_progress_thread and self._title_progress_thread.is_alive():
+            return
+        try:
+            request = T._PROGRESS_REQUESTS.pop()
+        except IndexError:
+            return
+        self._title_progress_thread = threading.Thread(target=self._refresh_title_progress, args=request,
+                                                       name='DexHubTitleProgress', daemon=True)
+        self._title_progress_thread.start()
+
+    def _progress_page_matches(self, title, token):
+        from .title import _PROGRESS_TOKEN
+        from .. import profile_scope
+        return (profile_scope.is_current() and C.prop(_PROGRESS_TOKEN) == token
+                and C.prop('dhs.tp.id') == title.title_id and title.on_page())
+
+    def _refresh_title_progress(self, title, token, scope):
+        from .. import profile_scope, trakt
+        with profile_scope.bind(scope):
+            try:
+                if not self._progress_page_matches(title, token) or not (
+                        trakt.enabled() and trakt.sync_enabled() and trakt.authorized()):
+                    return
+                started = time.monotonic()
+                before = title._trakt_watched(cache_only=True)
+                watched = title._trakt_watched()
+                if before == watched or not self._progress_page_matches(title, token):
+                    return
+                # Read local progress again in case it changed during the request.
+                title._load_progress(watched=watched)
+                label, status, target = title.play_choice()
+                if not self._progress_page_matches(title, token):
+                    return
+                C.set_prop('dhs.tp.play', label)
+                C.set_prop('dhs.tp.status', status)
+                C.set_prop('dhs.tp.pstep', title._progress_step(target))
+                self._title_progress_update = (title, token, scope, {str(s) for s, _ in before ^ watched})
+                C.log('title Trakt progress updated in the background in %.0f ms'
+                      % ((time.monotonic() - started) * 1000))
+            except Exception as exc:
+                C.log('title Trakt progress: %s' % exc.__class__.__name__, xbmc.LOGWARNING)
 
     EP_DWELL = 0.6      # v5.10.613: seconds on an episode before its sources are searched
 

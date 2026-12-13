@@ -212,18 +212,6 @@ def add_or_update_aiometadata(prefill=''):
     return row
 
 
-def _reachable(row):
-    try:
-        from .dexhub.client import validate_manifest
-        fresh = validate_manifest(str(row.get('manifest_url') or ''), force_refresh=True)
-        if fresh:
-            _store.refresh_provider_manifest(row.get('id'), fresh)
-        return True
-    except Exception as exc:
-        xbmc.log('[DexHub] meta source: manifest refresh failed: %s' % exc, xbmc.LOGWARNING)
-        return False
-
-
 # ── state ───────────────────────────────────────────────────────────────
 
 def current_source():
@@ -286,19 +274,23 @@ def _refresh_everything(addon):
     try:
         from . import widget_cache
         widget_cache.clear()
-        if xbmc.getSkinDir() == 'skin.dexhub':
-            from .skinui import common
-            common.ask_republish('metadata')
     except Exception:
         pass
     try:
-        xbmcgui.Window(10000).setProperty('widgetreload', str(time.time()))
+        home = xbmcgui.Window(10000)
+        home.setProperty('widgetreload', str(time.time()))
+        if xbmc.getSkinDir() == 'skin.dexhub':
+            from .skinui import common
+            common.ask_republish('metadata')
+            heartbeat = float(home.getProperty('dhs.worker') or 0)
+            if time.time() - heartbeat < 15 and xbmc.getCondVisibility('Window.IsActive(home)'):
+                return
         xbmc.executebuiltin('Container.Refresh')
     except Exception:
         pass
 
 
-def apply_source(source_id, notify=True):
+def apply_source(source_id, notify=True, refresh=False):
     """Apply one metadata source for everything, as a complete profile."""
     source_id = str(source_id or SOURCE_AUTO).strip() or SOURCE_AUTO
     addon = _addon()
@@ -309,9 +301,15 @@ def apply_source(source_id, notify=True):
             _notify(_txt('المصدر غير موجود', 'Source not found'))
             return False
 
+    changed = False
+
     def _set(key, value):
+        nonlocal changed
         try:
-            addon.setSetting(key, str(value))
+            value = str(value)
+            if addon.getSetting(key) != value:
+                addon.setSetting(key, value)
+                changed = True
         except Exception:
             pass
 
@@ -358,7 +356,8 @@ def apply_source(source_id, notify=True):
             if is_aiometadata(row) and not (addon.getSetting('selfhost_aio_manifest_url') or '').strip():
                 _set('selfhost_aio_manifest_url', str(row.get('manifest_url') or ''))
             label = str(row.get('name') or source_id)
-    _refresh_everything(addon)
+    if changed or refresh:
+        _refresh_everything(addon)
     if notify:
         _notify(_txt('مصدر الميتاداتا والصور: %s ✓', 'Metadata & artwork source: %s ✓') % label)
     return True
@@ -440,17 +439,13 @@ def pick():
         row = add_or_update_aiometadata()
         if row is None:
             return False
-        return apply_source(row.get('id'))
+        return apply_source(row.get('id'), refresh=True)
     if key == SOURCE_HELPER and not helper_installed():
         xbmcgui.Dialog().ok('Dex Hub', _txt('TMDb Helper غير مثبت. ثبته أولاً ثم اختر هذا المصدر.',
                                             'TMDb Helper is not installed. Install it first, then pick this source.'))
         return False
-    if key not in (SOURCE_AUTO, SOURCE_NATIVE, SOURCE_HELPER, SOURCE_TMDB):
-        row = _store.get_provider(key)
-        if row is not None and not _reachable(row):
-            if not xbmcgui.Dialog().yesno('Dex Hub', _txt('ما قدرت أوصل لـ %s الحين. أطبق الاختيار على كل حال؟',
-                                                            'Could not reach %s right now. Apply anyway?') % (row.get('name') or key)):
-                return False
+    # v5.10.667: registered providers already have a validated manifest. Refreshing it
+    # here blocked the picker on a network retry before applying the choice.
     return apply_source(key)
 
 
@@ -458,11 +453,12 @@ def apply_aiometadata():
     """Compatibility for the 5.10.67 `aiometadata_fast_mode` action."""
     _close_native_settings()
     row = find_aiometadata()
+    if row is not None:
+        return apply_source(row.get('id'))
+    row = add_or_update_aiometadata()
     if row is None:
-        row = add_or_update_aiometadata()
-        if row is None:
-            return False
-    return apply_source(row.get('id'))
+        return False
+    return apply_source(row.get('id'), refresh=True)
 
 
 # ── cache ───────────────────────────────────────────────────────────────

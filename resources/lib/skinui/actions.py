@@ -387,12 +387,9 @@ def _republish(reason):
 # the title page
 # --------------------------------------------------------------------------
 
-def _title(params):
+def _title(params, *, cache_only=False):
     from . import title as T
-    t = T.HeadlessTitle(T.query_of(params))
-    t.load()
-    t.fresh_state()
-    return t
+    return T.HeadlessTitle(T.query_of(params)).load().fresh_state(cache_only=cache_only)
 
 
 def _same_page(params):
@@ -403,10 +400,18 @@ def _same_page(params):
 def _hero_tile(t, params):
     tile = dict(t.hero)
     if _same_page(params):
-        for key, info in (('poster', 'Art(poster)'), ('fanart', 'Art(fanart)'), ('clearlogo', 'Art(clearlogo)')):
-            value = dialog_label(info)
-            if value and not tile.get(key):
+        page_ready = C.prop('dhs.tp.id') == params['i']
+        for key in ('poster', 'fanart', 'clearlogo'):
+            value = C.prop('dhs.tp.%s' % key) if page_ready else ''
+            if value:
                 tile[key] = value
+            elif not tile.get(key):
+                tile[key] = dialog_label('Art(%s)' % key)
+        for key in ('imdb', 'tmdb', 'tvdb'):
+            if not t.series and not tile.get(key + '_id'):
+                tile[key + '_id'] = dialog_label('UniqueID(%s)' % key)
+        if not t.series:
+            tile['title'] = dialog_label('Title') or tile.get('title') or ''
     return tile
 
 
@@ -439,7 +444,8 @@ def play(params, handle):
         if exact.startswith(C.BASE) and R.params_of(exact).get('action') in R.PLAYER_ACTIONS:
             launch('RunPlugin(%s)' % _arg(exact))
             return None
-    t = _title(params)
+    # The visible Play button can use the available progress while Trakt is still in flight.
+    t = _title(params, cache_only=_same_page(params) and C.prop('dhs.tp.id') == params.get('i'))
     ctx = rows.Context('all')
     if not t.series:
         path = dialog_label('Property(dhs.play)') if _same_page(params) else ''
@@ -483,20 +489,24 @@ def _route_of(command):
     return path if path.startswith(C.BASE) else ''
 
 
-def _choose_source(t, ctx, command, params, extra=None):
-    """The source list of a title over its page (v5.10.110). The page is a
-    modal dialog and Kodi refuses to open a window over it ("Activate of
-    window refused because there are active modal dialogs"), so the route
-    runs as a plugin call, as an episode's OK does: its source list opens
-    over the page and Back returns to it. False when the command is not a
-    route that plays."""
+def _open_source_path(t, ctx, path, params, extra=None):
+    """Run the picker over the modal title page so Back returns to it."""
     from ..homeui import rows as R
-    path = _route_of(command)
     action = R.params_of(path).get('action', '') if path else ''
     if action not in R.PLAYER_ACTIONS:
         return False
     tile = _hero_tile(t, params)
     tile.update(extra or {})
+    if action in ('streams', 'episode_streams'):
+        # The title page has already resolved these IDs. Pass them to the
+        # picker so it can start without asking a metadata provider again.
+        existing = R.params_of(path)
+        handoff = {key: tile[key] for key in ('imdb_id', 'tmdb_id', 'tvdb_id')
+                   if tile.get(key) and not existing.get(key)}
+        if params.get('grp') and not existing.get('preferred_provider_name'):
+            handoff['preferred_provider_name'] = params['grp']
+        if handoff:
+            path += '&' + urlencode(handoff)
     launch('RunPlugin(%s)' % _arg(ctx.home_route(ctx.with_ui_art(path, action, tile))))
     return True
 
@@ -526,7 +536,7 @@ def _play_episode(t, ctx, row, params, choose=False):
     if choose:
         command = next((m[1] for m in row.get('menu') or [] if m and len(m) > 1), '')
         extra = {'media_type': 'episode', 'season': str(row.get('season')), 'episode': str(row.get('episode'))}
-        if command and _choose_source(t, ctx, command, params, extra):
+        if command and _open_source_path(t, ctx, _route_of(command), params, extra):
             return
         if command:
             run_builtin(command)
@@ -563,32 +573,28 @@ def sources(params, handle):
     if params.get('grp'):           # v5.10.612: a Flix card opens the page on its add-on
         from .. import title_sources
         title_sources.want_group(params.get('grp'), params.get('n') or 0)
+    from . import title as T
+
     clear_trailer_mark()
-    t = _title(params)
+    t = T.HeadlessTitle(T.query_of(params))
     ctx = rows.Context('all')
     if t.series:
+        t.load()
         row = _selected_episode(t) if _same_page(params) else None
         if row is None:
+            t.fresh_state()
             _label, _status, target = t.play_choice()
             if target:
                 row = next((r for r in t._season_rows(target[0]) or []
                             if int(r.get('episode') or 0) == int(target[1] or 0)), None)
         _play_episode(t, ctx, row, params, choose=True)
         return None
-    try:
-        api = rows.api()
-        entries = api._build_source_picker_menu(media_type='movie', canonical_id=t.canonical,
-                                               title=t.hero.get('title') or '',
-                                               source_provider_id=t.source_provider_id)
-    except Exception:
-        entries = []
-    command = next((m[1] for m in entries if m and len(m) > 1), '')
-    if command and _choose_source(t, ctx, command, params):
-        return None
-    if command:
-        run_builtin(command)
-    else:
-        play(params, handle)
+    from ..safe_helpers import _source_picker_url
+
+    title = (dialog_label('Title') if _same_page(params) else '') or t.hero.get('title') or ''
+    path = _source_picker_url(canonical_id=t.canonical, title=title, source_provider_id=t.source_provider_id,
+                              preferred_provider_name=params.get('grp') or '')
+    _open_source_path(t, ctx, path, params)
     return None
 
 

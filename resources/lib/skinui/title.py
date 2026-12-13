@@ -18,8 +18,10 @@ Live labels for the page (Home window properties, tied to dhs.tp.id):
   dhs.tp.plot       the plot in the user's language
   dhs.tp.meta       the meta line with TMDb's genres and runtime
 """
+from collections import deque
 import time
 from .. import lazy_tb as traceback
+from .. import profile_scope
 from urllib.parse import parse_qsl, urlencode
 
 import xbmc
@@ -45,6 +47,7 @@ def clear_page(title_id):
     if not title_id or home.getProperty('dhs.tp.id') == title_id:
         return
     home.clearProperty('dhs.tp.id')
+    home.clearProperty('dhs.tp.progress.token')
     for key in LIVE_KEYS:
         home.clearProperty(key)
     try:
@@ -59,6 +62,10 @@ def clear_page(title_id):
 
 SERIES_TYPES = ('series', 'episode', 'tv', 'show', 'anime', 'tvshow')
 _MEM = {}
+# The listing server and skin worker share an interpreter. Keep the latest
+# open page waiting while the service is already making a Trakt request.
+_PROGRESS_REQUESTS = deque(maxlen=1)
+_PROGRESS_TOKEN = 'dhs.tp.progress.token'
 
 
 _MEM_TITLES = 12             # titles kept in memory (the reused interpreter lives long)
@@ -243,7 +250,7 @@ class HeadlessTitle(object):
         for name in ('_tmdb_lang', '_resolve_tmdb_id', '_apply_helper_cache', '_local_ratings', '_set_studio',
                      '_load_tmdb', '_apply_tmdb', '_tmdb_tile', '_addon_meta', '_load_episodes',
                      '_remember_series', '_ids', '_episode', '_episode_row', '_server_path', '_tmdb_season', '_helper_season',
-                     '_load_progress', '_load_favorite', '_percent', '_watched',
+                     '_load_progress', '_trakt_watched', '_load_favorite', '_percent', '_watched',
                      '_next_episode', '_left_line', '_imdb_for_votes',
                      # v5.10.662: _apply_tmdb calls it (every title page logged "tmdb apply failed")
                      '_nuvio_parity_hero'):
@@ -464,10 +471,10 @@ class HeadlessTitle(object):
         _remember(self._key(), data)
         C.write_json(C.title_file(self._key()), data)
 
-    def fresh_state(self):
+    def fresh_state(self, *, cache_only=False):
         """Progress and favourite: read every time (they change with playback)."""
         try:
-            self._load_progress()
+            self._load_progress(cache_only=cache_only)
         except Exception:
             self.progress = {}
         try:
@@ -477,12 +484,17 @@ class HeadlessTitle(object):
         return self
 
     # ------------------------------------------------------------ the page
-    def play_choice(self):
+    def play_choice(self, *, seed=False):
         """(label, status, (season, episode) or None) of the Play button."""
         play_label, status = self.tr('تشغيل'), ''
         target = None
         if self.series:
             season, row = self._next_episode()
+            if seed and self.progress:
+                # Before the season index arrives, only an actual resume is known.
+                key, recent = max(self.progress.items(), key=lambda item: _int(item[1].get('updated_at')))
+                if key[1] > 0 and not self._watched(recent) and self._percent(recent) > 0:
+                    season, row = key[0], {'episode': key[1]}
             if season is not None and row:
                 progress = self.progress.get((season, row.get('episode')))
                 code = 'S%dE%d' % (season, _int(row.get('episode')))
@@ -525,8 +537,67 @@ class HeadlessTitle(object):
         if logo:
             self.hero['clearlogo'] = logo
 
-    def publish(self):
+    def _apply_cached_source(self):
+        from .. import meta_policy, meta_source, render_metadata
+        source = meta_source.get_meta_source_for(self.source_provider_id)
+        if source in ('', 'auto', 'native', 'tmdb') or meta_policy.keep_server_meta(self.hero):
+            return
+        ids = {'imdb_id': self._imdb(), 'tmdb_id': self.tmdb_id or self.hero.get('tmdb_id'),
+               'tvdb_id': self.hero.get('tvdb_id')}
+        if not any(ids.values()):
+            return
+        data = render_metadata.cached(source, ids, self.media_type)
+        for field, aliases in (
+                ('title', ('name', 'title')), ('plot', ('description', 'plot', 'overview')),
+                ('tagline', ('tagline',)), ('genres', ('genres',)),
+                ('mpaa', ('certification', 'mpaa')), ('poster', ('poster',)),
+                ('fanart', ('background', 'fanart')), ('clearlogo', ('clearlogo', 'logo'))):
+            value = next((data[key] for key in aliases if data.get(key)), None)
+            if value:
+                self.hero[field] = value
+
+    def _page_query(self):
+        return urlencode([(k, v) for k, v in sorted(self.q.items()) if k not in ('pid', 'rev')])
+
+    def on_page(self):
+        return (xbmc.getCondVisibility('Window.IsVisible(movieinformation)')
+                and xbmc.getInfoLabel('ListItem.Property(dhs.id)') == self.title_id)
+
+    def publish_seed(self):
+        """Show the card and local resume while the title lists are loading."""
+        if not self.on_page() or C.prop('dhs.tp.id') == self.title_id:
+            return
+        started = time.monotonic()
+        self._load_progress(watched=set())
+        label, status, target = self.play_choice(seed=True)
+        if not self.on_page() or C.prop('dhs.tp.id') == self.title_id:
+            return
+        clear_page(self.title_id)
+        C.set_prop(_PROGRESS_TOKEN, '')
+        props = {'dhs.tp.play': label if status else '',
+                 'dhs.tp.status': status or xbmc.getInfoLabel('ListItem.Property(dhs.remaining)'),
+                 'dhs.tp.pstep': self._progress_step(target),
+                 'dhs.tp.plot': self.hero.get('plot'),
+                 'dhs.tp.clearlogo': self.hero.get('clearlogo'),
+                 'dhs.tp.fanart': self.hero.get('fanart') or self.hero.get('landscape'),
+                 'dhs.tp.poster': self.hero.get('poster'),
+                 'dhs.tp.iptv': '1' if self.q.get('ip') else '',
+                 'dhs.tp.q': self._page_query()}
+        for key, value in props.items():
+            C.set_prop(key, value)
+        C.set_prop('dhs.tp.id', self.title_id)
+        C.log('title card and local progress in %.0f ms' % ((time.monotonic() - started) * 1000))
+
+    def queue_progress(self):
+        if not self.on_page() or C.prop('dhs.tp.id') != self.title_id or C.prop(_PROGRESS_TOKEN):
+            return
+        token = str(time.monotonic_ns())
+        C.set_prop(_PROGRESS_TOKEN, token)
+        _PROGRESS_REQUESTS.append((self, token, profile_scope.key()))
+
+    def publish(self, *, page_only=False):
         """The page's live labels (see the module's doc)."""
+        self._apply_cached_source()
         self._logo_fallback()
         label, status, target = self.play_choice()
         try:
@@ -605,12 +676,14 @@ class HeadlessTitle(object):
             props['dhs.tp.disc'] = self.title_id if (not self.series and self._imdb() in disc_library.load()) else ''
         except Exception:
             props['dhs.tp.disc'] = ''
+        if page_only and not self.on_page():
+            return
         if C.prop('dhs.tp.id') != self.title_id:
             C.set_prop('dhs.tp.id', '')
         for key, value in props.items():
             C.set_prop(key, value)
         # v5.10.448: the page's own query, for page_guard to open it again
-        C.set_prop('dhs.tp.q', urlencode([(k, v) for k, v in sorted(self.q.items()) if k != 'pid']))
+        C.set_prop('dhs.tp.q', self._page_query())
         # the id last: the page takes the labels together, once they are all this title's
         C.set_prop('dhs.tp.id', self.title_id)
         try:
@@ -984,17 +1057,23 @@ def query_of(params):
     return dict((k, v) for k, v in params.items() if k not in ('action', 'season'))
 
 
+@profile_scope.bound
 def listing(action, params, handle):
     from . import items as I
     q = query_of(params)
     title = HeadlessTitle(q)
+    primary = action == ('skin_seasons' if title.series else 'skin_cast')
+    has_service = handle == I.CAPTURE_HANDLE
+    if primary:
+        title.publish_seed()
     title.load()
-    title.fresh_state()
+    if primary or action == 'skin_episodes' or action == 'skin_seasons':
+        title.fresh_state(cache_only=has_service)
     out, content = [], 'videos'
     if action == 'skin_seasons':
         content = 'seasons'
         out = title.season_items()
-        title.publish()
+        title.publish(page_only=True)
     elif action == 'skin_episodes':
         content = 'episodes'
         number = _int(params.get('season'), -1)
@@ -1004,7 +1083,7 @@ def listing(action, params, handle):
             out = title.episode_items(number)
             title.save()        # a season read from TMDb now is kept
         if not title.seasons:
-            title.publish()
+            title.publish(page_only=True)
     elif action == 'skin_cast':
         content = 'actors'
         for person in title.cast:
@@ -1017,7 +1096,7 @@ def listing(action, params, handle):
                         'folder': bool(target), 'art': {'thumb': person.get('thumb') or '', 'icon': 'DefaultActor.png'},
                         'props': {'dhs.click': 'run' if page else '', 'dhs.target': page}})
         if not title.series:
-            title.publish()
+            title.publish(page_only=True)
     elif action == 'skin_related':
         content = 'movies'
         ctx = RW.Context('all')
@@ -1086,4 +1165,6 @@ def listing(action, params, handle):
     for item in out:
         item.setdefault('props', {})['dhs.tp.owner'] = title.title_id
     I.directory(handle, out, content=content)
+    if has_service and primary and title.series:
+        title.queue_progress()
     return None

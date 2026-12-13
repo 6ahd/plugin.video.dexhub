@@ -965,7 +965,7 @@ class DetailsWindow(W._BaseWindow):
         return rows
 
     # -------------------------------------------------------------- progress
-    def _load_progress(self):
+    def _load_progress(self, *, cache_only=False, watched=None):
         out = {}
         imdb = str(self.hero.get('imdb_id') or '')
         tmdb = str(self.tmdb_id or self.hero.get('tmdb_id') or '')
@@ -995,10 +995,9 @@ class DetailsWindow(W._BaseWindow):
         if self.series:
             # v5.10.208: episodes watched anywhere Trakt heard of are ticked too
             try:
-                from .. import trakt
-                canonical = str(self.canonical or '')
-                for season, episode in trakt.watched_episodes(
-                        imdb_id=imdb or (canonical if canonical.startswith('tt') else ''), tmdb_id=tmdb):
+                if watched is None:
+                    watched = self._trakt_watched(cache_only=cache_only)
+                for season, episode in watched:
                     if (season, episode) not in out or not self._watched(out[(season, episode)]):
                         if (season, episode) in out and self._percent(out[(season, episode)]) > 0:
                             continue        # watched again here and stopped half way: the resume wins
@@ -1012,6 +1011,14 @@ class DetailsWindow(W._BaseWindow):
             except Exception:
                 pass
         self.progress = out
+
+    def _trakt_watched(self, *, cache_only=False):
+        from .. import trakt
+        canonical = str(self.canonical or '')
+        imdb = str(self.hero.get('show_imdb_id') or self.hero.get('imdb_id') or
+                   (canonical if canonical.startswith('tt') else ''))
+        tmdb = str(self.tmdb_id or self.hero.get('tmdb_id') or '')
+        return trakt.watched_episodes(imdb_id=imdb, tmdb_id=tmdb, cache_only=cache_only)
 
     def _refresh_progress(self):
         if not self._loaded or self._closing:

@@ -91,7 +91,7 @@ def chosen(tmdb='', imdb='', media=''):
     return {}
 
 
-def apply_item(item, art):
+def apply_item(item, art, fetch_missing=True):
     """A card's art with the title's choice (items.listitem); without one,
     this period's pictures when artwork rotates (art_rotate, v5.10.595)."""
     ids = item.get('ids') or {}
@@ -103,7 +103,7 @@ def apply_item(item, art):
     if not choice:
         try:
             from .art_rotate import apply as rotate
-            return rotate(art, ids.get('tmdb') or '', media)
+            return rotate(art, ids.get('tmdb') or '', media, fetch_missing=fetch_missing)
         except Exception:
             return art
     art = dict(art)
@@ -115,7 +115,7 @@ def apply_item(item, art):
         art['clearlogo'] = choice['clearlogo']
     try:
         from .art_rotate import with_clean_poster
-        art = with_clean_poster(art, ids.get('tmdb') or '', media)
+        art = with_clean_poster(art, ids.get('tmdb') or '', media, fetch_missing=fetch_missing)
     except Exception:
         pass
     return art

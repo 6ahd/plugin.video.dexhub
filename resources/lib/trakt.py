@@ -870,7 +870,7 @@ def _snapshot_episodes(row):
     return out
 
 
-def watched_episodes(imdb_id='', tmdb_id=''):
+def watched_episodes(imdb_id='', tmdb_id='', *, cache_only=False):
     """v5.10.208: the episodes of a show watched on Trakt, as a set of
     (season, episode), so a title page ticks what was watched anywhere.
     Kept per show and read again only when Trakt's watched list changed."""
@@ -886,7 +886,7 @@ def watched_episodes(imdb_id='', tmdb_id=''):
     if not key:
         return set()
     try:
-        snapshot = watched_snapshot()
+        snapshot = _read_json(SNAP_PATH, {}) if cache_only else watched_snapshot()
     except Exception:
         snapshot = None
     if snapshot is not None:
@@ -899,6 +899,8 @@ def watched_episodes(imdb_id='', tmdb_id=''):
     data = _read_json(ACT_PATH, {})
     shows = data.get('shows') if isinstance(data.get('shows'), dict) else {}
     hit = shows.get(key) or {}
+    if cache_only:
+        return set(tuple(x) for x in hit.get('eps') or [])
     current = _section_stamp(last_activities(), 'watched')
     age = time.time() - float(hit.get('at') or 0)
     if hit and ((current and hit.get('stamp') == current) or (not current and age < 3600)):

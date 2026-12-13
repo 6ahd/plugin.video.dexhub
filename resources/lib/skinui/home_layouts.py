@@ -123,13 +123,13 @@ def _loaded(current=None):
     return dict(known)
 
 
-def shown(n, shape):
+def shown(n, shape, loaded=None):
     """The shape row n can draw now: its own, or posters until the skin has
     its layouts (a row with no layout for its shape would be blank)."""
     token = shape or 'poster'
     if token == 'poster' or n > ROWS:
         return shape
-    have = _loaded().get(n)
+    have = (_loaded() if loaded is None else loaded).get(n)
     if not have or token in _tokens(have):
         return shape
     C.set_prop(_FELL_BACK, '1')
@@ -251,8 +251,9 @@ def sync():
             if value != current[n]:
                 writes.append((n, value))
                 final[n] = value
-        if missing and xbmc.getCondVisibility('Player.HasVideo'):
-            return False                # not over a video: the next sync after it
+        if missing and (C.prop('dhs.splash') or xbmc.getCondVisibility('Player.HasVideo | System.HasModalDialog')):
+            # Keep using the loaded styles until the Home can safely reload.
+            return False
         for n, value in writes:
             xbmc.executebuiltin('Skin.SetString(DexHub.Row.%d,%s)' % (n, value))
         if trim:
