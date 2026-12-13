@@ -385,6 +385,7 @@ class PersonWindow(xbmcgui.WindowXMLDialog):
                 if row['media'] == 'series' and eps:
                     bits.append(self.tr('تابعت حلقة وحدة') if eps == 1 else self.tr('تابعت %d حلقة') % eps)
                 li.setLabel2(u'  ·  '.join(b for b in bits if b))
+                li.setProperty('role', '')      # v5.10.668: it is on the line above (the part showed twice)
                 li.setProperty('seen', '1')
             items.append(li)
         self.rows[cid] = list(rows)
