@@ -175,7 +175,18 @@ def sync_options(params, handle):
     ?action=subtitle_sync_option&option=<dh_service>."""
     from ..subsync import share_synced
     icon = 'dexhub/osd/legacy/subsync.png'      # v5.10.612: the icon packs moved it
-    entries = [
+    # v5.10.669: what happened to the subtitle on screen, and the rows that fit it (subsync/syncpanel.py)
+    first, fitting = [], []
+    try:
+        from ..subsync import syncpanel
+        state = syncpanel.state()
+        head, line = syncpanel.headline(state)
+        first = [_row(C.url('subtitle_sync_option', option='info'), head, line, icon, 'info')]
+        fitting = [_row(C.url('subtitle_sync_option', option=opt), label, note, icon, opt)
+                   for opt, label, note in syncpanel.options(state)]
+    except Exception as exc:
+        xbmc.log('[DexHub] sync list: %s' % exc, xbmc.LOGWARNING)
+    entries = first + [
         _row(C.url('subtitle_sync_option', option='best'), _t('أفضل ترجمة متزامنة', 'Best synced subtitle'),
              _t('تزامن الشغالة، ولو ما انضبطت تجرب غيرها وتحط الأحسن',
                 'Syncs the one on screen; if it will not match, tries others and puts on the best'), icon, 'best'),
@@ -186,6 +197,7 @@ def sync_options(params, handle):
                                                       'Checks its timing and sends it to DexWorld for your release'),
              icon, 'upload'),
     ]
+    entries[-1:-1] = fitting                    # before the upload row
     _end(handle, entries)
 
 

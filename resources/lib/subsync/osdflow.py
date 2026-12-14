@@ -291,20 +291,11 @@ def _ext_for(data, hint=''):
     return e if e in _SUB_EXTS else '.srt'
 
 
-def _unpack(data, want=None):
-    if data[:2] == b'PK':
-        z = zipfile.ZipFile(io.BytesIO(data))
-        names = [n for n in z.namelist() if os.path.splitext(n)[1].lower() in _SUB_EXTS]
-        if not names:
-            return b''
-        pick = names[0]
-        if want and len(names) > 1:
-            rx = re.compile(r'(?<![a-z0-9])s0*%d[ ._-]?e0*%d(?!\d)' % want, re.I)
-            pick = next((n for n in names if rx.search(n)), pick)
-        return z.read(pick)[:MAX_BYTES + 1]
-    if data[:2] == b'\x1f\x8b':
-        return gzip.decompress(data)[:MAX_BYTES + 1]
-    return data
+def _unpack(data, want=None, lang=''):
+    # v5.10.669: one reader for a packed subtitle (subarchive): the playing episode's file of a
+    # season pack by more than S01E02, and never another episode's when none is the playing one
+    from . import subarchive
+    return subarchive.unpack(data, want, lang, MAX_BYTES)
 
 
 def _want_episode(req):
@@ -691,7 +682,9 @@ def _best(dex, media, search, bar, deadline):
 
 
 # ── sync ──
-def cmd_sync():
+def cmd_sync(prefer=None):
+    """prefer (v5.10.669, the Sync list): 'sound' times it by the film's speech though the file
+    carries a subtitle to time by, 'file' by the file's own subtitle; None is AutoSync's order."""
     media = _media()
     if not media:
         _note('شغّل الفيديو أول', 'Play a video first', False)
@@ -725,15 +718,36 @@ def cmd_sync():
         _note('ترجمة AI: المزامنة مطفية لها من الإعدادات', 'AI subtitle: sync is off in the settings', False)
         return
     sig = _sig(dexwatch.current_subtitle())
+    shown = pick['name']
+    swapped = False
+    known = autosync.result_for(raw, media)
+    if known.get('role') == 'synced':
+        # v5.10.669: the copy on screen is one we timed: the subtitle as it came is timed again
+        # (by another reference, or after AutoSync was off for it), not its timed copy
+        came = autosync.original_of(known['key'])
+        if came:
+            raw, swapped = came, True
+            shown = str(known.get('name') or shown)
     bar = _Bar(T('أزامن الترجمة…', 'Syncing the subtitle…'))
     try:
+        ref = None
+        if prefer:
+            bar.update(15, T('أسمع كلام الفيلم…', 'Listening to the film…') if prefer == 'sound'
+                       else T('أقرأ توقيت الملف…', "Reading the file's timing…"))
+            ref = autosync.reference_by(media, prefer)
         bar.update(30, T('أقرأ توقيت الفيديو وأطابق…', 'Reading the video timing…'))
-        r = autosync.score(raw, pick['name'], media)
+        r = autosync.score(raw, shown, media, ref)
     finally:
         bar.close()
-    name = os.path.splitext(pick['name'])[0]
-    ext = _ext_for(raw, pick['name'])
+    name = os.path.splitext(shown)[0]
+    ext = _ext_for(raw, shown)
     st = r['status']
+    if prefer and st == 'noref':
+        why = autosync._reason_text(r['reason']) if r['reason'] in autosync._REASONS else _why(r['reason'])
+        if prefer == 'sound' and r['reason'] in ('sound_no_tool', 'sound_off', 'sound_unsupported'):
+            why = T('هذا الجهاز ما يقدر يسمع صوت الفيديو (يحتاج ffmpeg)', 'this device cannot listen to the video (it needs ffmpeg)')
+        _note('ما تتزامن: %s' % why, "Can't sync: %s" % why, False)
+        return
     if st in ('synced', 'in_sync') and _moved(media, sig):
         _note('غيّرت الترجمة وإحنا نشتغل، خليتها', 'The subtitle changed meanwhile; left it', False)
         return
@@ -742,7 +756,9 @@ def cmd_sync():
         _apply(r['data'], name, ext, media, ai=is_ai)
         _note('ضبطت التوقيت: %s (تطابق %d%%)' % (_desc(r), _pct(r)), 'Synced: %s (%d%% match)' % (_desc(r), _pct(r)))
     elif st == 'in_sync':
-        if chosen:
+        if chosen or (swapped and prefer):
+            # by this reference the subtitle is in time as it came: the copy timed by the other
+            # reference comes off the screen
             _apply(raw, name, ext, media, ai=is_ai)
         _note('الترجمة مضبوطة أصلاً (تطابق %d%%)' % _pct(r), 'Already in sync (%d%% match)' % _pct(r))
     elif st == 'unsure':
@@ -759,6 +775,57 @@ def cmd_sync():
         _note('الترجمة سطورها قليلة وما تكفي للمطابقة', 'Too few subtitle lines to match', False)
     else:
         _note('ما قدرت أقرأ ملف الترجمة', "Couldn't read the subtitle file", False)
+
+
+def cmd_sync_sound():
+    cmd_sync('sound')
+
+
+def cmd_sync_file():
+    cmd_sync('file')
+
+
+def cmd_sync_off():
+    """v5.10.669, the Sync list: AutoSync off for the subtitle on screen on this video (it goes back
+    to the timing it came with and the queue leaves it alone), and on again (it syncs now)."""
+    media = _media()
+    if not media:
+        _note('شغّل الفيديو أول', 'Play a video first', False)
+        return
+    cur = dexwatch.current_subtitle()
+    pick, _cands = _current_file(media, cur)
+    if not pick:
+        if cur and cur.get('enabled') and cur.get('index') is not None and not cur.get('external'):
+            _note('الشغالة مدمجة وتوقيتها من الملف', 'The playing subtitle is embedded (timed with the file)', False)
+        else:
+            _note('ما لقيت ملف الترجمة الشغالة', "Couldn't find the playing subtitle's file", False)
+        return
+    snap, _h = dexwatch.snapshot(pick, autosync.WATCH_DIR, _session())
+    raw = _read(snap) if snap else b''
+    if not raw:
+        _note('ما قدرت أقرأ ملف الترجمة', "Couldn't read the subtitle file", False)
+        return
+    known = autosync.result_for(raw, media)
+    key = known['key']
+    if known.get('off'):
+        autosync.set_off(key, False)
+        _log('AutoSync on again for %s' % key[:8])
+        cmd_sync()
+        return
+    if not autosync.set_off(key, True):
+        _note('ما قدرت أحفظ الاختيار', "Couldn't keep the choice", False)
+        return
+    _log('AutoSync off for %s' % key[:8])
+    if known.get('role') == 'synced':
+        came = autosync.original_of(key)
+        if came:
+            shown = str(known.get('name') or pick['name'])
+            _apply(came, os.path.splitext(shown)[0], _ext_for(came, shown), media,
+                   ai=bool((autosync.handled_info(hashlib.sha1(came).hexdigest()) or {}).get('ai')))
+            _note('وقّفت المزامنة لهذي الترجمة ورجّعتها لتوقيتها الأصلي',
+                  'AutoSync is off for this subtitle; it is back to the timing it came with')
+            return
+    _note('وقّفت المزامنة لهذي الترجمة على هذا الفيديو', 'AutoSync is off for this subtitle on this video')
 
 
 # ── v5.10.609: رفع الترجمة لـ DexWorld من أزرار المشغل ──
@@ -1051,7 +1118,8 @@ def cmd_trans_upload():
 _COMMANDS = {'best': cmd_best, 'auto': cmd_best, 'sync': cmd_sync, 'next': cmd_next, 'cycle': cmd_next,
              'pick': cmd_pick, 'choose': cmd_pick, 'change': cmd_pick,
              'translate': cmd_translate, 'trans_service': cmd_trans_service,
-             'upload': cmd_upload, 'trans_upload': cmd_trans_upload}      # v5.10.609
+             'upload': cmd_upload, 'trans_upload': cmd_trans_upload,      # v5.10.609
+             'sync_sound': cmd_sync_sound, 'sync_file': cmd_sync_file, 'sync_off': cmd_sync_off}   # v5.10.669
 
 
 def run(argv):

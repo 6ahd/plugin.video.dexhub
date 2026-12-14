@@ -468,25 +468,16 @@ def _sound_reference(media_url):
 
 
 def _by_sound(raw, name, sref):
-    """(res, decision) of a subtitle against the film's sound (speechalign)."""
+    """(res, decision) of a subtitle against the film's sound (speechalign.settle: one offset,
+    then v5.10.598's parts for a subtitle of a version with other cuts)."""
     from . import speechalign
     intervals = dexalign.parse_intervals(raw, name)
-    res = speechalign.align(intervals, sref)
-    decision = speechalign.decide(res, video_fps=_video_fps())
-    if not res.get('reason'):
-        # v5.10.598: a subtitle for a version with other cuts? Asked whatever the one offset says:
-        # with a single cut the larger part wins "clearly" and the rest of the film stays wrong
-        # (the pieces must beat the one offset by a margin, or it stands)
-        try:
-            seg = speechalign.align_pieces(intervals, sref, res)
-        except Exception as e:
-            _log('sound segments failed: %s' % e, xbmc.LOGWARNING)
-            seg = None
-        if seg:
-            res = dict(res)
-            res.update(seg)
-            _log('sound segments: %s' % ', '.join('%ds %+dms' % (a // 1000, off) for a, off in seg['segments']))
-            decision = 'sync'
+    res, decision = speechalign.settle(intervals, sref, _video_fps())
+    if res.get('segments'):
+        _log('sound segments: %s' % ', '.join('%ds %+dms' % (first // 1000, off) for first, off in res['segments']))
+    elif res.get('reason_cut'):
+        _log('sound: %d pieces are sure of another timing and no parts could be made: another cut, left as it is'
+             % res.get('pieces_against', 0))
     return res, decision
 
 
@@ -808,7 +799,131 @@ def _share_lookup(media_url, raw, name):
         return None, []
 
 
+# ── v5.10.669: what was done to each subtitle, for the Sync subtitle list ──
+# <key>.info: the last result for a subtitle on a video (what it was timed by, the move, the
+# match). <key>.orig: the subtitle as it came, when a synced copy went on screen. applied_<hash>:
+# a synced copy's own hash to its key, so the copy on screen leads back to both. <key>.off: the
+# viewer turned AutoSync off for this subtitle on this video. All in the cache folder both
+# add-ons share, cleaned with it after a week.
+def _info_path(key):
+    return os.path.join(CACHE_DIR, key + '.info')
+
+
+def _off_path(key):
+    return os.path.join(CACHE_DIR, key + '.off')
+
+
+def _applied_path(data_hash):
+    return os.path.join(CACHE_DIR, 'applied_%s' % (data_hash or '')[:24])
+
+
+def note_result(raw, media_url, res, status, via='', name='', applied=None):
+    """raw: the subtitle as it came. applied: the synced bytes put on screen (None when the
+    subtitle stays as it is)."""
+    try:
+        key = _job_key(hashlib.sha1(raw).hexdigest(), media_url)
+        res = res or {}
+        info = {'t': time.time(), 'status': status, 'via': via or '', 'name': str(name or '')[:120],
+                'scale': float(res.get('scale') or 1.0), 'offset_ms': int(res.get('offset_ms') or 0),
+                'matched': float(res.get('matched') or 0.0), 'rival': float(res.get('rival') or 0.0),
+                'parts': len(res.get('segments') or []),
+                'starts': res.get('starts') or '', 'starts_hits': res.get('starts_hits'),
+                'starts_n': res.get('starts_n'),
+                # how many of the pieces listened to the timing's starts hold in (a subtitle of
+                # another cut holds in some and not in others)
+                'pieces_agree': res.get('pieces_agree'), 'pieces_judged': res.get('pieces_judged')}
+        if not os.path.isdir(CACHE_DIR):
+            os.makedirs(CACHE_DIR)
+        _write_bytes(_info_path(key), json.dumps(info).encode('utf-8'))
+        if applied:
+            _write_bytes(os.path.join(CACHE_DIR, key + '.orig'), raw)
+            _write_bytes(_applied_path(hashlib.sha1(applied).hexdigest()), key.encode('ascii'))
+        return key
+    except Exception as e:
+        _log('result not kept: %s' % e, xbmc.LOGWARNING)
+        return ''
+
+
+def result_for(data, media_url):
+    """What is known of the subtitle these bytes are: {'key', 'role': 'synced' (a copy we timed) |
+    'original', 'off', and note_result's fields when it was looked at before}."""
+    h = hashlib.sha1(data or b'').hexdigest()
+    key = ''
+    try:
+        key = _read_bytes(_applied_path(h)).decode('ascii').strip()
+    except Exception:
+        pass
+    role = 'synced' if key else 'original'
+    if not key:
+        key = _job_key(h, media_url)
+    try:
+        info = json.loads(_read_bytes(_info_path(key)).decode('utf-8'))
+        info = info if isinstance(info, dict) else {}
+    except Exception:
+        info = {}
+    info.update({'key': key, 'role': role, 'off': is_off(key)})
+    return info
+
+
+def original_of(key):
+    """The subtitle as it came, of a synced copy (b'' when it was not kept)."""
+    try:
+        return _read_bytes(os.path.join(CACHE_DIR, key + '.orig'))
+    except Exception:
+        return b''
+
+
+def is_off(key):
+    return bool(key) and os.path.exists(_off_path(key))
+
+
+def set_off(key, off):
+    """AutoSync off (or on again) for one subtitle on one video. A press of a sync button still syncs it."""
+    try:
+        if off:
+            if not os.path.isdir(CACHE_DIR):
+                os.makedirs(CACHE_DIR)
+            _write_bytes(_off_path(key), b'1')
+        elif os.path.exists(_off_path(key)):
+            os.remove(_off_path(key))
+        return True
+    except Exception as e:
+        _log('off switch not kept: %s' % e, xbmc.LOGWARNING)
+        return False
+
+
+def reference_by(media_url, which):
+    """v5.10.669: one reference by name, for the Sync list's «على صوت الفيلم» and «على الترجمة المدمجة»:
+    'sound': the film's speech (Whisper with the viewer's key when set up, else the sound itself),
+    'file': the timing the video file carries (or its REMUX, for a disc)."""
+    if not _media_kind(media_url):
+        return {'ok': False, 'reason': 'nomedia'}
+    try:
+        if which == 'sound':
+            return _whisper_reference(media_url) or _sound_reference(media_url)
+        return _reference(media_url)[0]
+    except Exception as e:
+        _log('reference (%s) failed: %s' % (which, e), xbmc.LOGWARNING)
+        return {'ok': False, 'reason': 'error'}
+
+
 def _analyze(raw, name, media_url, key, ext, use_marker=True):
+    """v5.10.669: _analyze_core, its result kept for the Sync list, and a subtitle the viewer turned
+    AutoSync off for left alone (the queue only: use_marker is False for a button's own press)."""
+    if use_marker and is_off(key):
+        _log('%s: AutoSync is off for this subtitle' % key[:8])
+        return {'status': 'off', 'path': None, 'msg': _t('المزامنة موقّفة لهذي الترجمة')}
+    a = _analyze_core(raw, name, media_url, key, ext, use_marker)
+    try:
+        if a['status'] in ('synced', 'in_sync', 'unsure', 'noref', 'few'):
+            applied = _read_bytes(a['path']) if (a['status'] == 'synced' and a.get('path')) else None
+            note_result(raw, media_url, a.get('res'), a['status'], a.get('via') or '', name, applied)
+    except Exception as e:
+        _log('result not kept: %s' % e, xbmc.LOGWARNING)
+    return a
+
+
+def _analyze_core(raw, name, media_url, key, ext, use_marker=True):
     """AUTOSYNC_V573: قلب المزامنة، مشترك بين الطابور والزر اليدوي.
     يرجّع dict: status = cached | known | few | noref | in_sync | unsure | synced، و path للنسخة المتزامنة، و msg."""
     cached = os.path.join(CACHE_DIR, key + ext)
@@ -838,7 +953,7 @@ def _analyze(raw, name, media_url, key, ext, use_marker=True):
             out = _transform(raw, shared, name)
             _write_bytes(cached, out)
             _log('%s: shared fix applied (%s)' % (key[:8], 'parts' if shared.get('segments') else '%+dms' % shared['offset_ms']))
-            return {'status': 'synced', 'path': cached,
+            return {'status': 'synced', 'path': cached, 'res': shared, 'via': 'server',
                     'msg': _t('طبّقت مزامنة مشتركة لنفس النسخة من DexWorld')}
         if len(timeline) >= 30:
             # the release's reference from another device that read the file: aligned as our own
@@ -892,15 +1007,26 @@ def _analyze(raw, name, media_url, key, ext, use_marker=True):
                 f.write(why)
         except Exception:
             pass
-        return {'status': 'in_sync' if decision == 'in_sync' else 'unsure', 'path': None, 'msg': why}
+        return {'status': 'in_sync' if decision == 'in_sync' else 'unsure', 'path': None, 'msg': why,
+                'res': res, 'via': ref.get('via') or 'file'}
     res = _lines(res, ref['starts'], raw, name)
     out = _transform(raw, res, name)
     _write_bytes(cached, out)
     via = ref.get('via')
     _share_report(media_url, raw, name, res, {'shared': 'server', 'english': 'english', 'whisper': 'speech'}.get(via, 'embedded'),
                   None if via in ('shared', 'english', 'whisper') else ref['starts'])
-    return {'status': 'synced', 'path': cached,
+    return {'status': 'synced', 'path': cached, 'res': res, 'via': via or 'file',
             'msg': _t('%s (تطابق %d%%)') % (_describe(res, starts), round(res['matched'] * 100))}
+
+
+def _starts_text(res):
+    """v5.10.669: the line starts' say, for the log (what a field log is read by)."""
+    if res.get('starts_s') is None:
+        return 'starts: too few (%s)' % res.get('starts_n', '-')
+    return 'starts %s of %s on a voice starting, s %.1f (next %.1f, own %s)%s%s' % (
+        res.get('starts_hits'), res.get('starts_n'), res['starts_s'], res.get('starts_rival_s') or 0.0,
+        ('%.1f' % res['starts_own_s']) if res.get('starts_own_s') is not None else '-',
+        (' ' + res['starts']) if res.get('starts') else '', ' VETO' if res.get('starts_veto') else '')
 
 
 def _analyze_sound(raw, name, key, ext, cached, marker, sref, media_url=''):
@@ -908,11 +1034,13 @@ def _analyze_sound(raw, name, key, ext, cached, marker, sref, media_url=''):
     t1 = time.time()
     res, decision = _by_sound(raw, name, sref)
     _log('%s: sound ref (%d pieces, speech %d%%) | match %d%% rival %d%% own %d%% offset %dms scale %.6f '
-         'align %.2fs -> %s' % (key[:8], len(sref['pieces']), round(sref['speech'] * 100), round(res['matched'] * 100),
-                                round(res['rival'] * 100), round(res['identity'] * 100), res['offset_ms'],
-                                res['scale'], time.time() - t1, decision + (' (fps)' if res.get('fps_prior') else '')))
+         'align %.2fs -> %s | %s' % (key[:8], len(sref['pieces']), round(sref['speech'] * 100), round(res['matched'] * 100),
+                                     round(res['rival'] * 100), round(res['identity'] * 100), res['offset_ms'],
+                                     res['scale'], time.time() - t1, decision + (' (fps)' if res.get('fps_prior') else ''),
+                                     _starts_text(res)))
+    heard = sref.get('via') or 'sound'
     if decision == 'in_sync':
-        return {'status': 'in_sync', 'path': None, 'msg': _t('الترجمة مضبوطة على كلام الفيلم')}
+        return {'status': 'in_sync', 'path': None, 'msg': _t('الترجمة مضبوطة على كلام الفيلم'), 'res': res, 'via': heard}
     if decision != 'sync':
         why = _t('ما قدرت أطابق الترجمة على كلام الفيلم بثقة، خليت الأصل')
         try:
@@ -920,12 +1048,13 @@ def _analyze_sound(raw, name, key, ext, cached, marker, sref, media_url=''):
                 f.write(why)
         except Exception:
             pass
-        return {'status': 'unsure', 'path': None, 'msg': why}
+        return {'status': 'unsure', 'path': None, 'msg': why, 'res': res, 'via': heard}
     out = dexalign.apply_transform(raw, res['scale'], res['offset_ms'], name)
     _write_bytes(cached, out)
     if media_url:
         _share_report(media_url, raw, name, res, 'speech')
-    return {'status': 'synced', 'path': cached, 'msg': _t('%s على كلام الفيلم') % _describe(res, None)}
+    return {'status': 'synced', 'path': cached, 'res': res, 'via': heard,
+            'msg': _t('%s على كلام الفيلم') % _describe(res, None)}
 
 
 def _process_job(job, player):
@@ -946,6 +1075,8 @@ def _process_job(job, player):
         return False
     t0 = time.time()
     a = _analyze(raw, os.path.basename(subtitle_path), media_url, key, _sub_ext(subtitle_path))
+    if a['status'] == 'off':
+        return False
     if a['status'] in ('cached', 'synced'):
         if not _still_same_playback(player, job):
             return False
@@ -1050,6 +1181,8 @@ def score(raw, name, media_url, ref=None):
     if not ref.get('ok'):
         out['status'] = 'noref'
         out['reason'] = ref.get('reason') or ''
+        if media_url:
+            note_result(raw, media_url, None, 'noref', '', name)      # v5.10.669: for the Sync list
         return out
     t1 = time.time()
     if ref.get('via') in ('sound', 'whisper'):
@@ -1059,7 +1192,8 @@ def score(raw, name, media_url, ref=None):
         decision = dexalign.decide(res, min_match=min_match())
         res, decision = _segmented(res, ref['starts'], starts, decision, min_match())
     out.update({'matched': res['matched'], 'rival': res['rival'], 'hits': res['hits'],
-                'scale': res['scale'], 'offset_ms': res['offset_ms']})
+                'scale': res['scale'], 'offset_ms': res['offset_ms'],
+                'via': ref.get('via') or 'file', 'res': res})        # v5.10.669: for note_result
     if decision == 'sync':
         out['status'] = 'synced'
         if ref.get('via') not in ('sound', 'whisper'):
@@ -1075,9 +1209,13 @@ def score(raw, name, media_url, ref=None):
         out['data'] = raw
     else:
         out['status'] = 'unsure'
-    _log('score %s: match %d%% rival %d%% offset %dms scale %.6f align %.2fs -> %s' % (
+    _log('score %s: match %d%% rival %d%% offset %dms scale %.6f align %.2fs -> %s%s' % (
         (name or '')[:40], round(res['matched'] * 100), round(res['rival'] * 100), res['offset_ms'],
-        res['scale'], time.time() - t1, out['status']))
+        res['scale'], time.time() - t1, out['status'],
+        (' | ' + _starts_text(res)) if ref.get('via') in ('sound', 'whisper') else ''))
+    if media_url:
+        # v5.10.669: for the Sync list (a synced one's copy is tied to it when it is stored)
+        note_result(raw, media_url, res, out['status'], out['via'], name)
     return out
 
 
@@ -1086,6 +1224,12 @@ def store_synced(raw, media_url, ext, data):
     key = _job_key(hashlib.sha1(raw).hexdigest(), media_url)
     path = os.path.join(CACHE_DIR, key + (ext if ext in _SUB_EXTS else '.srt'))
     _write_bytes(path, data)
+    try:
+        # v5.10.669: the copy on screen leads back to the subtitle as it came (the Sync list)
+        _write_bytes(os.path.join(CACHE_DIR, key + '.orig'), raw)
+        _write_bytes(_applied_path(hashlib.sha1(data).hexdigest()), key.encode('ascii'))
+    except Exception:
+        pass
     return path
 
 
@@ -1126,6 +1270,8 @@ def note_handled(path, is_ai=False, live=False):
 def synced_copy(sub_hash, media_url):
     """The synced copy made earlier for this subtitle on this video, or ''."""
     key = _job_key(sub_hash, media_url)
+    if is_off(key):
+        return ''                                    # v5.10.669: the viewer wants this one as it came
     for ext in SUB_EXTS_CACHE:
         path = os.path.join(CACHE_DIR, key + ext)
         try:

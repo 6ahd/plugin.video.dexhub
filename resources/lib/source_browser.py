@@ -277,6 +277,10 @@ def _nuvio_text(text, lines=3):
             '[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF]')
     out = []
     for line in str(text or '').replace('\r', '').split('\n'):
+        # v5.10.669: a flag is two letters to a font (🇬🇧 = G B): written as its code, so a
+        # languages line reads "GB / ES / FR" instead of the "/ / /" the dropped flags left
+        line = _re.sub(u'([\U0001F1E6-\U0001F1FF])([\U0001F1E6-\U0001F1FF])',
+                       lambda m: chr(ord(m.group(1)) - 0x1F1E6 + 65) + chr(ord(m.group(2)) - 0x1F1E6 + 65), line)
         line = _NUVIO_EMOJI.sub('', line)
         # v5.10.434: an add-on's empty numbers ('NaN Mbps • NaN fps') leave the line
         line = _PLOT_SEP_RE.sub('  •  ', _PLOT_NAN_RE.sub('', line))

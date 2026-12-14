@@ -2346,8 +2346,15 @@ def dispatch():
     if action == 'subtitle_sync_option':
         # v5.10.609: the Sync subtitle button's list (skin 3.28.238, window 1156)
         xbmc.executebuiltin('Dialog.Close(1156,true)')
+        if str(params.get('option') or '') == 'info':
+            # v5.10.669: the list's first row, in full
+            from resources.lib.subsync import syncpanel
+            xbmcgui.Dialog().ok(_txt('حالة مزامنة الترجمة', "This subtitle's sync"), syncpanel.details(syncpanel.state()))
+            return True
         action = {'best': 'subtitle_sync', 'current': 'subtitle_sync_current',
-                  'upload': 'subtitle_upload_synced'}.get(str(params.get('option') or ''), 'subtitle_sync')
+                  'upload': 'subtitle_upload_synced',
+                  'sound': 'subtitle_sync_sound', 'file': 'subtitle_sync_file',     # v5.10.669
+                  'off': 'subtitle_sync_off'}.get(str(params.get('option') or ''), 'subtitle_sync')
     if action == 'subtitle_translate' and str(params.get('service') or '') == 'upload':
         # v5.10.609: the Translate subtitle list's «رفع للسيرفر»: DexWorld translates all of it
         action = 'subtitle_trans_upload'
@@ -2362,7 +2369,8 @@ def dispatch():
             from resources.lib import ai_search
             ai_search.use_subtitle(sid)
     if action in ('subtitle_sync', 'subtitle_next', 'subtitle_pick', 'subtitle_translate',
-                  'subtitle_sync_current', 'subtitle_upload_synced', 'subtitle_trans_upload'):
+                  'subtitle_sync_current', 'subtitle_upload_synced', 'subtitle_trans_upload',
+                  'subtitle_sync_sound', 'subtitle_sync_file', 'subtitle_sync_off'):
         # v5.10.290: the player's subtitle buttons, with or without DexSubtitles
         from resources.lib.subsync import buttons
         return buttons.run(action)

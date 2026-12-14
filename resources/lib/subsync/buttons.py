@@ -27,7 +27,10 @@ OTHER = 'service.subtitles.dexworld'
 _COMMANDS = {'subtitle_sync': 'best', 'subtitle_next': 'next', 'subtitle_pick': 'pick',
              'subtitle_translate': 'translate',     # 5.10.588: Dex Hub's own, never DexSubtitles'
              'subtitle_sync_current': 'sync', 'subtitle_upload_synced': 'upload',     # 5.10.609
-             'subtitle_trans_upload': 'trans_upload'}
+             'subtitle_trans_upload': 'trans_upload',
+             # v5.10.669, the Sync list's rows for the subtitle on screen: always Dex Hub's own
+             'subtitle_sync_sound': 'sync_sound', 'subtitle_sync_file': 'sync_file',
+             'subtitle_sync_off': 'sync_off'}
 
 
 def dexsubtitles_script():

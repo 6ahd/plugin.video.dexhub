@@ -459,17 +459,8 @@ def _read_any(path, session=None):
             data += chunk
             if len(data) > MAX_BYTES:
                 return b''
-        if data[:2] == b'PK':
-            import zipfile
-            z = zipfile.ZipFile(io.BytesIO(data))
-            for fn in z.namelist():
-                if os.path.splitext(fn)[1].lower() in SUB_EXTS:
-                    return z.read(fn)[:MAX_BYTES + 1]
-            return b''
-        if data[:2] == b'\x1f\x8b':
-            import gzip
-            data = gzip.decompress(data)
-        return data
+        from . import subarchive                  # v5.10.669: one reader for a packed subtitle
+        return subarchive.unpack(data, None, '', MAX_BYTES)
     if _is_local(path):
         with io.open(path, 'rb') as f:
             return f.read(MAX_BYTES + 1)

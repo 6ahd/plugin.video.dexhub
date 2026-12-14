@@ -978,6 +978,40 @@ def _sniff_subtitle_format(payload):
     return ''
 
 
+# v5.10.669: the episode being opened, for a subtitle that arrives as a season's ZIP
+# (subsync/subarchive.py). playback_engine sets it before it prepares the subtitles; a
+# download asked for while the video plays (the subtitles window, a late add-on answer)
+# reads the player's own season and episode.
+_EPISODE_HINT = [None]
+
+
+def set_episode_hint(season, episode, media_type=''):
+    try:
+        kind = str(media_type or '').lower()
+        if kind and kind not in ('series', 'episode', 'tv', 'anime', 'show'):
+            _EPISODE_HINT[0] = ()                        # a film: no episode, and not the player's
+            return
+        _EPISODE_HINT[0] = (int(season) if str(season or '').strip() not in ('', 'None') else None, int(episode))
+    except Exception:
+        _EPISODE_HINT[0] = None
+
+
+def _episode_hint():
+    hint = _EPISODE_HINT[0]
+    if hint is not None:
+        return hint or None
+    try:
+        if not xbmc.getCondVisibility('Player.HasVideo'):
+            return None
+        episode = xbmc.getInfoLabel('VideoPlayer.Episode')
+        if not str(episode or '').strip().isdigit():
+            return None
+        season = xbmc.getInfoLabel('VideoPlayer.Season')
+        return (int(season) if str(season or '').strip().isdigit() else None, int(episode))
+    except Exception:
+        return None
+
+
 def _download_remote_subtitle(url, local_path, timeout=None, language_hint='', extra_headers=None):
     """Download a protected Plex/Emby sidecar when xbmcvfs.copy cannot.
 
@@ -1024,6 +1058,16 @@ def _download_remote_subtitle(url, local_path, timeout=None, language_hint='', e
                 payload = response.read((5 * 1024 * 1024) + 1)
         if not payload or len(payload) < 32 or len(payload) > 5 * 1024 * 1024:
             return False
+        # v5.10.669: some add-ons answer a subtitle link with a ZIP (a whole season at times).
+        # Its bytes were taken for text and refused below, so the subtitle never showed.
+        from ..subsync import subarchive
+        packed = subarchive.kind(payload)
+        if packed:
+            payload = subarchive.unpack(payload, _episode_hint(), language_hint, 5 * 1024 * 1024)
+            if not payload or len(payload) < 32:
+                xbmc.log('[DexHub] subtitle %s: no subtitle for the playing episode in it: %s'
+                         % (packed, raw_url.split('?', 1)[0][:140]), xbmc.LOGINFO)
+                return False
         from ..subtitle_encoding import normalize
         payload = normalize(payload, language_hint)
         sniff = payload[:256].lstrip().lower()

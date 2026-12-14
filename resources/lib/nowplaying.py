@@ -7,6 +7,7 @@ show for the title playing behind it. These three Home properties belong to
 the playback alone: written when it starts, cleared when it stops, and the
 logo is looked up on TMDb (cached) when the add-on had none.
 """
+import re
 import threading
 
 import xbmcgui
@@ -16,6 +17,39 @@ TITLE = 'dexhub.np.title'
 KEY = 'dexhub.np.key'
 EPISODE = 'dexhub.np.episode'     # v5.10.539: Kodi 22's minimal item has no season or episode
 PLOT = 'dexhub.np.plot'           # v5.10.662: nor a story (the player's story box reads this then)
+# v5.10.669: Kodi's own item carries a source's description as its plot (a title with no story,
+# played from a source row: «🎬 … WEB-DL 📺 HDR10 | 10bit … 🇬🇧 / 🇪🇸 … 114 GB … Usenet»). The
+# player's story box then shows nothing rather than that, until the story is found.
+NOPLOT = 'dexhub.np.noplot'
+
+# what a release is described by, never a story: three of these in a text, or the pictures
+# add-ons put before them
+_RELEASE_WORD = re.compile(
+    r'(?i)(?<![a-z0-9])(web-?dl|web-?rip|blu-?ray|bd-?rip|bd-?remux|remux|hdtv|hd-?rip|hevc|avc|[xh]\.?26[45]|av1|'
+    r'hdr10\+?|hdr|dolby\s?vision|10-?bit|atmos|true-?hd|dts(?:-hd|-x)?|dd\+|ddp?\s?[257]\.1|e-?ac-?3|aac|'
+    r'2160p|1080p|720p|480p|4k|imax|\d+(?:[.,]\d+)?\s?(?:gb|gib|mb|mib|mbps|kbps)|usenet|torrent|debrid|prowlarr|'
+    r'nzb|seed(?:er)?s?|cached|aiostreams|torrentio|comet|mediafusion|[257]\.1)(?![a-z0-9])')
+_RELEASE_MARK = re.compile(u'[\U0001F1E6-\U0001F1FF\U0001F3AC\U0001F4F9\U0001F4FA\U0001F39E\u23F1\U0001F3C6'
+                           u'\U0001F3A7\U0001F50A\U0001F5E3\U0001F4E6\U0001F4CA\U0001F4C5\U0001F4E1\U0001F3AD'
+                           u'\u26A1\U0001F50D\U0001F4DD\U0001F4BE\U0001F464\u2699\U0001F310\U0001F39E]')
+_SOURCE_KEYS = ('stream_description', 'stream_desc_raw', 'stream_title', 'stream_name', 'stream_name_raw',
+                'upstream_formatter_text', 'filename')
+
+
+def is_source_text(text, ctx=None):
+    """A source's own description (release name, quality, size, indexer), not a title's story."""
+    text = ' '.join(str(text or '').split())
+    if not text:
+        return False
+    for key in _SOURCE_KEYS:
+        other = ' '.join(str((ctx or {}).get(key) or '').split())
+        if other and (text == other or (len(other) >= 24 and (other[:60] in text or text[:60] in other))):
+            return True
+    words = set(m.group(1).lower() for m in _RELEASE_WORD.finditer(text))
+    marks = len(_RELEASE_MARK.findall(text))
+    bars = len(re.findall(u'[|\u2022\u00B7]', text))        # a story has sentences, a release has separators
+    return (len(words) >= 4 or (len(words) >= 3 and (marks >= 1 or bars >= 2))
+            or (len(words) >= 2 and marks >= 2) or marks >= 4)
 
 _LOCK = threading.Lock()
 
@@ -80,9 +114,17 @@ def _plot_from(ctx):
     info = ctx.get('kodi_info') if isinstance(ctx.get('kodi_info'), dict) else {}
     for value in (info.get('plot'), ctx.get('plot'), ctx.get('overview'), ctx.get('description')):
         text = ' '.join(str(value or '').split())
-        if text:
+        if text and not is_source_text(text, ctx):       # v5.10.669: a source's description is no story
             return text
     return ''
+
+
+def _source_as_plot(ctx):
+    """v5.10.669: the context carries a source's description where the story goes."""
+    ctx = ctx or {}
+    info = ctx.get('kodi_info') if isinstance(ctx.get('kodi_info'), dict) else {}
+    return any(is_source_text(v, ctx) for v in (info.get('plot'), ctx.get('plot'), ctx.get('overview'),
+                                                ctx.get('description')) if v)
 
 
 def publish(ctx, lookup=True):
@@ -105,6 +147,10 @@ def publish(ctx, lookup=True):
         if not plot and key and same:
             plot = home.getProperty(PLOT)
         home.setProperty(PLOT, plot)
+        if _source_as_plot(ctx):
+            home.setProperty(NOPLOT, '1')            # Kodi's item has it too: not shown as the story
+        elif not same:
+            home.clearProperty(NOPLOT)
         if (not logo or not title or not plot) and lookup:
             _lookup_async(dict(ctx or {}), key)
     except Exception:
@@ -114,7 +160,7 @@ def publish(ctx, lookup=True):
 def clear():
     try:
         home = _home()
-        for prop in (LOGO, TITLE, KEY, EPISODE, PLOT):
+        for prop in (LOGO, TITLE, KEY, EPISODE, PLOT, NOPLOT):
             home.clearProperty(prop)
     except Exception:
         pass
@@ -136,6 +182,13 @@ def from_session(ctx):
         except Exception:
             pass
     publish(ctx)
+    try:
+        # v5.10.669: the video is on screen: what Kodi's own item has for a plot is known now
+        import xbmc
+        if is_source_text(xbmc.getInfoLabel('VideoPlayer.Plot'), ctx):
+            _home().setProperty(NOPLOT, '1')
+    except Exception:
+        pass
 
 
 def _lookup_async(ctx, key):

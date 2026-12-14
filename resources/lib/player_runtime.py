@@ -5964,7 +5964,9 @@ def _source_window_meta_from_entries(entries, meta=None):
         if not merged.get('originaltitle'):
             merged['originaltitle'] = ctx.get('originaltitle') or ctx.get('show_title') or ''
         if not merged.get('plot'):
-            merged['plot'] = ctx.get('plot') or ctx.get('stream_description') or ''
+            # v5.10.669: never the source's own description: it showed as the title's story,
+            # in the sources window and then in the player (a title with no story of its own)
+            merged['plot'] = ctx.get('plot') or ''
         if not merged.get('tmdb_id'):
             merged['tmdb_id'] = ctx.get('tmdb_id') or ''
         if not merged.get('imdb_id'):

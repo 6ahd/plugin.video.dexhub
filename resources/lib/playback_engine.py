@@ -717,6 +717,12 @@ def _play_with_context(api, ctx, stream_key='', fallback_keys=None, entries_meta
     # every other sidecar deferred so first-frame latency stays bounded.
     _native_deferred_subs = bool(api._is_plex_like_playback(ctx) and subtitle_rows
                                  and not _silo_native_subs)
+    try:
+        # v5.10.669: the episode being opened, for a subtitle that arrives as a season's ZIP
+        from .playback import subtitle_files as _subtitle_files
+        _subtitle_files.set_episode_hint(ctx.get('season'), ctx.get('episode'), ctx.get('media_type'))
+    except Exception:
+        pass
     if _silo_native_subs:
         # Only the elected track delays ordinary playback. The singleton
         # service materializes and attaches other tracks after AV start.
