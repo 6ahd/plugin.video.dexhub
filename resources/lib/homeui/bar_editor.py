@@ -1354,8 +1354,8 @@ class BarEditor(xbmcgui.WindowXMLDialog):
     def pick_kodi(self):
         self.pick = {'source': 'kodi'}
         self.setProperty('bs.ptitle', _t('من كودي', 'From Kodi'))
-        self.setProperty('bs.psub', _t('اختر مكان، وبعدها مجلد أو كم مجلد، أو اكتب أي مسار',
-                                       'Pick a place, then a folder or several, or type any path'))
+        self.setProperty('bs.psub', _t('اختر مكان، أو تصفّح لمجلد أو فلاش USB، أو اكتب أي مسار',
+                                       'Pick a place, browse to a folder or a USB drive, or type any path'))
         self.setProperty('bs.pempty', '')
         self.pick_render(0)
         self.enter('pick', PICK)
@@ -1365,8 +1365,18 @@ class BarEditor(xbmcgui.WindowXMLDialog):
         self.folder_open(path, name)
 
     def kodi_type_path(self):
-        path = (xbmcgui.Dialog().input(_t('مسار كودي', 'Kodi path'), 'sources://video/') or '').strip()
+        from .. import folder_list
+        path = folder_list.tidy(xbmcgui.Dialog().input(_t('مسار كودي', 'Kodi path'), 'sources://video/') or '')
         if path:
+            self.kodi_open(path, path.rstrip('/').rsplit('/', 1)[-1] or path)
+
+    def kodi_browse(self):
+        """v5.10.672: Kodi's own folder picker (this device's drives, a USB stick, the network):
+        a path typed by hand was the only way to a folder that is no source of Kodi's."""
+        from .. import folder_list
+        path = xbmcgui.Dialog().browse(0, _t('اختر المجلد', 'Choose the folder'), 'video', '', False, False)
+        path = folder_list.tidy(path if isinstance(path, str) else '')
+        if path and folder_list.real_folder(path):
             self.kodi_open(path, path.rstrip('/').rsplit('/', 1)[-1] or path)
 
     def folder_open(self, path, name):
@@ -1390,11 +1400,21 @@ class BarEditor(xbmcgui.WindowXMLDialog):
         p['checked'] = set()
         self.setProperty('bs.psub', _t('يقرأ المجلد…', 'Reading the folder…'))
         files = B._rpc('Files.GetDirectory', {'directory': p['paths'][-1], 'media': 'video', 'properties': ['title', 'thumbnail']}).get('files') or []
+        unread = False
+        if not files:
+            # v5.10.672: a folder outside Kodi's sources (a typed path, a USB stick): Kodi's
+            # JSON-RPC refuses it, its file layer reads it
+            from .. import folder_list
+            listed = folder_list.listing(p['paths'][-1])
+            unread = listed is None and folder_list.real_folder(p['paths'][-1])
+            files = listed or []
         p['folders'] = [f for f in files if f.get('filetype') == 'directory' and f.get('file')][:B.LIST_LIMIT]
         p['playable'] = len(files) - len(p['folders'])
         self.setProperty('bs.ptitle', p['trail'][-1])
         self.setProperty('bs.psub', ' › '.join(p['trail']) + ((_t('  ·  %d عنصر', '  ·  %d items') % p['playable']) if p['playable'] else ''))
-        self.setProperty('bs.pempty', _t('ما فيه مجلدات هنا. أضف هالمجلد نفسه من فوق.', 'No folders here. Add this folder itself from above.'))
+        self.setProperty('bs.pempty', _t('ما قدرت أقرأ هالمسار. تأكد منه، أو اختره من «تصفّح».',
+                                         'This path could not be read. Check it, or pick it with Browse.') if unread
+                         else _t('ما فيه مجلدات هنا. أضف هالمجلد نفسه من فوق.', 'No folders here. Add this folder itself from above.'))
         self.pick_render(0)
         self.setFocusId(PICK if p['folders'] else PICK_BUTTONS)
 
@@ -1413,7 +1433,8 @@ class BarEditor(xbmcgui.WindowXMLDialog):
             buttons = [_li(_t('إلغاء', 'Cancel'), key='cancel')]
             rows = [_li(a.get('name') or a['addonid'], a['addonid'], a.get('thumbnail') or '', folder='1') for a in p['addons']]
         elif src == 'kodi':
-            buttons = [_li(_t('اكتب مسار', 'Type a path'), key='kodi_path'), _li(_t('إلغاء', 'Cancel'), key='cancel')]
+            buttons = [_li(_t('تصفّح…', 'Browse…'), key='kodi_browse'), _li(_t('اكتب مسار', 'Type a path'), key='kodi_path'),
+                       _li(_t('إلغاء', 'Cancel'), key='cancel')]
             rows = [_li(_t(ar, en), path, B.MENU_ICONS + 'kodi.png', folder='1') for path, ar, en in self.KODI_ROOTS]
         else:
             folders = p.get('folders') or []
@@ -1479,6 +1500,8 @@ class BarEditor(xbmcgui.WindowXMLDialog):
             self.save_dexhub()
         elif key == 'kodi_path':
             self.kodi_type_path()
+        elif key == 'kodi_browse':
+            self.kodi_browse()
         elif key == 'many':
             p['many'] = True
             self.pick_render()

@@ -23063,6 +23063,17 @@ def _list_plugin_directory_items(directory):
             rows.append(row)
     except Exception as exc:
         xbmc.log('[DexHub] list plugin directory failed for %s: %s' % (directory, exc), xbmc.LOGWARNING)
+    if not rows:
+        # v5.10.672: Kodi's JSON-RPC lists only what is under its sources or on a drive it calls
+        # removable; a typed path to a USB stick or any other folder is read by Kodi's file layer
+        try:
+            from . import folder_list
+            for item in folder_list.listing(directory) or []:
+                rows.append(dict(item, is_folder=item['filetype'] == 'directory', thumbnail='', fanart='', plot=''))
+            if rows:
+                xbmc.log('[DexHub] folder %s read by the file layer: %d items' % (directory, len(rows)), xbmc.LOGINFO)
+        except Exception as exc:
+            xbmc.log('[DexHub] folder listing failed for %s: %s' % (directory, exc), xbmc.LOGWARNING)
     return rows
 
 

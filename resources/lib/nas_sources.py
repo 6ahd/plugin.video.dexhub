@@ -623,9 +623,47 @@ def _ask_address():
     typed = (typed or '').strip()
     if not typed:
         return None
-    if '://' not in typed and not typed.startswith('/'):
+    if _drive_path(typed):
+        typed = typed.replace('\\', '/')         # v5.10.672: E:\Movies is a folder here, not a NAS named E:
+    elif '://' not in typed and not typed.startswith('/'):
         typed = 'smb://%s/' % typed.strip('/\\')
     return typed if typed.endswith('/') else typed + '/'
+
+
+def _drive_path(text):
+    """A Windows drive path (a letter, a colon, then a slash either way)."""
+    return bool(re.match(r'^[A-Za-z]:([\\/]|$)', str(text or '')))
+
+
+def _pick_folder():
+    """v5.10.672: a folder on this device or on a USB drive, chosen in Kodi's own folder picker
+    (the address box took only a NAS, and a drive that is no source of Kodi's was out of reach)."""
+    path = xbmcgui.Dialog().browse(0, _t('اختر مجلد الأفلام أو المسلسلات', 'Choose your film or series folder'), 'video', '', False, False)
+    path = str(path or '').strip() if isinstance(path, str) else ''
+    if not path or path.lower().startswith(('plugin://', 'videodb://', 'library://', 'sources://', 'special://', 'addons://')):
+        return None
+    if _drive_path(path):
+        path = path.replace('\\', '/')
+    return path if path.endswith('/') else path + '/'
+
+
+def _add_folder(root):
+    """v5.10.672: a folder of this device (or one picked in Kodi's browser) joins the shares as it
+    is: nobody to sign in to, and the folder itself is the root, since films may lie right in it."""
+    if not root:
+        return False
+    if _listdir(root) is None:
+        xbmcgui.Dialog().ok('Dex Hub', _t('ما قدرت أقرأ هذا المجلد. تأكد أن الفلاش موصول وأن Kodi مسموح له يقرأه.',
+                                          'This folder could not be read. Check the drive is plugged in and Kodi may read it.'))
+        return False
+    rows = shares()
+    share_id = _share_id(root)
+    if share_id not in {r['id'] for r in rows}:
+        host = re.sub(r'^\w+://(?:[^@/]*@)?', '', root).split('/')[0] if '://' in root else 'local'
+        rows.append({'id': share_id, 'root': root, 'name': root.rstrip('/').rsplit('/', 1)[-1] or root, 'host': host,
+                     'user': '', 'password': ''})
+        _save_shares(rows)
+    return True
 
 
 def _sign_in(address):
@@ -660,13 +698,18 @@ def _add_nas():
     labels = ['%s%s' % (name + ' · ' if name else '', host) + ('  (NFS)' if scheme == 'nfs' else '')
               for host, name, scheme in found]
     labels.append(_t('أكتب العنوان بنفسي', 'Type the address'))
+    labels.append(_t('مجلد في هذا الجهاز أو فلاش USB', 'A folder on this device or a USB drive'))
     pick = dialog.select(_t('اختر الـNAS', 'Choose your NAS'), labels)
     if pick < 0:
         return False
+    if pick == len(found) + 1:
+        return _add_folder(_pick_folder())
     if pick == len(found):
         address = _ask_address()
         if not address:
             return False
+        if '://' not in address:
+            return _add_folder(address)        # a typed local path: a folder, nobody to sign in to
         host = re.sub(r'^\w+://(?:[^@/]*@)?', '', address).split('/')[0] or address
     else:
         host, _name, scheme = found[pick]
