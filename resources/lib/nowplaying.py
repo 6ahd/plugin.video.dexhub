@@ -119,6 +119,47 @@ def _plot_from(ctx):
     return ''
 
 
+# v5.10.671: the cards' language when it is written in another script than Latin, and that script
+_SCRIPTS = {'ar': u'\u0600\u06ff', 'fa': u'\u0600\u06ff', 'ur': u'\u0600\u06ff', 'he': u'\u0590\u05ff',
+            'ru': u'\u0400\u04ff', 'uk': u'\u0400\u04ff', 'bg': u'\u0400\u04ff', 'sr': u'\u0400\u04ff',
+            'el': u'\u0370\u03ff', 'th': u'\u0e00\u0e7f', 'ko': u'\uac00\ud7af', 'ja': u'\u3040\u30ff',
+            'zh': u'\u4e00\u9fff', 'hi': u'\u0900\u097f'}
+
+
+def _story_language():
+    """The language stories are shown in ('ar-SA', 'en-US', ...): the metadata language when it is
+    Arabic, else the cards' language. The cards' language alone said English on a box whose
+    stories are all Arabic (Metadata language: Arabic, interface in English)."""
+    try:
+        from .meta_source import meta_language
+        if meta_language() == 'ar':
+            return 'ar-SA'
+    except Exception:
+        pass
+    try:
+        from . import tmdb_direct
+        return str(tmdb_direct._card_language() or '')
+    except Exception:
+        return ''
+
+
+def _card_script():
+    return _SCRIPTS.get(_story_language()[:2].lower(), '')
+
+
+def _other_language(text, script=None):
+    """v5.10.671: the story is not in the cards' language: Arabic cards, and not one Arabic
+    letter in it. The play context brings the episode's story as the source's add-on wrote
+    it, in English; the player's story box showed that under an Arabic interface (The Terminal
+    List S2E4 on box 54, 15 Dec 2026). Only told for languages with a script of their own."""
+    script = _card_script() if script is None else script
+    text = str(text or '')
+    if not script or not text.strip():
+        return False
+    low, high = script[0], script[1]
+    return not any(low <= ch <= high for ch in text)
+
+
 def _source_as_plot(ctx):
     """v5.10.669: the context carries a source's description where the story goes."""
     ctx = ctx or {}
@@ -146,12 +187,17 @@ def publish(ctx, lookup=True):
         plot = _plot_from(ctx)
         if not plot and key and same:
             plot = home.getProperty(PLOT)
+        foreign = _other_language(plot)
+        if foreign and key and same:
+            kept_plot = home.getProperty(PLOT)
+            if kept_plot and not _other_language(kept_plot):
+                plot, foreign = kept_plot, False        # the one looked up in the cards' language stays
         home.setProperty(PLOT, plot)
         if _source_as_plot(ctx):
             home.setProperty(NOPLOT, '1')            # Kodi's item has it too: not shown as the story
         elif not same:
             home.clearProperty(NOPLOT)
-        if (not logo or not title or not plot) and lookup:
+        if (not logo or not title or not plot or foreign) and lookup:
             _lookup_async(dict(ctx or {}), key)
     except Exception:
         pass
@@ -220,30 +266,52 @@ def _lookup(ctx, key):
                 name = str(meta.get('name') or meta.get('title') or '').strip()
                 if name and home.getProperty(KEY) == key:
                     home.setProperty(TITLE, name)
-            if not home.getProperty(PLOT) and home.getProperty(KEY) == key:
-                _plot_lookup(ctx, key, media, imdb)
+            if home.getProperty(KEY) == key:
+                if not home.getProperty(PLOT):
+                    _plot_lookup(ctx, key, media, imdb)
+                elif _other_language(home.getProperty(PLOT)):
+                    _plot_lookup(ctx, key, media, imdb, localized=True)
         except Exception:
             pass
 
 
-def _plot_lookup(ctx, key, media, imdb):
+def _plot_lookup(ctx, key, media, imdb, localized=False):
     """v5.10.662: the story of what is playing from TMDb: the episode's own (in the
-    cards' language, else English), else the film's or the series'."""
+    cards' language, else English), else the film's or the series'.
+    v5.10.671, localized: a story in another language is showing; it is replaced only by one
+    in the cards' language: the episode's own, else the series' or the film's."""
     from . import tmdb_direct
     tmdb = str(ctx.get('show_tmdb_id') or ctx.get('tmdb_id') or '')
     text = ''
+    if localized:
+        script, language = _card_script(), _story_language()
+        if not script or not language:
+            return
+        if media == 'tv' and ctx.get('season') not in (None, '') and ctx.get('episode') not in (None, ''):
+            try:
+                rows = tmdb_direct.season_episodes(tmdb, imdb, ctx.get('season'), False, language) or {}
+                text = ((rows.get(str(int(ctx.get('episode')))) or {}).get('overview') or '').strip()
+            except Exception:
+                text = ''
+        if not text or _other_language(text, script):
+            # asked in that language: meta_for answers in English when no language is named
+            meta = tmdb_direct.meta_for(tmdb_id=tmdb, imdb_id=imdb, media_type=media,
+                                        language_override=language[:2].lower(), nuvio_exact=True) or {}
+            text = str(meta.get('plot') or meta.get('overview') or '').strip()
+        home = _home()
+        if text and not _other_language(text, script) and home.getProperty(KEY) == key:
+            home.setProperty(PLOT, ' '.join(text.split()))
+        return
     if media == 'tv' and ctx.get('season') not in (None, '') and ctx.get('episode') not in (None, ''):
-        try:
-            language = tmdb_direct._card_language()
-        except Exception:
-            language = ''
+        language = _story_language()        # v5.10.671: the stories' language, not the cards' alone
         for lang in ([language] if language else []) + ['en-US']:
             rows = tmdb_direct.season_episodes(tmdb, imdb, ctx.get('season'), False, lang) or {}
             text = ((rows.get(str(int(ctx.get('episode')))) or {}).get('overview') or '').strip()
             if text:
                 break
     if not text:
-        meta = tmdb_direct.meta_for(tmdb_id=tmdb, imdb_id=imdb, media_type=media) or {}
+        meta = tmdb_direct.meta_for(tmdb_id=tmdb, imdb_id=imdb, media_type=media,
+                                    language_override=_story_language()[:2].lower(), nuvio_exact=True) or {}
         text = str(meta.get('plot') or meta.get('overview') or '').strip()
     home = _home()
     if text and home.getProperty(KEY) == key and not home.getProperty(PLOT):

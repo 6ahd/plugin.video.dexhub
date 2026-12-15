@@ -555,7 +555,7 @@ class _Worker(object):
             home.setProperty(SUMMARY, text)
         # the open Downloads page follows the numbers
         if active and now - self.last_refresh >= 3.0 and PAGE_ACTION in xbmc.getInfoLabel('Container.FolderPath') \
-                and not xbmc.getCondVisibility('System.HasModalDialog | Window.IsActive(contextmenu)'):
+                and not xbmc.getCondVisibility('System.HasActiveModalDialog | Window.IsActive(contextmenu)'):       # v5.10.671
             self.last_refresh = now
             xbmc.executebuiltin('Container.Refresh')
 

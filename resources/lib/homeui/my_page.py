@@ -120,6 +120,7 @@ class MyWindow(xbmcgui.WindowXMLDialog):
         self.day_rows = []
         self.tickets = []
         self.ticket_all = []
+        self._up_read = False       # the services answered: the first row may say it is empty
         self.up_all = []
         self.up_rows = []
         self.picks = []
@@ -373,6 +374,7 @@ class MyWindow(xbmcgui.WindowXMLDialog):
         with self._lock:
             if self._closing:
                 return
+            self._empty_text()
             self.getControl(404).reset()
             self.getControl(404).addItems(cards)
             self._show_tickets()
@@ -497,7 +499,8 @@ class MyWindow(xbmcgui.WindowXMLDialog):
             self._show_chips()
             self._show_up()
             self._show_tickets()
-            self.setProperty('my.up.empty', _t('ما فيه شي من هالخدمة', 'Nothing from this service'))
+            self._up_read = True
+            self._empty_text()
             self.setProperty('my.s6.off', '' if rows else '1')
             self._wire()
             first = bool(rows) and self._ready and not self._moved and self.getFocusId() == 453
@@ -568,8 +571,24 @@ class MyWindow(xbmcgui.WindowXMLDialog):
         if 0 < pos < len(items):
             control.selectItem(pos)
 
+    def _empty_text(self):
+        """v5.10.671 (issue #36): a service with nothing on the go, and titles saved from it: the
+        first row said "Nothing from this service" while they waited at the foot of the page."""
+        if not self._up_read:
+            return
+        saved = 0
+        if self.src != 'all':
+            saved = sum(1 for r in self.ticket_all if self.src in self._sources(r))
+        if saved:
+            text = _t('ما فيه شي تتابعه من هالخدمة · محفوظاتها (%d) تحت في قائمة المشاهدة',
+                      'Nothing on the go from this service · its %d saved titles are below, in Watchlist') % saved
+        else:
+            text = _t('ما فيه شي من هالخدمة', 'Nothing from this service')
+        self.setProperty('my.up.empty', text)
+
     def _show_up(self):
         self.up_rows = [r for r in self.up_all if self.src == 'all' or self.src in (r.get('srcs') or ())]
+        self._empty_text()
         items = []
         for row in self.up_rows:
             left = str(row.get('left') or '').split('·')[-1].strip()     # '34 min left', not the clock too

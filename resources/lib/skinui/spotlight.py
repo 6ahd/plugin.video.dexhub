@@ -110,6 +110,18 @@ def _has_items(container):
 
 
 
+def _skin_changing():
+    """v5.10.671: Kodi is about to change skin (the switch, or leaving Dex Hub's skin for the
+    user's own): no trailer starts. One asked for in that moment reached Kodi's player after
+    the skin had changed, when this engine was already stopped: it played on in the user's
+    skin with nothing left to stop it (Mac, 15 Dec 2026)."""
+    try:
+        from . import switch
+        return switch.changing()
+    except Exception:
+        return False
+
+
 def tv_look():
     """skin.dexhub with Dex Hub TV's look (Skin.String(dh.tvlook), on unless 'off')."""
     try:
@@ -421,7 +433,7 @@ class Spotlight(threading.Thread):
         self.why = 'skin'
         target, self.last = self.last, None      # the title before this look
         layout = C.layout()
-        if not layout.trailers or not C.skin_active():
+        if not layout.trailers or not C.skin_active() or _skin_changing():
             return None
         self.why = 'no hub'
         # a collection folder's page of rows (skin.dexhub 3.2, folderpage.py)
@@ -841,7 +853,7 @@ class AF3Spotlight(Spotlight):
     def target(self):
         self.why = 'skin'
         target, self.last = self.last, None
-        if C.served() != 'af3':
+        if C.served() != 'af3' or _skin_changing():
             return None
         info = xbmc.getInfoLabel
         if guistate.busy_dialog():

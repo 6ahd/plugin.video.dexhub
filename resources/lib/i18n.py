@@ -4165,3 +4165,17 @@ STRINGS.update({  # v5.10.638: the focus look, its inside and its ring
     'داخله وحلقته: داخل داكن وحلقة ملونة في الشريط مثل البروفايل، أو تعبئة بلون التحديد أو أبيض أو لون العمل':
         "Its inside and its ring: dark inside with a coloured ring on the bar, like the profile, or filled in the focus colour, white or the title's colour",
 })
+# v5.10.671 (issue #36): what the bar's My Library button opens
+STRINGS.update({
+    'زر «مكتبتي» في الشريط': "The bar's My Library button",
+    'الصفحة اللي يفتحها: اللوحة أو المكتبة كاملة أو نشاط المشاهدة': 'The page it opens: the dashboard, the whole library or watching activity',
+    'لوحة مكتبتي': 'My Library dashboard',
+    'المكتبة كاملة': 'The whole library',
+    'اللوحة فيها اللي تتابعه والتقويم والأرقام، والمكتبة كاملة تعرض كل محفوظاتك على الشاشة كلها':
+        'The dashboard has what you are watching, the calendar and your numbers; the whole library shows every saved title on the full screen',
+})
+# v5.10.671 (issue #40)
+STRINGS.update({
+    'أزرار اللغات في كيبورد البحث': "Language buttons on the search keyboard",
+    'EN وعربي و123 جنب الحروف؛ بدونها تجي الأرقام آخر الصف': 'EN, Arabic and 123 next to the letters; without them the digits come at the end of the row',
+})

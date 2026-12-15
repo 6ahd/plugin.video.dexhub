@@ -20,7 +20,15 @@ TOKEN = 'dexhub.menu.return'
 
 
 def _clear():
-    return xbmc.getCondVisibility(CLEAR)
+    return xbmc.getCondVisibility(CLEAR) and not _changing()
+
+
+def _changing():
+    try:
+        from . import switch
+        return switch.changing()
+    except Exception:
+        return False
 
 
 def back_to(url, started=4.0, limit=1800.0):
@@ -31,6 +39,10 @@ def back_to(url, started=4.0, limit=1800.0):
     monitor = xbmc.Monitor()
     player = xbmc.Player()
     begin = time.time()
+    # v5.10.671: the step left Dex Hub's skin (Kodi settings or Kodi's add-ons from the temporary
+    # skin): there is no Menu to come back to. Kodi's Home showed for a moment between the
+    # two skins, the Menu opened over the user's skin and Kodi's settings never came.
+    skin = xbmc.getSkinDir()
     # 1. what was opened shows (a page, a dialog); an action that only shows
     #    a note never leaves the Home: the step comes back after a moment
     left = False
@@ -47,6 +59,8 @@ def back_to(url, started=4.0, limit=1800.0):
             return False
         if home.getProperty(TOKEN) != token:
             return False                # another step took over
+        if xbmc.getSkinDir() != skin:
+            return False
         try:
             if player.isPlayingVideo():
                 return False
@@ -57,7 +71,7 @@ def back_to(url, started=4.0, limit=1800.0):
                 return False
             if _clear():
                 break
-    if home.getProperty(TOKEN) != token:
+    if home.getProperty(TOKEN) != token or xbmc.getSkinDir() != skin or _changing():
         return False
     home.clearProperty(TOKEN)
     xbmc.executebuiltin('RunPlugin(%s)' % url)

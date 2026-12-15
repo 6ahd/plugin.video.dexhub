@@ -288,7 +288,7 @@ def mark_read(keys):
 
 def _on_home():
     return xbmc.getCondVisibility('Window.IsActive(home) + !Window.IsActive(fullscreenvideo) + '
-                                  '!System.HasModalDialog')
+                                  '!System.HasActiveModalDialog')         # v5.10.671
 
 
 def _words(home):

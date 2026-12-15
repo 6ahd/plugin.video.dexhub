@@ -56,11 +56,25 @@ ROW_TITLES = (('top', 'أفضل النتائج'), ('collection', 'سلاسل أ�
 FILTER_KEYS = (('all', 'الكل'), ('movie', 'أفلام'), ('series', 'مسلسلات'), ('collection', 'سلاسل'), ('channel', 'قنوات'),
                ('iptv', 'IPTV'), ('lib', 'السيرفرات'), ('person', 'أشخاص'))
 SPACE, DELETE, CLEAR = u'␣', u'⌫', u'✕'
+# v5.10.671 (issue #40): the row shows 32 keys with no scrolling (resources' dexhub_search*.xml,
+# tools/search_keys.py): every English key, and in Arabic the letters with the space, delete
+# and clear (they came after the hamza forms, off the screen).
 LAYOUTS = {
     'en': list('abcdefghijklmnopqrstuvwxyz') + [SPACE, DELETE, CLEAR, '\'', '-', '&'],
-    'ar': list(u'ابتثجحخدذرزسشصضطظعغفقكلمنهوية') + [u'ى', u'ء', u'أ', u'إ', u'آ', u'ؤ', u'ئ', SPACE, DELETE, CLEAR],
+    'ar': list(u'ابتثجحخدذرزسشصضطظعغفقكلمنهوية') + [SPACE, DELETE, CLEAR, u'ى', u'ء', u'أ', u'إ', u'آ', u'ؤ', u'ئ'],
     'num': list('1234567890') + [':', '.', ',', '!', '?', '(', ')', '+', SPACE, DELETE, CLEAR],
 }
+# the row with the language buttons hidden (the setting search_keyboard_modes): the digits
+# and the marks follow the letters
+NO_MODES_EXTRA = list('1234567890') + [':', '.', ',', '!', '?']
+
+
+def _modes_shown():
+    try:
+        import xbmcaddon
+        return (xbmcaddon.Addon('plugin.video.dexhub').getSetting('search_keyboard_modes') or 'true').lower() != 'false'
+    except Exception:
+        return True
 MODE_LABELS = (('en', 'EN'), ('ar', u'عربي'), ('num', '123'))
 PAUSE = 0.7             # seconds without a key before the search starts
 MIN_CHARS = 2
@@ -161,6 +175,11 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
             self.setProperty('row.%s' % key, self.tr(title))
         self.setProperty('filter', 'all')
         self._show_sort()
+        self._no_modes = not _modes_shown()
+        if self._no_modes:
+            self.setProperty('nomodes', '1')
+        else:
+            self.clearProperty('nomodes')
         self._fill_modes()
         self._fill_keys()
         self._fill_recent()
@@ -207,7 +226,10 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
             if ctrl is None:
                 continue
             items = []
-            for key in LAYOUTS[self.mode]:
+            keys = LAYOUTS[self.mode]
+            if cid == KEYS and getattr(self, '_no_modes', False) and self.mode != 'num':
+                keys = keys + [k for k in NO_MODES_EXTRA if k not in keys]
+            for key in keys:
                 li = xbmcgui.ListItem(key)
                 li.setProperty('key', key)
                 items.append(li)
@@ -957,7 +979,7 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
                 return
             if item is not None:
                 self.query = item.getProperty('query')
-                if _arabic(self.query) and self.mode != 'ar':
+                if _arabic(self.query) and self.mode != 'ar' and not getattr(self, '_no_modes', False):
                     self.mode = 'ar'
                     self._fill_modes()
                     self._fill_keys()

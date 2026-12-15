@@ -221,6 +221,20 @@ def seed():
     return True
 
 
+def _reload_unsafe():
+    """v5.10.671: a page or a dialog of Dex Hub is open, a dialog of Kodi's, or a video plays: no
+    skin reload now. The check here asked Kodi for System.HasModalDialog, a condition Kodi dropped
+    in version 18: it was never true, and the skin was reloaded under an open collection page.
+    Kodi builds the page's controls again then, the page still holds the old ones, and its next
+    touch of one stopped Kodi (the box's crash log of 10 Dec 2026: SIGSEGV in Control.controlDown,
+    16 s after "home rows: new styles ..., the skin is reloaded")."""
+    try:
+        from .. import theme_sync
+        return bool(theme_sync.busy())
+    except Exception:
+        return True
+
+
 def sync():
     """Write each row's styles; reload the skin when a row lacks one it now shows."""
     if not xbmc.getSkinDir().startswith('skin.dexhub'):
@@ -251,7 +265,7 @@ def sync():
             if value != current[n]:
                 writes.append((n, value))
                 final[n] = value
-        if missing and (C.prop('dhs.splash') or xbmc.getCondVisibility('Player.HasVideo | System.HasModalDialog')):
+        if missing and (C.prop('dhs.splash') or _reload_unsafe()):
             # Keep using the loaded styles until the Home can safely reload.
             return False
         for n, value in writes:

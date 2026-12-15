@@ -245,6 +245,19 @@ class RtlRows(threading.Thread):
         C.set_prop('dhs.rtl.gm.%d' % cid, mask)
         self.ghosts[cid] = state
 
+    @staticmethod
+    def _skin_stays():
+        """v5.10.671: Dex Hub's skin is the one in use and Kodi is not changing it. Leaving it for
+        the user's own skin, the order was read while the skin went: the saved order was reset and
+        the user's skin loaded a second time (Mac, 15 Dec 2026)."""
+        try:
+            from . import switch
+            from .. import theme_sync
+            # v5.10.671: nor under a page or a dialog of Dex Hub (home_layouts._reload_unsafe)
+            return C.skin_active() and not switch.changing() and not theme_sync.busy()
+        except Exception:
+            return False
+
     def bar_order(self):
         """v5.10.626: the bar's sections run from the right in Arabic (Home
         next to the badge). Kodi cannot turn a row of buttons round, so the
@@ -253,12 +266,16 @@ class RtlRows(threading.Thread):
         when the direction changes (never on a plain start: the setting stays)."""
         if not C.prop('dhs.s.lang'):
             return False            # the language is not known yet
+        if not self._skin_stays():
+            return False
         want = active()
         have = (xbmc.getInfoLabel('Skin.String(dh.rtlbar)') or '') == 'on'
         if want == have or xbmc.getCondVisibility('Player.HasVideo'):
             return False
         now = time.monotonic()
         if now - self._bar_reload < 30.0:
+            return False
+        if not self._skin_stays():
             return False
         self._bar_reload = now
         xbmc.executebuiltin('Skin.SetString(dh.rtlbar,on)' if want else 'Skin.Reset(dh.rtlbar)', True)

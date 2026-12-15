@@ -1137,8 +1137,21 @@ def _run_page(page, params):
         elif page == 'sport':
             app.open_sport()
         elif page == 'my':
-            from .my_page import open_my
-            open_my(app)
+            # v5.10.671 (issue #36): the bar's My Library button opens the page the user chose.
+            # The dashboard keeps the saved titles at its foot, 30 of them: a library of 158
+            # titles looked empty there ("nothing from this service" on its first row).
+            try:
+                import xbmcaddon
+                opens = (xbmcaddon.Addon('plugin.video.dexhub').getSetting('my_library_page') or 'dashboard').strip().lower()
+            except Exception:
+                opens = 'dashboard'
+            if opens == 'library':
+                app.open_library()
+            elif opens == 'watching':
+                app.open_follow('')
+            else:
+                from .my_page import open_my
+                open_my(app)
         elif page == 'discover':
             app.open_discover()
         elif page == 'youtube':

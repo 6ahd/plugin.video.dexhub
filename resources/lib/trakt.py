@@ -351,6 +351,46 @@ def _progress(ctx, position_ms):
     return max(0.0, min(100.0, (float(position_ms or 0) / duration) * 100.0))
 
 
+# v5.10.671: Trakt keeps a resume point only below 80 %: a /scrobble/pause at 80 % or more
+# is refused (HTTP 422 {"error":"progress_too_high"}), because Trakt counts a title watched
+# from there. Dex Hub counts it watched from 90 %, so a stop between the two reached Trakt
+# as nothing at all: the title kept an older resume point there, or none (box AM9, The
+# Terminal List stopped at 83.7 %). Such a stop is saved on Trakt at PAUSE_MAX instead,
+# so another device goes on from just before; this device keeps its own, exact row
+# (import_progress leaves it alone, see _own_capped_pause).
+PAUSE_MAX = 79.9
+
+
+def pause_position(ctx, position_ms):
+    """The position a resume point is sent to Trakt with: as it is below 80 %, else at PAUSE_MAX."""
+    try:
+        duration = float((ctx or {}).get('duration_ms') or 0)
+    except (TypeError, ValueError):
+        duration = 0.0
+    if duration > 0 and _progress(ctx or {}, position_ms) > PAUSE_MAX:
+        return int(duration * PAUSE_MAX / 100.0)
+    return position_ms
+
+
+def _at_cap(progress):
+    try:
+        return PAUSE_MAX - 0.6 <= float(progress) <= PAUSE_MAX + 0.1
+    except (TypeError, ValueError):
+        return False
+
+
+def _own_capped_pause(progress, paused_at, local):
+    """Trakt's resume point is this device's own stop above 80 %, sent at PAUSE_MAX: the
+    local row (same title, saved at that moment, further on) is the true one."""
+    try:
+        if not local or not _at_cap(progress):
+            return False
+        return (float(local.get('percent') or 0) > float(progress) + 0.5
+                and abs(float(local.get('updated_at') or 0) - float(paused_at or 0)) <= 900)
+    except (TypeError, ValueError):
+        return False
+
+
 def _movie_payload(ctx, position_ms):
     payload = {
         'progress': round(_progress(ctx, position_ms), 2),
@@ -463,7 +503,7 @@ def _scrobble_post(action, payload):
                         timeout=_SCROBBLE_TIMEOUT)
 
 
-def _scrobble_refused(exc):
+def _scrobble_refused(exc, action=''):
     code = int(getattr(exc, 'code', 0) or 0)
     if code in (401, 403):
         _pause_scrobbling(_AUTH_BLOCK, 'auth')
@@ -499,7 +539,7 @@ def _scrobble_refused(exc):
             said = exc.read()[:300].decode('utf-8', 'replace')
         except Exception:
             said = ''
-        xbmc.log('[DexHub] trakt scrobble failed: HTTP %d %s' % (code, said), xbmc.LOGWARNING)
+        xbmc.log('[DexHub] trakt scrobble failed (%s): HTTP %d %s' % (action or '?', code, said), xbmc.LOGWARNING)
 
 
 def scrobble(action, ctx, position_ms=0):
@@ -516,6 +556,8 @@ def scrobble(action, ctx, position_ms=0):
     if not data.get('access_token'):
         return None
     try:
+        if str(action or '').lower() == 'pause':
+            position_ms = pause_position(ctx, position_ms)
         progress = _progress(ctx or {}, position_ms)
         # Avoid Trakt 422 noise when playback fails before the first frame or
         # stops near the start: Trakt refuses a pause or stop below 1 percent
@@ -528,7 +570,7 @@ def scrobble(action, ctx, position_ms=0):
             return None
         return _scrobble_post(action, payload)
     except urllib.error.HTTPError as exc:
-        _scrobble_refused(exc)
+        _scrobble_refused(exc, action)
         return None
     except Exception as exc:
         xbmc.log('[DexHub] trakt scrobble failed: %s' % exc, xbmc.LOGWARNING)
@@ -942,6 +984,16 @@ def watched_episodes(imdb_id='', tmdb_id='', *, cache_only=False):
     return set(tuple(x) for x in eps)
 
 
+def _local_row(media_type, ids, season=None, episode=None):
+    """This device's unfinished row for a Trakt title, or None."""
+    try:
+        return playback_store.find_resume_entry(
+            media_type, tmdb_id=str(ids.get('tmdb') or ''), imdb_id=str(ids.get('imdb') or ''),
+            tvdb_id=str(ids.get('tvdb') or ''), season=season, episode=episode)
+    except Exception:
+        return None
+
+
 def import_progress(limit=100, force=False):
     if not (enabled() and sync_enabled()):
         raise RuntimeError('فعّل مزامنة Trakt من الإعدادات')
@@ -971,6 +1023,8 @@ def import_progress(limit=100, force=False):
                     runtime = float(movie.get('runtime') or 0) * 60.0
                     duration = runtime if runtime > 0 else 0.0
                     progress = float(row.get('progress') or 0.0)
+                    if _at_cap(progress) and _own_capped_pause(progress, paused_at, _local_row('movie', ids)):
+                        continue
                     position = (duration * progress / 100.0) if duration > 0 else 0.0
                     canonical = _canonical_from_ids(ids, title)
                     art = _art_bundle_for_ids(ids, 'movie', title=title)
@@ -995,6 +1049,9 @@ def import_progress(limit=100, force=False):
                     runtime = float(episode.get('runtime') or show.get('runtime') or 0) * 60.0
                     duration = runtime if runtime > 0 else 0.0
                     progress = float(row.get('progress') or 0.0)
+                    if _at_cap(progress) and _own_capped_pause(progress, paused_at, _local_row(
+                            'series', ids, episode.get('season'), episode.get('number'))):
+                        continue
                     position = (duration * progress / 100.0) if duration > 0 else 0.0
                     canonical = _canonical_from_ids(ids, title)
                     video_id = '%s:%s:%s' % (canonical, int(episode.get('season') or 0), int(episode.get('number') or 0))

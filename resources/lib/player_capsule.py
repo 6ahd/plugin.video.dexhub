@@ -548,6 +548,25 @@ def _screen_ready():
             not xbmc.getCondVisibility('Player.Paused'))
 
 
+def _blank_after_switch():
+    """v5.10.671 (issue #21): the seconds Kodi keeps the screen black after it changed the
+    refresh rate for this video (Settings > System > Display > Delay after change of refresh
+    rate), 0 when it does not change the rate. The film runs under that black: the card's own
+    seconds went by there on a TV that needs the delay."""
+    try:
+        import json
+
+        def get(setting):
+            answer = json.loads(xbmc.executeJSONRPC(json.dumps({
+                'jsonrpc': '2.0', 'id': 1, 'method': 'Settings.GetSettingValue', 'params': {'setting': setting}})))
+            return (answer.get('result') or {}).get('value')
+        if not int(get('videoplayer.adjustrefreshrate') or 0):
+            return 0.0
+        return max(0.0, min(20.0, float(get('videoscreen.delayrefreshchange') or 0) / 10.0))
+    except Exception:
+        return 0.0
+
+
 def _show(token):
     from .ui_preferences import value
     win = xbmcgui.Window(10000)
@@ -555,6 +574,8 @@ def _show(token):
     monitor = xbmc.Monitor()
     shown = False
     try:
+        began = time.time()
+        blank = _blank_after_switch()
         ctx = _ctx()
         if _SHOWN.get('foreign') and monitor.waitForAbort(3):
             return
@@ -563,7 +584,7 @@ def _show(token):
         # once the picture runs: with refresh rate matching the screen is
         # black for the first seconds
         first, waited = None, time.time()
-        while time.time() - waited < 25:
+        while time.time() - waited < 25 + blank:
             if token != _SHOWN['token'] or not player.isPlayingVideo() or monitor.abortRequested():
                 return
             try:
@@ -571,12 +592,13 @@ def _show(token):
             except Exception:
                 at = 0.0
             first = at if first is None or at < first else first
-            if at - first >= 1.5 and not xbmc.getCondVisibility('Player.Paused'):
+            if (at - first >= 1.5 and time.time() - began >= blank + 1.0
+                    and not xbmc.getCondVisibility('Player.Paused')):
                 break
             if monitor.waitForAbort(0.4):
                 return
         else:
-            _note(_SHOWN['key'], 'not shown (the playing time did not move for 25 s)')
+            _note(_SHOWN['key'], 'not shown (the playing time did not move for %d s)' % (25 + blank))
             return
         # Metadata and the fullscreen window may become ready after AVStarted.
         deadline = time.monotonic() + 30.0

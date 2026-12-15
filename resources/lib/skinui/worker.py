@@ -363,7 +363,7 @@ class Worker(object):
             return
         deadline = time.time() + 60.0
         while time.time() < deadline and not self.stopped():
-            if xbmc.getCondVisibility('Window.IsActive(home) + !System.HasModalDialog'):
+            if xbmc.getCondVisibility('Window.IsActive(home) + !System.HasActiveModalDialog'):       # v5.10.671
                 C.log('first run: Accounts and sources')
                 xbmc.executebuiltin('RunPlugin(%s)' % C.url('home_setup', first='1'))
                 return

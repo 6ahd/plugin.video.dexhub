@@ -36,6 +36,52 @@ def _apply(target,C,switch,xbmc):
     if not switch._clear_screen(monitor):return False
     return switch.apply(target,monitor)
 
+_LOOK=('lookandfeel.skincolors','lookandfeel.skintheme')
+
+def _kodi_setting(name,value=None):
+    """Kodi's own setting ``name``: read, or written when ``value`` is given."""
+    import json,xbmc
+    try:
+        if value is None:
+            reply=json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc':'2.0','id':1,'method':'Settings.GetSettingValue','params':{'setting':name}})) or '{}')
+            return str((reply.get('result') or {}).get('value') or '')
+        reply=json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc':'2.0','id':1,'method':'Settings.SetSettingValue','params':{'setting':name,'value':value}})) or '{}')
+        return bool(reply.get('result'))
+    except Exception:
+        return '' if value is None else False
+
+def _dress(monitor,xbmc):
+    """v5.10.671: Dex Hub's skin comes up in the user's font and colour theme at once.
+
+    Kodi puts both back to the skin's defaults whenever the skin changes, and each one set
+    again reloads the skin. They were set by the skin's worker when it found the Home idle:
+    about 20 and 30 seconds after Dex Hub opened, the Home went away and was built again,
+    twice, under the user's hands (box 54, 15 Dec 2026). Set here, before the Home is shown,
+    the two reloads are part of the opening. The worker then finds nothing to do."""
+    done=[]
+    try:
+        from . import interface_fonts as F
+        from .settings_cache import cached_addon
+        addon=cached_addon();kept=addon.getSetting('interface_font_kodi') or ''
+        if not kept and addon.getSetting('interface_font'):
+            kept=F.fontset(addon.getSetting('interface_font'),addon.getSetting('interface_font_scale') or '100',
+                           addon.getSetting('interface_font_weight') or 'normal')
+        if kept and kept!='Default' and F.current_font()=='Default' and F._known(kept) and F.restore_original(kept):
+            done.append('font %s'%kept)
+            if monitor.waitForAbort(1.2):return
+    except Exception as exc:
+        xbmc.log('[DexHub] temporary skin: font not set (%s)'%exc,xbmc.LOGWARNING)
+    try:
+        from . import theme_sync as S
+        setting=S._setting()
+        if (S.skin_colours() in ('','SKINDEFAULT') and setting not in ('0',S.T.DEFAULT_PRESET)
+                and S.T.colour_file(setting) and S.set_skin_colours(setting)):
+            done.append('colours %s'%S.T.colour_file(setting))
+            if monitor.waitForAbort(1.2):return
+    except Exception as exc:
+        xbmc.log('[DexHub] temporary skin: colour theme not set (%s)'%exc,xbmc.LOGWARNING)
+    if done:xbmc.log('[DexHub] temporary skin: set as the skin came up: %s'%', '.join(done),xbmc.LOGINFO)
+
 def initialize_defaults():
     """Upgrade the old saved-off default once, then preserve every user choice."""
     from .settings_cache import cached_addon
@@ -117,6 +163,9 @@ def enter(handle=-1, params=None):
     if missing and home.getProperty(NO_INSTALL):return False
     if not _interface_launch(xbmc,handle,dict(params or {})):return False
     state={'original':switch.current(),'session':uuid.uuid4().hex,'started':time.time()}
+    # v5.10.671: the colour theme and the theme of the user's own skin. Kodi resets both when
+    # the skin changes: back from Dex Hub, their skin was left on its default colours.
+    state['look']=dict((name,_kodi_setting(name)) for name in _LOOK)
     try:
         from .interface_fonts import current_font
         state['font']=current_font()
@@ -136,6 +185,7 @@ def enter(handle=-1, params=None):
             return True
         if _apply(switch.SKIN,C,switch,xbmc):
             home.setProperty(PROP,state['session'])
+            _dress(xbmc.Monitor(),xbmc)
             xbmc.executebuiltin('ActivateWindow(Home)',wait=True)
             return True
         # Preserve recovery information if a partly completed switch took effect.
@@ -161,6 +211,12 @@ def leave():
                 restore_original(state['font'])
             except Exception:
                 pass
+        if target==state['original']:
+            for name in _LOOK:
+                value=str((state.get('look') or {}).get(name) or '')
+                if value and value.upper()!='SKINDEFAULT' and _kodi_setting(name)!=value:
+                    _kodi_setting(name,value)
+                    xbmc.Monitor().waitForAbort(1.0)
         _clear(C,gui)
         xbmc.executebuiltin('ActivateWindow(Home)',wait=True)
         return True

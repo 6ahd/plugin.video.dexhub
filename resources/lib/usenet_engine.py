@@ -171,10 +171,13 @@ class _Engine(object):
             errors_to = open(engine_log_path(), 'wb')
         except Exception:
             pass
+        # v5.10.671: on Windows the engine is a console program: started plainly from Kodi it
+        # opened a black console window over the film (CREATE_NO_WINDOW keeps it out of sight)
+        hidden = {'creationflags': 0x08000000} if os.name == 'nt' else {}
         try:
             try:
                 self.proc = subprocess.Popen([path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                             stderr=errors_to, env=env)
+                                             stderr=errors_to, env=env, **hidden)
             finally:
                 if errors_to is not subprocess.DEVNULL:
                     errors_to.close()           # the engine has its own copy

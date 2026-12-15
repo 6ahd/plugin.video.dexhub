@@ -19,7 +19,7 @@ def ask():
     home = xbmcgui.Window(10000)
     if home.getProperty(_ASKING):
         return None
-    if xbmc.getCondVisibility('System.Platform.TVOS | Player.HasVideo | System.HasModalDialog'):
+    if xbmc.getCondVisibility('System.Platform.TVOS | Player.HasVideo | System.HasActiveModalDialog'):       # v5.10.671
         return None
     try:
         from ..power import appliance      # v5.10.367: Kodi is the system there

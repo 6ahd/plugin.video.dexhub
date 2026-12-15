@@ -731,9 +731,13 @@ class TrailerDirector(object):
         try:
             player = xbmc.Player()
             deadline = time.monotonic() + 2.0
+            monitor = xbmc.Monitor()
             # the play request may still be queued in Kodi; give it a moment
+            # v5.10.671: also when the app is closing (only Kodi stopping ends the wait). The
+            # skin's engine stops when the skin changes, and a trailer still queued in Kodi
+            # was left to play on in the next skin, with nothing to stop it.
             while not player.isPlaying() and time.monotonic() < deadline:
-                if self.app.stop_event.is_set():
+                if monitor.abortRequested():
                     break
                 time.sleep(0.05)
             if player.isPlaying():
@@ -743,7 +747,9 @@ class TrailerDirector(object):
                     current = ''
                 with self._lock:
                     replaced = self._state != 'idle' and self._matches(self._url, url)
-                mine = ((not current and not _dexhub_play_recent()) or self._matches(current, url)
+                closing = self.app.stop_event.is_set()
+                # a closing app stops only what is known to be its trailer
+                mine = ((not current and not closing and not _dexhub_play_recent()) or self._matches(current, url)
                         or _same_alias(current, alias) or (channel and _playing_channel() == channel))
                 if mine and not replaced:
                     player.stop()

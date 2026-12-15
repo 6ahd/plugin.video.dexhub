@@ -570,11 +570,18 @@ class TraktReporter(BaseReporter):
 
     def paused(self, ctx, position_ms):
         self._paused = True
+        # v5.10.671: a pause past the watched mark is no resume point (Trakt refused it as too
+        # far on; now that a pause above 80 % is sent capped, it must not be sent at all)
+        if getattr(self, '_finished_sent', False) or should_mark_watched(
+                position_ms, (ctx or {}).get('duration_ms') or 0):
+            return None
         return trakt.scrobble('pause', ctx, position_ms)
 
     def stopped(self, ctx, position_ms):
         if getattr(self, '_finished_sent', False):
             return None          # already scrobbled as watched at 90 %
+        # between Trakt's 80 % and the watched mark the resume point is saved at 79.9 %
+        # (trakt.pause_position): Trakt refuses a pause from 80 %
         return trakt.scrobble('pause', ctx, position_ms)
 
     def ended(self, ctx, position_ms=0):
@@ -1830,7 +1837,7 @@ class CompanionPlayer(xbmc.Player):
                 try:
                     window = xbmcgui.getCurrentWindowId()
                     dialog = xbmcgui.getCurrentWindowDialogId()
-                    modal = xbmc.getCondVisibility('System.HasModalDialog')
+                    modal = xbmc.getCondVisibility('System.HasActiveModalDialog')
                     busy = xbmc.getCondVisibility('Window.IsActive(busydialog) | '
                                                   'Window.IsActive(busydialognocancel)')
                 except Exception:

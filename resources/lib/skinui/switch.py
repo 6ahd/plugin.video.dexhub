@@ -179,6 +179,13 @@ def busy():
     return bool(since) and time.time() - since < _BUSY_FOR
 
 
+def changing():
+    """v5.10.671: Kodi is changing skin now: the switch, or Dex Hub's temporary skin coming or
+    going (temporary_skin.py). What reloads the skin, starts a trailer or opens the Menu again
+    waits for it to be over."""
+    return busy() or bool(C.prop('dexhub.temporary_skin.busy'))
+
+
 def _notify(message, icon=xbmcgui.NOTIFICATION_INFO, ms=3000):
     try:
         xbmcgui.Dialog().notification(_tr('سكين Dex Hub'), message, icon, ms, sound=False)
@@ -431,6 +438,25 @@ def _clear_screen(monitor):
     return not monitor.waitForAbort(0.6)
 
 
+def _load_over(monitor, limit=45.0):
+    """Kodi is through with the new skin's load. v5.10.671: Kodi asks "keep this
+    skin?" only once the new Home is up, and a heavy Home takes its time (8 s on
+    a busy Mac, the question came 10 s after the switch): the five seconds below
+    were over by then, the switch counted as done, and its own Dialog.Close shut
+    the question, so Kodi went back to the old skin. A builtin posted now runs
+    only when Kodi's main thread is free again, which is inside that question
+    or after a load that asked nothing."""
+    token = '%.3f' % time.time()
+    xbmc.executebuiltin('SetProperty(dexhub.skinswitch.loaded,%s,home)' % token)
+    end = time.time() + limit
+    while time.time() < end:
+        if C.prop('dexhub.skinswitch.loaded') == token:
+            return True
+        if monitor.waitForAbort(0.1):
+            return False
+    return False
+
+
 def apply(target, monitor):
     """Kodi takes the skin ``target``; its questions are answered yes. True
     when the skin is in use and stays (Kodi has not gone back)."""
@@ -456,7 +482,12 @@ def apply(target, monitor):
             return False
         # "keep this change?" comes right after the skin loaded: answered by
         # the watcher. Over once it was answered and nothing is asked for a
-        # moment, or when Kodi asked nothing within five seconds.
+        # moment, or when Kodi asked nothing: two seconds after its load was
+        # over (five when that could not be told).
+        began = time.time()
+        idle = 2.0 if _load_over(monitor) else 5.0
+        if time.time() - began > 5.0:
+            C.log('skin switch: the skin took %.1f s to come up' % (time.time() - began))
         loaded = time.time()
         quiet = time.time()
         while time.time() - loaded < 16.0:
@@ -464,7 +495,7 @@ def apply(target, monitor):
                 quiet = time.time()
             elif answers.clicks and time.time() - quiet > 0.45:
                 break
-            elif not answers.clicks and time.time() - loaded > 5.0:
+            elif not answers.clicks and time.time() - loaded > idle:
                 break
             if monitor.waitForAbort(0.2):
                 return False
