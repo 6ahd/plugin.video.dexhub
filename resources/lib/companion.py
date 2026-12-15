@@ -2007,6 +2007,19 @@ class CompanionPlayer(xbmc.Player):
                 # position; during a switch the captured seconds are authoritative.
                 if seek_to < min_resume and 1.0 < resume_pct < 95.0 and total > 60.0:
                     seek_to = total * resume_pct / 100.0
+                elif not switching and not has_silo_timeline:
+                    # v5.10.670: a position Trakt, Simkl or MDBList gave as a percentage, turned into
+                    # seconds by the runtime they list: the percentage is taken of this stream's own
+                    # length instead (resume_math.py), or a shorter file starts past where it was left
+                    try:
+                        from . import resume_math
+                        if resume_math.from_listed_runtime(target, resume_pct, total):
+                            seek_to = resume_math.on_stream(resume_pct, total)
+                            _monitor('resume-on-stream-length', title=self.ctx.get('title') or '',
+                                     listed_seconds='%.1f' % target, target_seconds='%.1f' % seek_to,
+                                     percent='%.2f' % resume_pct, stream_seconds='%.1f' % total)
+                    except Exception:
+                        pass
                 if total > 0.0:
                     seek_to = min(seek_to, max(0.0, total - 90.0))
                 if seek_to < min_resume:

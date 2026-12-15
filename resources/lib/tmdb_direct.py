@@ -1217,6 +1217,64 @@ def season_episodes(tmdb_id='', imdb_id='', season=0, cached_only=False, languag
     return out
 
 
+def season_air_dates(tmdb_id='', imdb_id='', season=0):
+    """v5.10.670: the day each episode of a season first aired and what it is called,
+    {'2': '2024-02-27', 'name:2': 'Work Experience', 'season': '2024-02-27'} ({} when not known).
+    One request a season, kept a month; for the Usenet check of a series against another of its
+    name (usenet_names.py)."""
+    try:
+        season = int(season or 0)
+    except (TypeError, ValueError):
+        return {}
+    show = _season_show(tmdb_id, imdb_id, False)
+    if not show:
+        return {}
+    cache_key = 'season_air2:%s:%d' % (show, season)
+    out = _cache_get(cache_key)
+    if out is not None:
+        return out
+    if not _api_key():
+        return {}
+    try:
+        data = _request('/tv/%s/season/%d' % (show, season), None, timeout=5, max_attempts=1) or {}
+    except Exception:
+        data = {}
+    out = {}
+    for row in data.get('episodes') or []:
+        if row.get('episode_number') is not None and row.get('air_date'):
+            out[str(row['episode_number'])] = str(row['air_date'])[:10]
+        if row.get('episode_number') is not None and row.get('name'):
+            out['name:%s' % row['episode_number']] = str(row['name']).strip()
+    if data.get('air_date'):
+        out['season'] = str(data['air_date'])[:10]
+    _cache_set(cache_key, out, POSITIVE_TTL if out else NEGATIVE_TTL)
+    return out
+
+
+def tv_namesakes(name, own_tmdb_id=''):
+    """v5.10.670: the other series TMDb lists under exactly this name, [(first year, votes,
+    TMDb id)...], the best known first (usenet_names). One search, kept a week."""
+    import re as _re
+    plain = lambda text: _re.sub(r'[^a-z0-9]+', ' ', str(text or '').lower()).strip()
+    wanted = plain(name)
+    if not wanted or not _api_key():
+        return []
+    cache_key = 'tv_namesakes:%s' % wanted
+    rows = _cache_get(cache_key)
+    if rows is None:
+        try:
+            data = _request('/search/tv', {'query': str(name)}, timeout=5, max_attempts=1) or {}
+        except Exception:
+            data = {}
+        rows = [[str(r.get('id') or ''), str(r.get('first_air_date') or '')[:4], int(r.get('vote_count') or 0)]
+                for r in (data.get('results') or [])
+                if wanted in (plain(r.get('name')), plain(r.get('original_name')))]
+        _cache_set(cache_key, rows, 7 * 86400 if data else NEGATIVE_TTL)
+    own = str(own_tmdb_id or '').strip()
+    return sorted(((year, votes, tid) for tid, year, votes in rows if tid != own and str(year).isdigit()),
+                  key=lambda row: -row[1])
+
+
 def _card_language():
     try:
         from .continue_names import _language

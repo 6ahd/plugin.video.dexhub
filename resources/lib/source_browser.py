@@ -267,9 +267,101 @@ def _bidi_anchor(text):
 _NUVIO_EMOJI = None
 
 
-def _nuvio_text(text, lines=3):
+# ── v5.10.670: a source's languages as flag pictures (tools/src_flags.py draws the strip) ──
+_FLAG_TOKEN = None
+_FLAG_RUN = None
+# a country whose own flag the skin carries (af3/flags/color/language/<name>.png): never a
+# neighbour's, so 🇺🇸 and 🇲🇽 stay as their codes rather than show Britain's and Spain's
+_FLAG_FILE = {'BG': 'bg', 'CZ': 'cs', 'DK': 'da', 'DE': 'de', 'GR': 'el', 'GB': 'en', 'ES': 'es',
+              'EE': 'et', 'IR': 'fa', 'FI': 'fi', 'FO': 'fo', 'FR': 'fr', 'IL': 'he', 'IN': 'hi', 'HR': 'hr',
+              'HU': 'hu', 'AM': 'hy', 'ID': 'id', 'IS': 'is', 'IT': 'it', 'JP': 'ja', 'KZ': 'kk', 'KR': 'ko',
+              'LU': 'lb', 'LT': 'lt', 'LV': 'lv', 'MK': 'mk', 'MY': 'ms', 'NL': 'nl', 'NO': 'no', 'BR': 'pb',
+              'PL': 'pl', 'PT': 'pt', 'RO': 'ro', 'RU': 'ru', 'SK': 'sk', 'SI': 'sl', 'AL': 'sq', 'RS': 'sr',
+              'SE': 'sv', 'TH': 'th', 'TR': 'tr', 'UA': 'uk', 'VN': 'vi', 'CN': 'zh'}
+# Arabic first (the user, 2026-12-14: «السعودية اهم», «هي للعربي وشيل الامارات»): Saudi Arabia's flag
+# is the flag of Arabic. Every Arab country's flag in a description shows it, once (the Emirates'
+# too: no flag of their own here), it leads its group and is never among what "+N" hides.
+_FLAG_ARABIC = ('SA', 'AE', 'EG', 'KW', 'QA', 'BH', 'OM', 'JO', 'LB', 'SY', 'IQ', 'MA', 'DZ', 'TN', 'LY', 'YE',
+                'SD', 'PS')
+_FLAG_BASE = 'special://home/addons/skin.dexhub/media/'
+_FLAG_SEEN = {}
+FLAG_SLOTS = 12
+_FLAG_AUDIO_MAX = 6
+_FLAG_SUB_MAX = 5
+
+
+def _flag_image(code):
+    """The picture of a country's flag, '' when the skin has none (or is not installed)."""
+    if code in _FLAG_ARABIC:
+        rel = 'dexhub/flags/ar.png'
+    elif code in _FLAG_FILE:
+        rel = 'af3/flags/color/language/%s.png' % _FLAG_FILE[code]
+    else:
+        return ''
+    path = _FLAG_BASE + rel
+    if path not in _FLAG_SEEN:
+        try:
+            _FLAG_SEEN[path] = bool(xbmcvfs.exists(path))
+        except Exception:
+            _FLAG_SEEN[path] = False
+    return path if _FLAG_SEEN[path] else ''
+
+
+def _row_flags(raw):
+    """([country codes of the sound], [of the subtitles]) a description writes as flags, in its
+    order. A line's flags are the sound's until a subtitle mark (📝 💬, "Sub", "ترجمة") comes."""
+    global _FLAG_TOKEN
+    import re as _re
+    if _FLAG_TOKEN is None:
+        _FLAG_TOKEN = _re.compile(
+            u'(?P<flag>[\U0001F1E6-\U0001F1FF]{2})|(?P<sub>[\U0001F4DD\U0001F4AC\U0001F524\U0001F521]'
+            u'|(?i:\\bsubs?\\b|\\bsubtitles?\\b|\\bsubbed\\b)|\u062a\u0631\u062c\u0645)'
+            u'|(?P<audio>[\U0001F5E3\U0001F50A\U0001F509\U0001F508\U0001F3A7\U0001F310]'
+            u'|(?i:\\baudio\\b|\\bdub(?:bed)?\\b|\\bmulti\\b))')
+    audio, subs = [], []
+    for line in str(raw or '').replace('\r', '').split('\n'):
+        into = audio
+        for m in _FLAG_TOKEN.finditer(line):
+            if m.group('sub'):
+                into = subs
+            elif m.group('audio'):
+                into = audio
+            else:
+                pair = m.group('flag')
+                code = chr(ord(pair[0]) - 0x1F1E6 + 65) + chr(ord(pair[1]) - 0x1F1E6 + 65)
+                if code not in into:
+                    into.append(code)
+    return audio, subs
+
+
+def _flag_slots(audio, subs):
+    """[(picture, text)...] for the row's strip: the sound's flags, then "CC" and the subtitles'.
+    A country with no picture is its code; what does not fit is "+N"."""
+    def group(codes, most):
+        # Arabic, then the rest as the add-on wrote them
+        codes = sorted(codes, key=lambda c: 0 if c in _FLAG_ARABIC else 1)
+        cells, seen = [], set()
+        for code in codes:
+            img = _flag_image(code)
+            if img and img in seen:
+                continue                             # two Arab countries, one Arabic flag
+            seen.add(img)
+            cells.append((img, '') if img else ('', code))
+        if len(cells) <= most:
+            return cells
+        return cells[:most - 1] + [('', '+%d' % (len(cells) - (most - 1)))]
+    slots = group(audio, _FLAG_AUDIO_MAX if subs else FLAG_SLOTS)
+    if subs:
+        slots.append(('', 'CC'))
+        slots += group(subs, max(2, min(_FLAG_SUB_MAX if audio else FLAG_SLOTS - 1, FLAG_SLOTS - len(slots))))
+    return slots[:FLAG_SLOTS]
+
+
+def _nuvio_text(text, lines=3, flags='codes'):
     """v5.10.301: a stream's own name or description, clean for Kodi's fonts:
-    the pictographs dropped (the TV fonts have none), each line kept."""
+    the pictographs dropped (the TV fonts have none), each line kept.
+    flags (v5.10.670): 'codes' writes a flag as its country code; 'drop' leaves the flags
+    out with what separates them (the row draws them as pictures)."""
     global _NUVIO_EMOJI
     import re as _re
     if _NUVIO_EMOJI is None:
@@ -277,6 +369,11 @@ def _nuvio_text(text, lines=3):
             '[\U0001F000-\U0001FAFF\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D\u20E3\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF]')
     out = []
     for line in str(text or '').replace('\r', '').split('\n'):
+        if flags == 'drop':
+            global _FLAG_RUN
+            if _FLAG_RUN is None:
+                _FLAG_RUN = _re.compile(u'(?:[ \t]*[/|,\u00B7\u2022+&-]?[ \t]*[\U0001F1E6-\U0001F1FF]{2})+')
+            line = _FLAG_RUN.sub(' ', line)
         # v5.10.669: a flag is two letters to a font (🇬🇧 = G B): written as its code, so a
         # languages line reads "GB / ES / FR" instead of the "/ / /" the dropped flags left
         line = _re.sub(u'([\U0001F1E6-\U0001F1FF])([\U0001F1E6-\U0001F1FF])',
@@ -3350,7 +3447,16 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         try:
             _nv_name = _nuvio_text(str(row.get('stream_name_raw') or '').strip() or
                                    row.get('name') or '', lines=2)
-            _nv_desc = _nuvio_text(row.get('stream_desc_raw') or '', lines=8)
+            # v5.10.670: the languages as flag pictures on the pages that draw the strip
+            _flag_slots_now = []
+            if getattr(self, '_flag_strip', False):
+                try:
+                    _fa, _fs = _row_flags(row.get('stream_desc_raw') or '')
+                    _flag_slots_now = _flag_slots(_fa, _fs) if (_fa or _fs) else []
+                except Exception:
+                    _flag_slots_now = []
+            _nv_desc = _nuvio_text(row.get('stream_desc_raw') or '', lines=8,
+                                   flags='drop' if _flag_slots_now else 'codes')
             if _nv_desc.replace('\n', ' ').strip() == _nv_name.replace('\n', ' ').strip():
                 _nv_desc = ''
             if not prism:
@@ -3369,7 +3475,16 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             # layouts' steps are 29 px: sized for 32 px lines and 44
             # characters, a little room to spare on the Mac.
             # Prism's text box is 29 + 58n px, Halo's 29 + 29n.
-            _nv_desc_px = 32 * _nuvio_line_count(_nv_desc, 44)
+            # v5.10.670: the strip of flags stands on the box's last line: one line more
+            _nv_desc_px = 32 * (_nuvio_line_count(_nv_desc, 44) + (1 if _flag_slots_now else 0))
+            if getattr(self, '_flag_strip', False):
+                # one by one (a row is built on a recorder that knows setProperty alone), and only
+                # what there is: a row's item is made new each time with these properties, so a
+                # row without flags gets none and one with three gets four
+                if _flag_slots_now:
+                    li.setProperty('nv_flags', '1')
+                for _n, (_img, _txt) in enumerate(_flag_slots_now):
+                    li.setProperty('nv_fi%d' % (_n + 1) if _img else 'nv_ft%d' % (_n + 1), _img or _txt)
             li.setProperty('nv_fh', str(max(0, min(7, -(-(_nv_desc_px - 29) // 58)))))
             li.setProperty('nv_desc', _nuvio_lines(_nv_desc))
             # v5.10.438: Halo's focused card grows one line (29 px) at a time
@@ -4763,6 +4878,7 @@ def open_sources_window(results, meta, play_mode=MODE_ASK, session_key='', retry
         # the Classic theme, the page of 5.10.441 with its own
         win._halo = skin_xml != 'sources_classic.xml'
         win._prism = skin_xml == 'sources_nuvio.xml'
+        win._flag_strip = skin_xml in ('sources_nuvio.xml', 'sources_halo.xml')      # v5.10.670 (tools/src_flags.py)
         if win._prism:
             win._render_chunk = win._render_limit = 8
             win._append_chunk = 6

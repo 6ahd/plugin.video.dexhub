@@ -260,12 +260,13 @@ def _prowlarr_releases(raw):
         except (TypeError, ValueError):
             days = 0
         age = ('%dd' % days if days < 365 else '%dy' % (days // 365)) if row.get('publishDate') else ''
+        posted = (time.time() - days * 86400) if (row.get('publishDate') and days) else 0     # v5.10.670
         try:
             size = int(row.get('size') or 0)
         except (TypeError, ValueError):
             size = 0
         out.setdefault(str(row.get('indexer') or 'Prowlarr'), []).append(
-            {'title': title, 'link': link, 'size': size, 'age': age, 'password': False})
+            {'title': title, 'link': link, 'size': size, 'age': age, 'password': False, 'posted': posted})
     return out
 
 
@@ -300,7 +301,7 @@ def _recent(provider):
         return False
 
 
-def _merge(into, found, keep=None):
+def _merge(into, found, keep=None, by_name=False):
     added = 0
     for indexer_name, rows in found.items():
         have = into.setdefault(indexer_name, [])
@@ -311,6 +312,8 @@ def _merge(into, found, keep=None):
             key = (row['title'], row['size'])
             if key not in seen:
                 seen.add(key)
+                if by_name:
+                    row['by_name'] = True           # v5.10.670: an episode found by name is checked (usenet_names)
                 have.append(row)
                 added += 1
     return added
@@ -342,12 +345,13 @@ def _run_plan(name, plan, ask, parse, deadline):
             _log('%s did not answer: %s' % (name, exc), xbmc.LOGWARNING)
             return got if any(got.values()) else None
         found = parse(raw)
-        added = _merge(got, found, keep)
+        named = kind == 'search'
+        added = _merge(got, found, keep, named)
         pages = ''
         if any(len(rows) >= 100 for rows in found.values()) and deadline - time.time() > 2:
             try:
                 more, _more_cached = ask(dict(params, offset=100), min(20, deadline - time.time()))
-                extra = _merge(got, parse(more), keep)
+                extra = _merge(got, parse(more), keep, named)
                 added += extra
                 pages = ', +%d on page 2' % extra
             except Exception as exc:
@@ -487,15 +491,16 @@ def _releases(raw):
             size = 0
         if not title or not link.startswith('http'):
             continue
-        age = ''
+        age, posted = '', 0
         stamp = attrs.get('usenetdate') or item.findtext('pubDate') or ''
         try:
             from email.utils import parsedate_to_datetime
-            days = int((time.time() - parsedate_to_datetime(stamp).timestamp()) / 86400)
+            posted = parsedate_to_datetime(stamp).timestamp()          # v5.10.670 (usenet_names)
+            days = int((time.time() - posted) / 86400)
             age = '%dd' % days if days < 365 else '%dy' % (days // 365)
         except Exception:
             pass
-        out.append({'title': title, 'link': link.strip(), 'size': size, 'age': age,
+        out.append({'title': title, 'link': link.strip(), 'size': size, 'age': age, 'posted': posted,
                     'password': attrs.get('password') not in (None, '', '0')})
     return out
 
@@ -596,9 +601,88 @@ def targets(meta, canonical_id, media_type, ids=None, season=None, episode=None)
               '_episode': int(episode) if episodic else None}, str(canonical_id))]
 
 
+def _series_facts(provider, box):
+    """v5.10.670: what tells a series from another of its name (usenet_names.check): its first year,
+    the searched season's, its country, the day the episode aired, and whether an older series of
+    the name is far better known. From TMDb, kept answers mostly; whatever is not known in time
+    simply is not judged by."""
+    # names in Latin letters only: an Arabic title leaves nothing but its digits to compare by
+    facts = {'names': [n for n in dict.fromkeys((provider.get('_titles') or []) + [provider.get('_title') or ''])
+                       if n and re.search(r'[A-Za-z]{2}', str(n))],
+             'season': provider.get('_season'), 'episode': provider.get('_episode'),
+             'first_year': str(provider.get('_year') or '')[:4]}
+    box['facts'] = facts
+    try:
+        from . import tmdb_direct, usenet_names
+        ids = provider.get('_ids') or {}
+        tmdb, imdb = str(ids.get('tmdb_id') or ''), str(ids.get('imdb_id') or '').split(':')[0]
+        meta = tmdb_direct.meta_for(tmdb_id=tmdb, imdb_id=imdb, media_type='series', timeout=5, max_attempts=1) or {}
+        if str(meta.get('year') or '')[:4].isdigit():
+            facts['first_year'] = str(meta['year'])[:4]
+        facts['origin'] = meta.get('country') or ''
+        air = tmdb_direct.season_air_dates(meta.get('tmdb_id') or tmdb, imdb, provider.get('_season'))
+        day = air.get(str(provider.get('_episode'))) or ''
+        if air.get('season') or day:
+            facts['season_year'] = (air.get('season') or day)[:4]
+        import calendar
+        stamp = lambda text: calendar.timegm(time.strptime(text, '%Y-%m-%d'))
+        if day:
+            facts['aired'] = stamp(day)
+        facts['episode_name'] = air.get('name:%s' % provider.get('_episode')) or ''
+        own_name = meta.get('name') or provider.get('_title') or ''
+        namesakes = tmdb_direct.tv_namesakes(own_name, meta.get('tmdb_id') or tmdb)
+        facts['older_dominant'] = usenet_names.older_dominant(
+            facts.get('first_year'), meta.get('vote_count'), [(y, v) for y, v, _i in namesakes])
+        # the two best known other series of the name: their own episode of this number
+        own_votes = float(meta.get('vote_count') or 0)
+        others = []
+        for _year, votes, other_id in namesakes[:2]:
+            theirs = tmdb_direct.season_air_dates(other_id, '', provider.get('_season'))
+            their_day = theirs.get(str(provider.get('_episode'))) or ''
+            if their_day or theirs.get('name:%s' % provider.get('_episode')):
+                others.append({'episode_name': theirs.get('name:%s' % provider.get('_episode')) or '',
+                               'aired': stamp(their_day) if their_day else 0,
+                               'votes_share': (votes / own_votes) if own_votes > 0 else 99.0})
+        facts['others'] = others
+    except Exception as exc:
+        _log('series facts: %s' % exc, xbmc.LOGWARNING)
+
+
+def _series_only(found, provider, facts_thread, box, deadline):
+    """v5.10.670: the releases that are the series asked for (usenet_names.py)."""
+    try:
+        from . import usenet_names
+        facts_thread.join(max(0.0, min(3.0, deadline + 1 - time.time())))
+        facts = dict(box.get('facts') or {})
+        total, kept_total, why, examples = 0, 0, {}, {}
+        out = []
+        for name, releases in list(found):
+            kept, gone = usenet_names.check(releases, facts, examples)
+            total += len(releases)
+            kept_total += len(kept)
+            for reason, count in gone.items():
+                why[reason] = why.get(reason, 0) + count
+            if kept:
+                out.append((name, kept))
+        if total != kept_total:
+            _log('series check: %d of %d releases are %r S%sE%s (%s)%s' % (
+                kept_total, total, provider.get('_title') or '', provider.get('_season'), provider.get('_episode'),
+                ', '.join('%d %s [%s]' % (c, r, examples.get(r, '')) for r, c in sorted(why.items(), key=lambda x: -x[1])),
+                '' if facts_thread.is_alive() is False else '; TMDb had not answered'))
+        return out
+    except Exception as exc:
+        _log('series check failed, nothing left out: %s' % exc, xbmc.LOGWARNING)
+        return found
+
+
 def payload(provider):
     found, workers = [], []
     deadline = time.time() + _BUDGET
+    facts_box, facts_thread = {}, None
+    if provider.get('_season') is not None:
+        facts_thread = threading.Thread(target=_series_facts, args=(provider, facts_box), name='DexHubUsenetFacts')
+        facts_thread.daemon = True
+        facts_thread.start()
     # v5.10.587: the meta a source scan starts with has no date in it, so a recent film was never
     # searched by name: its year from TMDb (one cached call)
     if not provider.get('_year') and provider.get('_season') is None:
@@ -607,7 +691,8 @@ def payload(provider):
             provider['_year'] = tmdb_direct.year_for_imdb((provider.get('_ids') or {}).get('imdb_id'), 'movie')
         except Exception:
             pass
-    _log('searching for %r, year %s' % (provider.get('_title') or '', provider.get('_year') or '-'))
+    _log('searching for %r, year %s%s' % (provider.get('_title') or '', provider.get('_year') or '-',
+                                         (' (%s)' % (provider.get('_ids') or {}).get('imdb_id')) if provider.get('_season') is not None else ''))
     for indexer in config()['indexers']:
         if indexer.get('off'):
             continue
@@ -617,6 +702,8 @@ def payload(provider):
         worker.start()
     for worker in workers:
         worker.join(max(0.0, deadline - time.time()) + 1)
+    if facts_thread is not None and found:
+        found = _series_only(found, provider, facts_thread, facts_box, deadline)
     streams, seen = [], set()
     protected = _t('بكلمة سر', 'password')
     # v5.10.584: the releases of every indexer together, best first: resolution, then size. They

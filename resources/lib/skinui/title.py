@@ -66,6 +66,10 @@ _MEM = {}
 # open page waiting while the service is already making a Trakt request.
 _PROGRESS_REQUESTS = deque(maxlen=1)
 _PROGRESS_TOKEN = 'dhs.tp.progress.token'
+# v5.10.670: the titles whose labels wait for their page to be up (publish_when_up)
+import threading as _threading
+_WAIT_LOCK = _threading.Lock()
+_WAITING = set()
 
 
 _MEM_TITLES = 12             # titles kept in memory (the reused interpreter lives long)
@@ -562,6 +566,45 @@ class HeadlessTitle(object):
     def on_page(self):
         return (xbmc.getCondVisibility('Window.IsVisible(movieinformation)')
                 and xbmc.getInfoLabel('ListItem.Property(dhs.id)') == self.title_id)
+
+    def publish_when_up(self):
+        """v5.10.670: the page's labels, now when the page is up, else the moment it is.
+
+        Since 5.10.667 the labels were published only while the page was already showing this
+        title (publish(page_only=True)). But the request that publishes them is the page's own
+        first list filling: until that list has its items the page has nothing in focus, so
+        nothing tells which title it shows, and the check failed every time a page opened. The
+        labels were dropped and never asked for again: no ratings, no Ratings section, no Play
+        label of its own (the user, 14 Dec 2026: «التصميم الجميل للتقيمات اللي ف صفحة العمل
+        اختفى»). A page that is not up yet is waited for, four seconds at most, off the request
+        (the list is not held back); a page that shows another title ends the wait."""
+        if self.on_page():
+            return self.publish(page_only=True)
+        with _WAIT_LOCK:
+            if self.title_id in _WAITING:
+                return
+            _WAITING.add(self.title_id)
+
+        def later():
+            try:
+                for _ in range(80):
+                    xbmc.sleep(50)
+                    if self.on_page():
+                        self.publish(page_only=True)
+                        C.log('title labels published once the page was up: %s' % self.title_id)
+                        return
+                    shown = xbmc.getInfoLabel('ListItem.Property(dhs.id)')
+                    if shown and shown != self.title_id and xbmc.getCondVisibility('Window.IsVisible(movieinformation)'):
+                        return                      # another title's page
+                    if xbmc.Monitor().abortRequested():
+                        return
+            except Exception as exc:
+                xbmc.log('[DexHub] title labels: %s' % exc, xbmc.LOGWARNING)
+            finally:
+                with _WAIT_LOCK:
+                    _WAITING.discard(self.title_id)
+        import threading
+        threading.Thread(target=later, name='DexHubTitleLabels').start()
 
     def publish_seed(self):
         """Show the card and local resume while the title lists are loading."""
@@ -1073,7 +1116,7 @@ def listing(action, params, handle):
     if action == 'skin_seasons':
         content = 'seasons'
         out = title.season_items()
-        title.publish(page_only=True)
+        title.publish_when_up()
     elif action == 'skin_episodes':
         content = 'episodes'
         number = _int(params.get('season'), -1)
@@ -1083,7 +1126,7 @@ def listing(action, params, handle):
             out = title.episode_items(number)
             title.save()        # a season read from TMDb now is kept
         if not title.seasons:
-            title.publish(page_only=True)
+            title.publish_when_up()
     elif action == 'skin_cast':
         content = 'actors'
         for person in title.cast:
@@ -1096,7 +1139,7 @@ def listing(action, params, handle):
                         'folder': bool(target), 'art': {'thumb': person.get('thumb') or '', 'icon': 'DefaultActor.png'},
                         'props': {'dhs.click': 'run' if page else '', 'dhs.target': page}})
         if not title.series:
-            title.publish(page_only=True)
+            title.publish_when_up()
     elif action == 'skin_related':
         content = 'movies'
         ctx = RW.Context('all')
