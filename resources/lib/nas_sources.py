@@ -123,6 +123,32 @@ def _named_by(found_shares):
     return max(names, key=lambda n: (names.count(n), -names.index(n))) if names else ''
 
 
+def _save_shares(rows):
+    data = dict(_read('nas.json', {}) or {})       # v5.10.550: keeps 'ignored' with the shares
+    data['shares'] = rows
+    _write('nas.json', data)
+
+
+def _ignored():
+    return set((_read('nas.json', {}) or {}).get('ignored') or [])
+
+
+def _ignore(share_id):
+    data = dict(_read('nas.json', {}) or {})
+    data['ignored'] = sorted(set(data.get('ignored') or []) | {share_id})
+    _write('nas.json', data)
+
+
+def _index():
+    return _read('nas_index.json', {}) or {}
+
+
+def is_set_up():
+    return bool(shares())
+
+
+# ── Addresses ────────────────────────────────────────────────────────────
+
 def _with_login(root, user, password):
     """smb://host/share/ with the sign-in written into it, as Kodi reads it."""
     if not user or '://' not in root:
