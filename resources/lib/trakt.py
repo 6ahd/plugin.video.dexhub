@@ -359,6 +359,14 @@ def _progress(ctx, position_ms):
 # so another device goes on from just before; this device keeps its own, exact row
 # (import_progress leaves it alone, see _own_capped_pause).
 PAUSE_MAX = 79.9
+# v5.10.673: from here a pause or a stop is sent as the watched mark, as TMDb Helper and Nuvio
+# do (companion.TraktReporter); the cap above stays for any other caller of a pause
+WATCHED_FROM = 80.0
+
+
+def counts_watched(ctx, position_ms):
+    """Trakt counts this position a watch (its own 80 % bar)."""
+    return _progress(ctx or {}, position_ms) >= WATCHED_FROM
 
 
 def pause_position(ctx, position_ms):
@@ -542,19 +550,53 @@ def _scrobble_refused(exc, action=''):
         xbmc.log('[DexHub] trakt scrobble failed (%s): HTTP %d %s' % (action or '?', code, said), xbmc.LOGWARNING)
 
 
+# v5.10.673: why the last scrobble went or did not go. A box whose Trakt was never linked (or
+# whose link was lost) sent nothing and wrote nothing: its log had no line about Trakt at all,
+# and the page after the film simply left Trakt out, so "Trakt does not sync" could not be told
+# from "Trakt is not linked on this device".
+_LAST_SCROBBLE = {'state': '', 'at': 0.0}
+_UNLINKED_PROP = 'dexhub.trakt.unlinked_said'
+
+
+def _scrobble_state(state):
+    _LAST_SCROBBLE.update(state=state, at=time.time())
+    return None
+
+
+def last_scrobble(within=30.0):
+    """The last scrobble's outcome when it is fresh: 'ok', 'has' (Trakt had it already), 'failed',
+    'paused:auth' / 'paused:rate', 'unlinked', 'off', 'small' (under 1 %), 'noids'; else ''."""
+    return _LAST_SCROBBLE['state'] if time.time() - _LAST_SCROBBLE['at'] <= within else ''
+
+
+def _say_unlinked(why):
+    """Once per Kodi run, in the normal log."""
+    try:
+        home = _home_window()
+        if home.getProperty(_UNLINKED_PROP):
+            return
+        home.setProperty(_UNLINKED_PROP, '1')
+    except Exception:
+        pass
+    xbmc.log('[DexHub] trakt: not linked on this device (%s): nothing is sent to Trakt until it is '
+             'linked in Dex Hub\'s settings' % why, xbmc.LOGINFO)
+
+
 def scrobble(action, ctx, position_ms=0):
     """Safe scrobble — never raises into the player."""
     if not (enabled() and scrobble_enabled()):
-        return None
-    if scrobble_paused_reason():
-        return None
+        return _scrobble_state('off')
+    paused = scrobble_paused_reason()
+    if paused:
+        return _scrobble_state('paused:' + paused)
     try:
         data = _ensure_auth()
     except Exception as exc:
-        xbmc.log('[DexHub] trakt scrobble skipped (not auth): %s' % exc, xbmc.LOGDEBUG)
-        return None
+        _say_unlinked(exc)
+        return _scrobble_state('unlinked')
     if not data.get('access_token'):
-        return None
+        _say_unlinked('no saved link')
+        return _scrobble_state('unlinked')
     try:
         if str(action or '').lower() == 'pause':
             position_ms = pause_position(ctx, position_ms)
@@ -563,18 +605,21 @@ def scrobble(action, ctx, position_ms=0):
         # stops near the start: Trakt refuses a pause or stop below 1 percent
         # (v5.10.143, GitHub issue #3). DexHub already stores local progress.
         if str(action or '').lower() in ('stop', 'pause') and progress < 1.0:
-            return None
+            return _scrobble_state('small')
         payload = _scrobble_payload(ctx or {}, position_ms)
         ids = ((payload.get('movie') or payload.get('show') or {}).get('ids') or {})
         if not ids:
-            return None
-        return _scrobble_post(action, payload)
+            return _scrobble_state('noids')
+        result = _scrobble_post(action, payload)
+        _scrobble_state('ok' if result is not None else 'failed')
+        return result
     except urllib.error.HTTPError as exc:
         _scrobble_refused(exc, action)
-        return None
+        code = int(getattr(exc, 'code', 0) or 0)
+        return _scrobble_state('has' if code == 409 else ('paused:auth' if code in (401, 403) else 'failed'))
     except Exception as exc:
         xbmc.log('[DexHub] trakt scrobble failed: %s' % exc, xbmc.LOGWARNING)
-        return None
+        return _scrobble_state('failed')
 
 
 def _canonical_from_ids(ids, fallback_title=''):

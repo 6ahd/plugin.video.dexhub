@@ -124,6 +124,20 @@ def capture(path):
 
 
 # ------------------------------------------------------------------ at stop
+def _trakt_unsaved():
+    """v5.10.673: Trakt gave no answer for this stop. A linked Trakt that refused it or could not
+    be reached is shown as not saved (it was left out, so the page looked as if Trakt had never
+    been meant); one that had the watch already is saved; an unlinked one stays out."""
+    try:
+        from . import trakt
+        state = trakt.last_scrobble()
+    except Exception:
+        state = ''
+    if state == 'has':
+        return 'ok'
+    return 'fail' if state == 'failed' or state.startswith('paused') else 'skip'
+
+
 def note(reporters, results, ctx, position_ms, ended=False):
     """companion.MultiReporter: the services this stop went to, and their answers."""
     try:
@@ -138,6 +152,8 @@ def note(reporters, results, ctx, position_ms, ended=False):
                 if name in ('Nuvio', 'Simkl'):
                     # queued pushes: progress_push's worker says how they went
                     _status[name] = 'wait' if result else _status.get(name, 'skip')
+                elif name == 'Trakt' and result in (None, False):
+                    _status[name] = _trakt_unsaved()
                 else:
                     _status[name] = 'ok' if result not in (None, False) else 'skip'
             for name in [n for n, s in _status.items() if s == 'skip']:

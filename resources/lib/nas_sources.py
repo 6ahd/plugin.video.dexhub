@@ -96,49 +96,32 @@ def _protocol(share):
     return root.split('://', 1)[0].lower() if '://' in root else 'local'
 
 
+_BRANDS = {'smb': 'SMB', 'nfs': 'NFS', 'ftp': 'FTP', 'ftps': 'FTP', 'sftp': 'SFTP', 'dav': 'WebDAV', 'davs': 'WebDAV'}
+
+
 def brand(share=None):
-    """SMB, NFS or NAS: the name the user knows the source by (v5.10.554).
+    """The name the user knows a source by: its folder's own kind (v5.10.554, v5.10.673).
 
-    The user linked SMB shares and the search said "NAS". One share is named
-    by its own protocol; the whole source by the one its shares share, and
-    NAS only when they mix (or are local folders)."""
+    One share is named by what it is: SMB, NFS (FTP, WebDAV...) by its address; a folder of this
+    device, a disk or a USB stick is "My files"; a mounted path taken from Kodi's video sources
+    is NAS (CoreELEC and LibreELEC mount a NAS as a folder). The whole source takes the name its
+    shares have in common, and NAS only while they differ: v5.10.673, a file played from an SMB
+    share read "NAS" because another kind of folder was set up beside it (the user: «ابيه بنوع
+    المجلد»); payload() now names the provider by the folder its matches are in."""
     if share is not None:
-        return {'smb': 'SMB', 'nfs': 'NFS'}.get(_protocol(share), 'NAS')
-    kinds = set(_protocol(s) for s in shares())
-    if kinds == {'smb'}:
-        return 'SMB'
-    if kinds == {'nfs'}:
-        return 'NFS'
-    if kinds == {'local'}:
-        return _t('ملفاتي', 'My files')       # v5.10.661: the Downloads page's folders and disks
-    return 'NAS'
+        kind = _protocol(share)
+        if kind == 'local':
+            return 'NAS' if share.get('from') == 'kodi' else _t('ملفاتي', 'My files')
+        return _BRANDS.get(kind, 'NAS')
+    kinds = set(brand(s) for s in shares())
+    return kinds.pop() if len(kinds) == 1 else 'NAS'
 
 
-def _save_shares(rows):
-    data = dict(_read('nas.json', {}) or {})       # v5.10.550: keeps 'ignored' with the shares
-    data['shares'] = rows
-    _write('nas.json', data)
+def _named_by(found_shares):
+    """The provider's name for these matches: the kind most of them are in (the first on a tie)."""
+    names = [brand(s) for s in found_shares]
+    return max(names, key=lambda n: (names.count(n), -names.index(n))) if names else ''
 
-
-def _ignored():
-    return set((_read('nas.json', {}) or {}).get('ignored') or [])
-
-
-def _ignore(share_id):
-    data = dict(_read('nas.json', {}) or {})
-    data['ignored'] = sorted(set(data.get('ignored') or []) | {share_id})
-    _write('nas.json', data)
-
-
-def _index():
-    return _read('nas_index.json', {}) or {}
-
-
-def is_set_up():
-    return bool(shares())
-
-
-# ── Addresses ────────────────────────────────────────────────────────────
 
 def _with_login(root, user, password):
     """smb://host/share/ with the sign-in written into it, as Kodi reads it."""
@@ -582,11 +565,12 @@ def payload(provider):
     if not found and ids.get('tmdb_id'):
         found = _by_tmdb(files, str(ids.get('tmdb_id')), names, season, episode)
     by_id = {s['id']: s for s in shares()}
-    streams = []
+    streams, matched = [], []
     for row in found:
         share = by_id.get(row.get('sh'))
         if not share:
             continue
+        matched.append(share)
         disc = bool(row.get('disc'))
         quality = row.get('q') or (_disc_quality(row) if disc else 'SD')
         # v5.10.554: a full disc reads as Blu-ray like every other source
@@ -597,7 +581,7 @@ def payload(provider):
                               'BDMV' if str(row.get('p') or '').lower().endswith('index.bdmv') else 'ISO')
         facts = ' · '.join(x for x in (kind, _size_label(row.get('s')), share.get('name')) if x)
         where = share.get('host') or ''
-        if not where or '/' in where:
+        if not where or '/' in where or where == 'local':
             where = share.get('name') or ''
         stream = {'name': '[COLOR %s]%s[/COLOR] %s\n%s' % (COLOR, brand(share), where, quality.replace('P', 'p')),
                   'title': '%s\n%s' % (row.get('f') or '', facts),
@@ -606,7 +590,12 @@ def payload(provider):
         if row.get('s'):
             stream['behaviorHints']['videoSize'] = int(row['s'])
         streams.append(stream)
-    _log('%d match(es) for %s' % (len(streams), provider.get('_title') or imdb or '?'))
+    # v5.10.673: the provider is named by the folder these files are in (SMB, NFS, My files), so
+    # the play, its saved progress and the page after it say where the file really is
+    named = _named_by(matched)
+    if named:
+        provider['name'] = named
+    _log('%d match(es) for %s%s' % (len(streams), provider.get('_title') or imdb or '?', ' (%s)' % named if named else ''))
     return {'streams': streams}
 
 

@@ -555,12 +555,28 @@ class TraktReporter(BaseReporter):
     def started(self, ctx, position_ms=0):
         return self._start(ctx, position_ms)
 
+    def _finish(self, ctx, position_ms):
+        """The watched mark (a stop scrobble). Its answer is kept: the page after the film
+        shows Trakt ticked for a watch that was sent earlier in the same playback."""
+        result = trakt.scrobble('stop', ctx, position_ms)
+        self._finished_sent = True
+        if result is not None:
+            self._finished_ok = True
+            self._finished_result = result
+        return result
+
+    def _finished(self, ctx, position_ms):
+        """After the watched mark went out: its answer, or one more try when it failed."""
+        if getattr(self, '_finished_ok', False):
+            return getattr(self, '_finished_result', None)
+        return self._finish(ctx, position_ms)
+
     def progress(self, ctx, position_ms):
         # v5.10.206: watched the moment 90 % is crossed (a stop scrobble);
         # Trakt answers a second stop for the same title with 409, so the
         # stop at the real end is harmless
         if _push_watched_once(self, 'trakt', ctx, position_ms,
-                              lambda: trakt.scrobble('stop', ctx, position_ms)):
+                              lambda: self._finish(ctx, position_ms)):
             return None
         if getattr(self, '_finished_sent', False):
             return None
@@ -568,24 +584,32 @@ class TraktReporter(BaseReporter):
             return self._start(ctx, position_ms)     # a resume, or the periodic refresh
         return None
 
+    # v5.10.673: Trakt's own bar is 80 %: from there it keeps no resume point (a pause is
+    # refused) and a stop is a watch. TMDb Helper and Nuvio send a stop for every pause and
+    # stop, so a title left at its credits (85 %) was watched with them and still "in
+    # progress" from Dex Hub, whose mark stayed at 90 % (5.10.671 saved it at 79.9 %; viewers
+    # said Trakt still did not sync). A pause or a stop from 80 % is now the watched mark here
+    # too; below it, a resume point as before. While the video runs the mark still goes out
+    # at 90 % (above), so nothing is counted watched under the viewer's eyes at 80 %.
     def paused(self, ctx, position_ms):
         self._paused = True
-        # v5.10.671: a pause past the watched mark is no resume point (Trakt refused it as too
-        # far on; now that a pause above 80 % is sent capped, it must not be sent at all)
-        if getattr(self, '_finished_sent', False) or should_mark_watched(
-                position_ms, (ctx or {}).get('duration_ms') or 0):
+        if getattr(self, '_finished_sent', False):
             return None
+        if trakt.counts_watched(ctx, position_ms):
+            return self._finish(ctx, position_ms)
         return trakt.scrobble('pause', ctx, position_ms)
 
     def stopped(self, ctx, position_ms):
         if getattr(self, '_finished_sent', False):
-            return None          # already scrobbled as watched at 90 %
-        # between Trakt's 80 % and the watched mark the resume point is saved at 79.9 %
-        # (trakt.pause_position): Trakt refuses a pause from 80 %
+            return self._finished(ctx, position_ms)
+        if trakt.counts_watched(ctx, position_ms):
+            return self._finish(ctx, position_ms)
         return trakt.scrobble('pause', ctx, position_ms)
 
     def ended(self, ctx, position_ms=0):
-        return trakt.scrobble('stop', ctx, position_ms)
+        if getattr(self, '_finished_sent', False):
+            return self._finished(ctx, position_ms)
+        return self._finish(ctx, position_ms)
 
 
 class SimklReporter(BaseReporter):
