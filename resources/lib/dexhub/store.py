@@ -34,7 +34,30 @@ def _read_json(path, default):
 
 
 def _write_json(path, value):
+    if os.fspath(path) == os.fspath(PROVIDERS_PATH):
+        # v5.10.675: this device's addresses for home-network add-ons are taken off again
+        # (provider_hosts): providers.json keeps the addresses it was given
+        try:
+            from .. import provider_hosts as _hosts
+            value = _hosts.unapply(value)
+        except Exception:
+            pass
     _atomic_write_json(path, value)
+
+
+_APPLIED = {'key': None, 'rows': None}
+
+
+def _with_hosts(rows):
+    """v5.10.675: the providers with this device's addresses for home-network add-ons."""
+    try:
+        from .. import provider_hosts as _hosts
+        key = (id(rows), _hosts._MAP['at'], tuple(sorted(_hosts.load().items())))
+        if _APPLIED['key'] != key:
+            _APPLIED['key'], _APPLIED['rows'] = key, _hosts.apply(rows)
+        return list(_APPLIED['rows'])
+    except Exception:
+        return list(rows)
 
 
 def _invalidate_providers_cache(rows=None):
@@ -54,11 +77,11 @@ def list_providers():
     global _PROVIDERS_CACHE, _PROVIDERS_MTIME
     mtime = _file_mtime(PROVIDERS_PATH)
     if _PROVIDERS_CACHE is not None and mtime == _PROVIDERS_MTIME:
-        return list(_PROVIDERS_CACHE)
+        return _with_hosts(_PROVIDERS_CACHE)
     rows = _read_json(PROVIDERS_PATH, [])
     _PROVIDERS_CACHE = rows
     _PROVIDERS_MTIME = mtime
-    return list(rows)
+    return _with_hosts(rows)
 
 
 @_scope.bound

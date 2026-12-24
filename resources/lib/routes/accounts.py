@@ -83,6 +83,40 @@ def direction(addon):
     return 'both'
 
 
+def _blocked_count():
+    try:
+        from resources.lib.dexhub import nuvio_stremio_sync as sync
+        return str(len(sync.nuvio_blocked()))
+    except Exception:
+        return '0'
+
+
+def nuvio_block_addons(tr):
+    """v5.10.675: pick the add-ons Dex Hub keeps off Nuvio (never pushed to the account)."""
+    import xbmcgui
+    from resources.lib.dexhub import nuvio_stremio_sync as sync
+    from resources.lib.dexhub import store
+    rows = [r for r in (store.list_providers() or []) if (r.get('manifest_url') or '').lower().startswith(('http://', 'https://'))]
+    if not rows:
+        xbmcgui.Dialog().ok('Dex Hub', tr('لا توجد إضافات مثبتة.'))
+        return False
+    blocked = sync.nuvio_blocked()
+    labels, pre = [], []
+    for i, r in enumerate(rows):
+        url = r.get('manifest_url') or ''
+        host = url.split('://', 1)[-1].split('/', 1)[0]
+        labels.append('%s  [COLOR 80FFFFFF]%s[/COLOR]' % (r.get('name') or host, host))
+        if sync._addon_key(url) in blocked:
+            pre.append(i)
+    picked = xbmcgui.Dialog().multiselect(tr('إضافات ما ترفع لـ Nuvio'), labels, preselect=pre)
+    if picked is None:
+        return False
+    sync.set_nuvio_blocked([rows[i].get('manifest_url') for i in picked])
+    xbmcgui.Dialog().notification(
+        'Dex Hub', tr('%d إضافة ما ترفع لـ Nuvio') % len(picked), xbmcgui.NOTIFICATION_INFO, 3500)
+    return True
+
+
 def sync_options(addon, tr, setting):
     """Small front door for the adaptive account-sync policy."""
     import xbmcgui
@@ -105,10 +139,14 @@ def sync_options(addon, tr, setting):
                 tr('فترة السحب'),
                 (tr('%d دقيقة') % interval) if interval > 0 else tr('موقوفة')),
             tr('مزامنة الآن'),
+            '%s:  [B]%s[/B]' % (tr('إضافات ما ترفع لـ Nuvio'), _blocked_count()),
         ]
         choice = xbmcgui.Dialog().select(tr('إعدادات المزامنة'), rows)
         if choice < 0:
             return
+        if choice == 3:
+            nuvio_block_addons(tr)
+            continue
         if choice == 0:
             # v5.4.1: continuous is selectable again. This dialog wrote
             # cloud_sync_continuous='false' on EVERY pass, so the setting

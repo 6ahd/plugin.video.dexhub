@@ -65,6 +65,10 @@ def tick():
                     _state['stamp']=None;return False
             except (ValueError,TypeError):return False
             return restore_original(kept)
+    if font.startswith('User-') and not _state.get('plot'):
+        _state['plot']=True
+        from .font_catalog import refit_current
+        refit_current(font)
     if font!=kept:
         addon.setSetting('interface_font_kodi',font)
         from .settings_cache import invalidate

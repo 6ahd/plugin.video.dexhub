@@ -2158,6 +2158,13 @@ def enrich(tab, row_id, limit=ENRICH_ITEMS, stop=None, batch=6):
         props = item.get('props') or {}
         retry_due = bool((src.get('auto_retry_at') and time.time() >= src['auto_retry_at'])
                          or metadata_due)
+        # v5.10.675: a story in another language than the metadata language is looked up again
+        # (an item saved from another device or source kept its Arabic story under English)
+        if not retry_due and ctx.language and src.get('enrich_wrong_lang') != language_key:
+            from ..homeui.window import plot_in_other_language
+            if plot_in_other_language((item.get('info') or {}).get('plot') or '', ctx.language):
+                retry_due = True
+                src['enrich_wrong_lang'] = language_key       # once per language: no loop when TMDb has none
         if (props.get('kind') != 'work' or (not retry_due and
                 (src.get('enriched') == language_key or src.get('enrich_failed') == language_key))):
             continue
@@ -2166,6 +2173,8 @@ def enrich(tab, row_id, limit=ENRICH_ITEMS, stop=None, batch=6):
                 'imdb_id': src.get('imdb_id') or '', 'tmdb_id': src.get('tmdb_id') or '',
                 'studios': src.get('studios') or [],
                 'plot': (item.get('info') or {}).get('plot') or '',
+                'season': (item.get('info') or {}).get('season') or '',
+                'episode': (item.get('info') or {}).get('episode') or '',
                 'genres': list((item.get('info') or {}).get('genres') or []),
                 'duration': (item.get('info') or {}).get('duration') or 0,
                 'rating': (item.get('info') or {}).get('rating') or 0,

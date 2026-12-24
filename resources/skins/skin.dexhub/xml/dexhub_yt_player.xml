@@ -1,0 +1,358 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- v5.10.675: written by tools/yt_player_xml.py. YouTube's own player over the playing video. -->
+<window>
+ <defaultcontrol always="true">400</defaultcontrol>
+ <coordinates>
+  <system>1</system>
+  <width>1920</width>
+  <height>1080</height>
+ </coordinates>
+ <animation effect="fade" start="0" end="100" time="220">WindowOpen</animation>
+ <animation effect="fade" start="100" end="0" time="200">WindowClose</animation>
+ <controls>
+  <!-- the top: the video's title, and channel · views · when -->
+  <control type="group">
+   <animation effect="slide" start="0,-60" end="0,0" time="260" tween="cubic" easing="out">WindowOpen</animation>
+   <control type="image">
+    <left>0</left><top>0</top><width>1920</width><height>360</height>
+    <texture colordiffuse="E6000000">special://home/addons/plugin.video.dexhub/resources/media/homeui/grad_top.png</texture>
+   </control>
+   <control type="label">
+    <left>96</left><top>88</top><width>1728</width><height>70</height>
+    <font>af3_font_head_bold</font><align>left</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor><shadowcolor>B3000000</shadowcolor>
+    <scroll>false</scroll>
+    <label>[B]$INFO[Window.Property(osd.title)][/B]</label>
+   </control>
+   <control type="label">
+    <left>96</left><top>158</top><width>1728</width><height>44</height>
+    <font>af3_font_main</font><align>left</align><aligny>center</aligny><textcolor>D9FFFFFF</textcolor><shadowcolor>B3000000</shadowcolor>
+    <label>$INFO[Window.Property(osd.sub)]</label>
+   </control>
+  </control>
+  <!-- the bottom: darker towards the edge, darker still with the videos up next -->
+  <control type="image">
+   <left>0</left><top>380</top><width>1920</width><height>700</height>
+   <texture colordiffuse="F2000000">special://home/addons/plugin.video.dexhub/resources/media/homeui/grad_bottom.png</texture>
+  </control>
+  <control type="image">
+   <left>0</left><top>200</top><width>1920</width><height>880</height>
+   <texture colordiffuse="B3000000">special://home/addons/plugin.video.dexhub/resources/media/homeui/grad_bottom.png</texture>
+   <visible>!String.IsEmpty(Window.Property(osd.row))</visible>
+   <animation effect="fade" time="240">Visible</animation>
+   <animation effect="fade" time="200">Hidden</animation>
+  </control>
+  <control type="group" id="600">
+   <animation effect="slide" start="0,80" end="0,0" time="280" tween="cubic" easing="out">WindowOpen</animation>
+   <animation effect="slide" start="0,0" end="0,-300" time="300" tween="cubic" easing="out" condition="!String.IsEmpty(Window.Property(osd.row))">Conditional</animation>
+   <!-- the time played at the left, the length at the right, the chapter (or the jump) between -->
+   <control type="label">
+    <left>96</left><top>662</top><width>400</width><height>40</height>
+    <font>af3_font_main_bold</font><align>left</align><aligny>center</aligny><textcolor>E6FFFFFF</textcolor>
+    <label>$INFO[Window.Property(osd.time)]</label>
+   </control>
+   <control type="label">
+    <left>1424</left><top>662</top><width>400</width><height>40</height>
+    <font>af3_font_main_bold</font><align>right</align><aligny>center</aligny><textcolor>E6FFFFFF</textcolor>
+    <label>$INFO[Window.Property(osd.total)]</label>
+   </control>
+   <control type="label">
+    <left>560</left><top>662</top><width>800</width><height>40</height>
+    <font>af3_font_main</font><align>center</align><aligny>center</aligny><textcolor>CCFFFFFF</textcolor>
+    <label>$INFO[Window.Property(osd.seek)]$INFO[Window(Home).Property(dhs.yt.chapter)]</label>
+   </control>
+   <!-- the bar: what is buffered, what has played (white), SponsorBlock's parts, the chapters' starts -->
+   <control type="button" id="300">
+    <left>96</left><top>697</top><width>1728</width><height>40</height>
+    <texturefocus />
+    <texturenofocus />
+    <label></label>
+    <onup>300</onup>
+    <ondown>400</ondown>
+    <onleft>300</onleft>
+    <onright>300</onright>
+   </control>
+   <control type="group">
+    <animation effect="zoom" start="100,100" end="100,170" center="auto" time="160" condition="Control.HasFocus(300)">Conditional</animation>
+    <control type="image">
+     <left>96</left><top>714</top><width>1728</width><height>6</height>
+     <texture colordiffuse="40FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</texture>
+    </control>
+    <control type="progress">
+     <left>96</left><top>714</top><width>1728</width><height>6</height>
+     <texturebg />
+     <midtexture colordiffuse="40FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</midtexture>
+     <info>Player.ProgressCache</info>
+    </control>
+    <control type="image" id="303">
+     <left>96</left><top>714</top><width>1</width><height>6</height>
+     <texture colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</texture>
+    </control>
+    <control type="ranges">
+     <left>96</left><top>714</top><width>1728</width><height>6</height>
+     <texturebg />
+     <midtexture colordiffuse="E600D400">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</midtexture>
+     <info>Window(Home).Property(dhs.yt.sb)</info>
+    </control>
+    <control type="ranges">
+     <left>96</left><top>714</top><width>1728</width><height>6</height>
+     <texturebg />
+     <midtexture colordiffuse="E6000000">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</midtexture>
+     <info>Window(Home).Property(dhs.yt.chapters)</info>
+    </control>
+   </control>
+   <control type="image" id="310">
+    <left>96</left><top>708</top><width>18</width><height>18</height>
+    <texture colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture>
+    <visible>false</visible>
+   </control>
+   <control type="image" id="311">
+    <left>96</left><top>702</top><width>30</width><height>30</height>
+    <texture colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture>
+    <visible>Control.HasFocus(300)</visible>
+   </control>
+   <!-- the channel's picture, at the left of Description and Subscribe -->
+   <control type="image" id="330">
+    <left>96</left><top>753</top><width>72</width><height>72</height>
+    <aspectratio>scale</aspectratio>
+    <texture background="true" diffuse="special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png">$INFO[Window.Property(osd.avatar)]</texture>
+    <visible>!String.IsEmpty(Window.Property(osd.avatar))</visible>
+   </control>
+   <!-- the picture is a button: the channel's page (the video in the mini player) -->
+   <control type="button" id="331">
+    <left>92</left><top>749</top><width>80</width><height>80</height>
+    <texturefocus colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/ring_circle.png</texturefocus>
+    <texturenofocus />
+    <label></label>
+    <onup>300</onup>
+    <ondown>500</ondown>
+    <onleft>331</onleft>
+    <onright>401</onright>
+    <visible>!String.IsEmpty(Window.Property(osd.avatar))</visible>
+   </control>
+   <!-- the capsules behind 402 and 403 (homeui/youtube_player.py sizes them) -->
+   <control type="image" id="432">
+    <left>0</left><top>753</top><width>10</width><height>72</height>
+    <texture border="32" colordiffuse="26FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texture>
+   </control>
+   <control type="image" id="433">
+    <left>0</left><top>753</top><width>10</width><height>72</height>
+    <texture border="32" colordiffuse="26FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texture>
+   </control>
+   <!-- the buttons (homeui/youtube_player.py fills and places them: what each does is its property "do") -->
+   <control type="list" id="401">
+    <left>0</left><top>753</top><width>212</width><height>72</height>
+    <orientation>horizontal</orientation>
+    <scrolltime>0</scrolltime>
+    <onup>300</onup>
+    <ondown>500</ondown>
+    <onleft>331</onleft>
+    <onright>400</onright>
+    <itemlayout width="212" height="72">
+     <control type="image"><left>0</left><top>0</top><width>196</width><height>72</height><texture border="32" colordiffuse="33FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texture></control>
+     <control type="label"><left>14</left><top>0</top><width>168</width><height>72</height><font>af3_font_main_bold</font><align>center</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor><label>$INFO[ListItem.Label]</label></control>
+    </itemlayout>
+    <focusedlayout width="212" height="72">
+     <control type="image"><left>0</left><top>0</top><width>196</width><height>72</height><texture border="32" colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texture><visible>Control.HasFocus(401)</visible></control>
+     <control type="label"><left>14</left><top>0</top><width>168</width><height>72</height><font>af3_font_main_bold</font><align>center</align><aligny>center</aligny><textcolor>FF0F0F0F</textcolor><label>$INFO[ListItem.Label]</label><visible>Control.HasFocus(401)</visible></control>
+     <control type="image"><left>0</left><top>0</top><width>196</width><height>72</height><texture border="32" colordiffuse="33FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texture><visible>!Control.HasFocus(401)</visible></control>
+     <control type="label"><left>14</left><top>0</top><width>168</width><height>72</height><font>af3_font_main_bold</font><align>center</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor><label>$INFO[ListItem.Label]</label><visible>!Control.HasFocus(401)</visible></control>
+    </focusedlayout>
+   </control>
+   <control type="list" id="400">
+    <left>0</left><top>741</top><width>112</width><height>96</height>
+    <orientation>horizontal</orientation>
+    <scrolltime>0</scrolltime>
+    <onup>300</onup>
+    <ondown>500</ondown>
+    <onleft>401</onleft>
+    <onright>402</onright>
+    <itemlayout width="112" height="96">
+     <control type="image"><left>20</left><top>12</top><width>72</width><height>72</height><texture colordiffuse="26FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>String.IsEmpty(ListItem.Property(big))</visible></control>
+     <control type="image"><left>41</left><top>33</top><width>30</width><height>30</height><aspectratio>keep</aspectratio><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Icon]</texture><visible>String.IsEmpty(ListItem.Property(big))</visible></control>
+     <control type="image"><left>8</left><top>0</top><width>96</width><height>96</height><texture colordiffuse="26FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>!String.IsEmpty(ListItem.Property(big))</visible></control>
+     <control type="image"><left>36</left><top>28</top><width>40</width><height>40</height><aspectratio>keep</aspectratio><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Icon]</texture><visible>!String.IsEmpty(ListItem.Property(big))</visible></control>
+    </itemlayout>
+    <focusedlayout width="112" height="96">
+     <control type="image"><left>20</left><top>12</top><width>72</width><height>72</height><texture colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>String.IsEmpty(ListItem.Property(big)) + Control.HasFocus(400)</visible></control>
+     <control type="image"><left>41</left><top>33</top><width>30</width><height>30</height><aspectratio>keep</aspectratio><texture colordiffuse="FF0F0F0F">$INFO[ListItem.Icon]</texture><visible>String.IsEmpty(ListItem.Property(big)) + Control.HasFocus(400)</visible></control>
+     <control type="image"><left>20</left><top>12</top><width>72</width><height>72</height><texture colordiffuse="26FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>String.IsEmpty(ListItem.Property(big)) + !Control.HasFocus(400)</visible></control>
+     <control type="image"><left>41</left><top>33</top><width>30</width><height>30</height><aspectratio>keep</aspectratio><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Icon]</texture><visible>String.IsEmpty(ListItem.Property(big)) + !Control.HasFocus(400)</visible></control>
+     <control type="image"><left>8</left><top>0</top><width>96</width><height>96</height><texture colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>!String.IsEmpty(ListItem.Property(big)) + Control.HasFocus(400)</visible></control>
+     <control type="image"><left>36</left><top>28</top><width>40</width><height>40</height><aspectratio>keep</aspectratio><texture colordiffuse="FF0F0F0F">$INFO[ListItem.Icon]</texture><visible>!String.IsEmpty(ListItem.Property(big)) + Control.HasFocus(400)</visible></control>
+     <control type="image"><left>8</left><top>0</top><width>96</width><height>96</height><texture colordiffuse="26FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>!String.IsEmpty(ListItem.Property(big)) + !Control.HasFocus(400)</visible></control>
+     <control type="image"><left>36</left><top>28</top><width>40</width><height>40</height><aspectratio>keep</aspectratio><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Icon]</texture><visible>!String.IsEmpty(ListItem.Property(big)) + !Control.HasFocus(400)</visible></control>
+    </focusedlayout>
+   </control>
+   <control type="label" id="420">
+    <left>0</left><top>0</top><width>400</width><height>34</height>
+    <font>af3_font_mini_bold</font><align>center</align><aligny>center</aligny><textcolor>E6FFFFFF</textcolor>
+    <label>$INFO[Container(400).ListItem.Label]</label>
+    <visible>Control.HasFocus(400)</visible>
+    <animation effect="slide" end="112,0" time="0" condition="Integer.IsEqual(Container(400).Position,1)">Conditional</animation>
+    <animation effect="slide" end="224,0" time="0" condition="Integer.IsEqual(Container(400).Position,2)">Conditional</animation>
+    <animation effect="slide" end="336,0" time="0" condition="Integer.IsEqual(Container(400).Position,3)">Conditional</animation>
+    <animation effect="slide" end="448,0" time="0" condition="Integer.IsEqual(Container(400).Position,4)">Conditional</animation>
+    <animation effect="slide" end="560,0" time="0" condition="Integer.IsEqual(Container(400).Position,5)">Conditional</animation>
+    <animation effect="slide" end="672,0" time="0" condition="Integer.IsEqual(Container(400).Position,6)">Conditional</animation>
+    <animation effect="slide" end="784,0" time="0" condition="Integer.IsEqual(Container(400).Position,7)">Conditional</animation>
+   </control>
+   <control type="list" id="402">
+    <left>0</left><top>753</top><width>64</width><height>72</height>
+    <orientation>horizontal</orientation>
+    <scrolltime>0</scrolltime>
+    <onup>300</onup>
+    <ondown>500</ondown>
+    <onleft>400</onleft>
+    <onright>403</onright>
+    <itemlayout width="64" height="72">
+     <control type="image"><left>2</left><top>6</top><width>60</width><height>60</height><texture colordiffuse="00FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>true</visible></control>
+     <control type="image"><left>15</left><top>19</top><width>34</width><height>34</height><aspectratio>keep</aspectratio><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Icon]</texture><visible>true</visible></control>
+    </itemlayout>
+    <focusedlayout width="64" height="72">
+     <control type="image"><left>2</left><top>6</top><width>60</width><height>60</height><texture colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>true + Control.HasFocus(402)</visible></control>
+     <control type="image"><left>15</left><top>19</top><width>34</width><height>34</height><aspectratio>keep</aspectratio><texture colordiffuse="FF0F0F0F">$INFO[ListItem.Icon]</texture><visible>true + Control.HasFocus(402)</visible></control>
+     <control type="image"><left>2</left><top>6</top><width>60</width><height>60</height><texture colordiffuse="00FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>true + !Control.HasFocus(402)</visible></control>
+     <control type="image"><left>15</left><top>19</top><width>34</width><height>34</height><aspectratio>keep</aspectratio><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Icon]</texture><visible>true + !Control.HasFocus(402)</visible></control>
+    </focusedlayout>
+   </control>
+   <control type="label" id="422">
+    <left>0</left><top>0</top><width>400</width><height>34</height>
+    <font>af3_font_mini_bold</font><align>center</align><aligny>center</aligny><textcolor>E6FFFFFF</textcolor>
+    <label>$INFO[Container(402).ListItem.Label]</label>
+    <visible>Control.HasFocus(402)</visible>
+    <animation effect="slide" end="64,0" time="0" condition="Integer.IsEqual(Container(402).Position,1)">Conditional</animation>
+    <animation effect="slide" end="128,0" time="0" condition="Integer.IsEqual(Container(402).Position,2)">Conditional</animation>
+    <animation effect="slide" end="192,0" time="0" condition="Integer.IsEqual(Container(402).Position,3)">Conditional</animation>
+    <animation effect="slide" end="256,0" time="0" condition="Integer.IsEqual(Container(402).Position,4)">Conditional</animation>
+    <animation effect="slide" end="320,0" time="0" condition="Integer.IsEqual(Container(402).Position,5)">Conditional</animation>
+    <animation effect="slide" end="384,0" time="0" condition="Integer.IsEqual(Container(402).Position,6)">Conditional</animation>
+    <animation effect="slide" end="448,0" time="0" condition="Integer.IsEqual(Container(402).Position,7)">Conditional</animation>
+   </control>
+   <control type="list" id="403">
+    <left>0</left><top>753</top><width>64</width><height>72</height>
+    <orientation>horizontal</orientation>
+    <scrolltime>0</scrolltime>
+    <onup>300</onup>
+    <ondown>500</ondown>
+    <onleft>402</onleft>
+    <onright>403</onright>
+    <itemlayout width="64" height="72">
+     <control type="image"><left>2</left><top>6</top><width>60</width><height>60</height><texture colordiffuse="00FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>true</visible></control>
+     <control type="image"><left>15</left><top>19</top><width>34</width><height>34</height><aspectratio>keep</aspectratio><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Icon]</texture><visible>true</visible></control>
+    </itemlayout>
+    <focusedlayout width="64" height="72">
+     <control type="image"><left>2</left><top>6</top><width>60</width><height>60</height><texture colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>true + Control.HasFocus(403)</visible></control>
+     <control type="image"><left>15</left><top>19</top><width>34</width><height>34</height><aspectratio>keep</aspectratio><texture colordiffuse="FF0F0F0F">$INFO[ListItem.Icon]</texture><visible>true + Control.HasFocus(403)</visible></control>
+     <control type="image"><left>2</left><top>6</top><width>60</width><height>60</height><texture colordiffuse="00FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png</texture><visible>true + !Control.HasFocus(403)</visible></control>
+     <control type="image"><left>15</left><top>19</top><width>34</width><height>34</height><aspectratio>keep</aspectratio><texture colordiffuse="FFFFFFFF">$INFO[ListItem.Icon]</texture><visible>true + !Control.HasFocus(403)</visible></control>
+    </focusedlayout>
+   </control>
+   <control type="label" id="423">
+    <left>0</left><top>0</top><width>400</width><height>34</height>
+    <font>af3_font_mini_bold</font><align>center</align><aligny>center</aligny><textcolor>E6FFFFFF</textcolor>
+    <label>$INFO[Container(403).ListItem.Label]</label>
+    <visible>Control.HasFocus(403)</visible>
+    <animation effect="slide" end="64,0" time="0" condition="Integer.IsEqual(Container(403).Position,1)">Conditional</animation>
+    <animation effect="slide" end="128,0" time="0" condition="Integer.IsEqual(Container(403).Position,2)">Conditional</animation>
+    <animation effect="slide" end="192,0" time="0" condition="Integer.IsEqual(Container(403).Position,3)">Conditional</animation>
+    <animation effect="slide" end="256,0" time="0" condition="Integer.IsEqual(Container(403).Position,4)">Conditional</animation>
+    <animation effect="slide" end="320,0" time="0" condition="Integer.IsEqual(Container(403).Position,5)">Conditional</animation>
+    <animation effect="slide" end="384,0" time="0" condition="Integer.IsEqual(Container(403).Position,6)">Conditional</animation>
+    <animation effect="slide" end="448,0" time="0" condition="Integer.IsEqual(Container(403).Position,7)">Conditional</animation>
+   </control>
+   <!-- up next: its tops under the buttons, all of it with Down -->
+   <control type="label">
+    <left>96</left><top>914</top><width>1728</width><height>44</height>
+    <font>af3_font_main_bold</font><align>left</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor>
+    <label>$INFO[Window.Property(osd.nexthead)]</label>
+    <visible>Integer.IsGreater(Container(500).NumItems,0) + !String.IsEmpty(Window.Property(osd.row))</visible>
+    <animation effect="fade" time="200">Visible</animation>
+   </control>
+   <control type="list" id="500">
+    <left>90</left><top>885</top><width>1740</width><height>440</height>
+    <orientation>horizontal</orientation>
+    <scrolltime tween="cubic" easing="out">220</scrolltime>
+    <onup>400</onup>
+    <ondown>500</ondown>
+    <itemlayout width="564" height="440">
+     <control type="group">
+      <left>0</left><top>12</top>
+     <control type="image">
+      <left>0</left><top>0</top><width>528</width><height>297</height>
+      <texture border="16" colordiffuse="FF1A1A1A">special://home/addons/plugin.video.dexhub/resources/media/homeui/skip_rect.png</texture>
+     </control>
+     <control type="image">
+      <left>0</left><top>0</top><width>528</width><height>297</height>
+      <aspectratio scalediffuse="false">scale</aspectratio>
+      <texture background="true" diffuse="special://home/addons/plugin.video.dexhub/resources/media/homeui/dw_mask_440x248.png">$INFO[ListItem.Art(thumb)]</texture>
+     </control>
+     <control type="image">
+      <left>408</left><top>253</top><width>110</width><height>34</height>
+      <texture border="16" colordiffuse="D9000000">special://home/addons/plugin.video.dexhub/resources/media/homeui/skip_rect.png</texture>
+      <visible>!String.IsEmpty(ListItem.Property(length))</visible>
+     </control>
+     <control type="label">
+      <left>408</left><top>253</top><width>110</width><height>34</height>
+      <font>af3_font_tiny</font><align>center</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor>
+      <label>$INFO[ListItem.Property(length)]</label>
+      <visible>!String.IsEmpty(ListItem.Property(length))</visible>
+     </control>
+     <control type="label">
+      <left>4</left><top>309</top><width>520</width><height>72</height>
+      <font>af3_font_mini_bold</font><align>left</align><aligny>top</aligny><textcolor>FFFFFFFF</textcolor>
+      <wrapmultiline>true</wrapmultiline>
+      <label>$INFO[ListItem.Label]</label>
+     </control>
+     <control type="label">
+      <left>4</left><top>383</top><width>520</width><height>32</height>
+      <font>af3_font_tiny</font><align>left</align><aligny>center</aligny><textcolor>99FFFFFF</textcolor>
+      <label>$INFO[ListItem.Label2]</label>
+     </control>
+     </control>
+    </itemlayout>
+    <focusedlayout width="564" height="440">
+     <control type="group">
+      <left>0</left><top>12</top>
+      <animation effect="zoom" start="100" end="105" time="200" tween="cubic" easing="out" center="264,148" condition="Control.HasFocus(500)">Conditional</animation>
+      <control type="image">
+       <left>-6</left><top>-6</top><width>540</width><height>309</height>
+       <texture border="16" colordiffuse="FFFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/skip_rect.png</texture>
+       <visible>Control.HasFocus(500)</visible>
+      </control>
+     <control type="image">
+      <left>0</left><top>0</top><width>528</width><height>297</height>
+      <texture border="16" colordiffuse="FF1A1A1A">special://home/addons/plugin.video.dexhub/resources/media/homeui/skip_rect.png</texture>
+     </control>
+     <control type="image">
+      <left>0</left><top>0</top><width>528</width><height>297</height>
+      <aspectratio scalediffuse="false">scale</aspectratio>
+      <texture background="true" diffuse="special://home/addons/plugin.video.dexhub/resources/media/homeui/dw_mask_440x248.png">$INFO[ListItem.Art(thumb)]</texture>
+     </control>
+     <control type="image">
+      <left>408</left><top>253</top><width>110</width><height>34</height>
+      <texture border="16" colordiffuse="D9000000">special://home/addons/plugin.video.dexhub/resources/media/homeui/skip_rect.png</texture>
+      <visible>!String.IsEmpty(ListItem.Property(length))</visible>
+     </control>
+     <control type="label">
+      <left>408</left><top>253</top><width>110</width><height>34</height>
+      <font>af3_font_tiny</font><align>center</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor>
+      <label>$INFO[ListItem.Property(length)]</label>
+      <visible>!String.IsEmpty(ListItem.Property(length))</visible>
+     </control>
+     <control type="label">
+      <left>4</left><top>309</top><width>520</width><height>72</height>
+      <font>af3_font_mini_bold</font><align>left</align><aligny>top</aligny><textcolor>FFFFFFFF</textcolor>
+      <wrapmultiline>true</wrapmultiline>
+      <label>$INFO[ListItem.Label]</label>
+     </control>
+     <control type="label">
+      <left>4</left><top>383</top><width>520</width><height>32</height>
+      <font>af3_font_tiny</font><align>left</align><aligny>center</aligny><textcolor>99FFFFFF</textcolor>
+      <label>$INFO[ListItem.Label2]</label>
+     </control>
+     </control>
+    </focusedlayout>
+   </control>
+  </control>
+ </controls>
+</window>

@@ -64,14 +64,15 @@ CONTENT = '''<?xml version="1.0" encoding="UTF-8"?>
   <FullscreenVideo>
     <keyboard>
       <backspace>FullScreen</backspace>
-      <backspace mod="longpress">FullScreen</backspace>
+      <backspace mod="longpress">RunPlugin(plugin://plugin.video.dexhub/?action=long_back)</backspace>
       <browser_back>FullScreen</browser_back>
-      <browser_back mod="longpress">FullScreen</browser_back>
+      <browser_back mod="longpress">RunPlugin(plugin://plugin.video.dexhub/?action=long_back)</browser_back>
       <escape>FullScreen</escape>
-      <escape mod="longpress">FullScreen</escape>
+      <escape mod="longpress">RunPlugin(plugin://plugin.video.dexhub/?action=long_back)</escape>
     </keyboard>
     <remote>
       <back>FullScreen</back>
+      <back mod="longpress">RunPlugin(plugin://plugin.video.dexhub/?action=long_back)</back>
     </remote>
     <joystick profile="game.controller.default">
       <b>FullScreen</b>
@@ -106,6 +107,17 @@ CONTENT = '''<?xml version="1.0" encoding="UTF-8"?>
       <button id="6">Back</button>
     </customcontroller>
   </VideoOSD>
+  <!-- v5.10.675: Back held: out of YouTube to the Home (homeui/long_back.py); elsewhere Back as before -->
+  <global>
+    <keyboard>
+      <backspace mod="longpress">RunPlugin(plugin://plugin.video.dexhub/?action=long_back)</backspace>
+      <browser_back mod="longpress">RunPlugin(plugin://plugin.video.dexhub/?action=long_back)</browser_back>
+      <escape mod="longpress">RunPlugin(plugin://plugin.video.dexhub/?action=long_back)</escape>
+    </keyboard>
+    <remote>
+      <back mod="longpress">RunPlugin(plugin://plugin.video.dexhub/?action=long_back)</back>
+    </remote>
+  </global>
   <!-- A disc in its menus (Kodi's VideoMenu) gets the arrows and OK; held OK opens the player's bar,
        which Kodi's own map gives only to a Menu key many remotes lack. -->
   <VideoMenu>

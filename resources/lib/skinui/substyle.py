@@ -401,7 +401,11 @@ NO_ARABIC = ('LeagueSpartan-ExtraBold.ttf', 'NotoMono-Regular.ttf', 'dexhub_font
              'subtitle_noto_sans_devanagari_bold.ttf', 'subtitle_noto_sans_devanagari_semibold.ttf',
              'subtitle_noto_sans_bengali_bold.ttf', 'subtitle_noto_sans_bengali_semibold.ttf',
              'subtitle_noto_sans_tamil_bold.ttf', 'subtitle_noto_sans_tamil_semibold.ttf', 'subtitle_roboto_variable.ttf')
-_MARK = '.dexhub-fonts-v4'
+# v5.10.675: v5 - the copy read special://skin/fonts/, which is another skin's folder when the service
+# starts before Dex Hub's skin is on (a new box starts in Estuary): it copied nothing and still left its
+# mark, so the box never got the fonts (the user's LibreELEC box: none of the interface faces in its
+# subtitle font list). It reads skin.dexhub's own folder now and leaves the mark only once it has them.
+_MARK = '.dexhub-fonts-v5'
 
 
 def _user_fonts():
@@ -427,8 +431,12 @@ def install_fonts():
             return 0
         if os.path.exists(os.path.join(target, _MARK)):
             return 0
-        skin = xbmcvfs.translatePath('special://skin/fonts/')
-        if not os.path.isdir(skin):
+        try:
+            import xbmcaddon
+            skin = os.path.join(xbmcaddon.Addon('skin.dexhub').getAddonInfo('path'), 'fonts')
+        except Exception:
+            skin = xbmcvfs.translatePath('special://home/addons/skin.dexhub/fonts/')
+        if not os.path.isdir(skin) or not any(os.path.isfile(os.path.join(skin, name)) for name in FONTS):
             return 0
         os.makedirs(target, exist_ok=True)
         copied = 0

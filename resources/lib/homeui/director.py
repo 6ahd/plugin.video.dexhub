@@ -69,6 +69,8 @@ import time
 import xbmc
 import xbmcgui
 
+from . import quiet_stop
+
 HOME = 10000
 # v5.10.189: set while a preview in a window opens: skin.dexhub 3.27.3 draws
 # nothing in Kodi's busy dialog then (Kodi opens it with every playback start
@@ -752,7 +754,7 @@ class TrailerDirector(object):
                 mine = ((not current and not closing and not _dexhub_play_recent()) or self._matches(current, url)
                         or _same_alias(current, alias) or (channel and _playing_channel() == channel))
                 if mine and not replaced:
-                    player.stop()
+                    quiet_stop.stop(player, wait=0)   # v5.10.675: Player.stop() froze Kodi on a YouTube trailer
                     deadline = time.monotonic() + 3.0
                     while player.isPlaying() and time.monotonic() < deadline:
                         time.sleep(0.05)
@@ -778,7 +780,7 @@ class TrailerDirector(object):
                     current = ''
                 # never stop playback that is not this preview
                 if (not current and not _dexhub_play_recent()) or self._is_ours():
-                    player.stop()
+                    quiet_stop.stop(player, wait=0)
                     deadline = time.monotonic() + 2.5
                     while time.monotonic() < deadline and player.isPlaying():
                         time.sleep(0.04)

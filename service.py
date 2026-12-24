@@ -1048,6 +1048,32 @@ if __name__ == '__main__':
     else:
         xbmc.log('[DexHub] Lightweight Mode — poster proxy skipped', xbmc.LOGINFO)
     _boot_step('poster proxy')
+    # v5.10.675: add-ons on the home network found where they answer now (provider_hosts)
+    try:
+        from resources.lib import provider_hosts as _provider_hosts
+        _provider_hosts.check_async()
+    except Exception as exc:
+        xbmc.log('[DexHub] provider hosts not started: %s' % exc, xbmc.LOGWARNING)
+    # v5.10.675: the power menu's Reboot to Windows / BIOS on a PC with both (power.publish)
+    try:
+        from resources.lib import power as _power
+        _power.publish()
+        from resources.lib import power_menu as _power_menu
+        _power_menu.publish()
+    except Exception as exc:
+        xbmc.log('[DexHub] power rows not published: %s' % exc, xbmc.LOGWARNING)
+    # v5.10.675: a live channel's outside commentator woven into its stream (commentary_mux)
+    try:
+        from resources.lib import commentary_mux as _commentary_mux
+        _commentary_mux.start()
+    except Exception as exc:
+        xbmc.log('[DexHub] commentary not started: %s' % exc, xbmc.LOGWARNING)
+    # v5.10.675: YouTube video lists served from Kodi's temp folder (see youtube_lists)
+    try:
+        from resources.lib import youtube_lists as _youtube_lists
+        _youtube_lists.start()
+    except Exception as exc:
+        xbmc.log('[DexHub] youtube lists not started: %s' % exc, xbmc.LOGWARNING)
 
     # v5.10.571: whole Blu-ray discs from a Debrid account, served to Kodi's disc reader (127.0.0.1 only)
     try:
@@ -1580,6 +1606,16 @@ if __name__ == '__main__':
         try:
             from resources.lib import poster_proxy as _poster_proxy
             _poster_proxy.stop()
+        except Exception:
+            pass
+        try:
+            from resources.lib import youtube_lists as _youtube_lists
+            _youtube_lists.stop()
+        except Exception:
+            pass
+        try:
+            from resources.lib import commentary_mux as _commentary_mux
+            _commentary_mux.stop()
         except Exception:
             pass
         # v5.10.586: the disc server's thread outlived the service and Kodi hung as it closed

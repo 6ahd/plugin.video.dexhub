@@ -564,24 +564,23 @@ def refresh_schedule(force=False):
 
 
 def _kicker(tab, got):
+    """The short line over the panel's title. v5.10.675: short enough for its 236 px (the user's
+    box showed "23 TITLES · 23 TO ..." and "19 UPCOMING EPIS..."); the rest is in the list."""
     n = _int(got.get('count'))
     if tab == 'monitored':
-        return _t('%d عمل · OK لإدارة المراقبة', '%d TITLES · OK TO MANAGE') % n
+        return _t('%d عمل', '%d TITLES') % n
     if tab == 'saved':
-        line = _t('%d عمل', '%d TITLES') % n
-        if _int(got.get('resume')):
-            line += '  ·  ' + _t('%d للإكمال', '%d TO RESUME') % _int(got.get('resume'))
-        return line
+        resume = _int(got.get('resume'))
+        if resume:
+            return _t('%d عمل · %d للإكمال', '%d · %d TO RESUME') % (n, resume)
+        return _t('%d عمل', '%d TITLES') % n
     if tab == 'friends':
         if got.get('linked') is False:
             return _t('اربط Trakt', 'LINK TRAKT')
         people = _int(got.get('people'))
-        return (_t('%d عمل · من %d شخص تتابعه', '%d TITLES · FROM %d PEOPLE YOU FOLLOW') % (n, people)
+        return (_t('%d عمل · %d شخص', '%d TITLES · %d PEOPLE') % (n, people)
                 if n else _t('ما فيه نشاط جديد', 'NOTHING NEW'))
     if tab == 'schedule':
-        eps = _int(got.get('eps'))
-        if n and eps == n:
-            return _t('%d حلقة قادمة', '%d UPCOMING EPISODES') % n
         return _t('%d قادم', '%d UPCOMING') % n if n else _t('لا شيء قادم', 'NOTHING COMING UP')
     return _t('%d جديد', '%d NEW') % n if n else _t('لا جديد اليوم', 'NOTHING NEW TODAY')
 

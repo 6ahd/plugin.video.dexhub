@@ -728,6 +728,31 @@ class App(object):
                     pass
 
 
+_LOADED_AT = {}
+
+
+def _fresh(module):
+    """*module* again when its file changed since this process loaded it (an update while Kodi
+    ran), else as it is."""
+    try:
+        path = getattr(module, '__file__', '') or ''
+        changed = os.path.getmtime(path)
+        seen = _LOADED_AT.get(module.__name__)
+        if seen is None:
+            # when it was loaded: its compiled copy is written then (newer than the file)
+            cached = getattr(module, '__cached__', '') or ''
+            seen = os.path.getmtime(cached) if cached and os.path.exists(cached) else changed
+            _LOADED_AT[module.__name__] = seen
+        if changed > seen:
+            import importlib
+            module = importlib.reload(module)
+            _LOADED_AT[module.__name__] = changed
+            _log('%s: the newer file loaded' % module.__name__.rsplit('.', 1)[-1])
+    except Exception:
+        _log('fresh %s:\n%s' % (getattr(module, '__name__', '?'), traceback.format_exc()))
+    return module
+
+
 def _running_windows():
     """(root id, top id) of a live Dex Hub Home in another invocation, or None."""
     try:
@@ -1155,8 +1180,12 @@ def _run_page(page, params):
         elif page == 'discover':
             app.open_discover()
         elif page == 'youtube':
-            from .youtube_page import open_youtube
-            open_youtube(app)
+            # v5.10.675: the Home's process lives as long as Kodi, so a newer YouTube page or
+            # player (an update while Kodi ran) was not used until Kodi restarted (box 64)
+            from . import youtube_page, youtube_player
+            _fresh(youtube_player)
+            youtube_page = _fresh(youtube_page)
+            youtube_page.open_youtube(app)
         elif page == 'dexworld':
             from .dexworld_page import open_dexworld
             open_dexworld(app)

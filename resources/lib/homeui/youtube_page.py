@@ -35,6 +35,9 @@ from .. import youtube_feed as Y
 from .. import lazy_tb as traceback
 from .discover_page import A_BACK, A_LEFT, A_RIGHT, A_UP, A_DOWN, A_CONTEXT, A_MENU, _item
 from .sport_page import take_focus
+from . import quiet_stop
+from . import long_back
+from .long_back import ACTIVE, LEAVE
 
 SLOTS = 28
 CHIPS = 120                # 5.10.564: the side rail (youtube_feed.rail()), as the YouTube TV app's
@@ -80,7 +83,8 @@ def _card(item, in_channel=False):
                len=item.get('length') or '', live=_t('مباشر', 'LIVE') if item.get('live') else '',
                avatar='' if in_channel else (item.get('avatar') or ''),
                count=(item.get('count') or '').split(' ')[0] if item['kind'] == 'playlist' else '',
-               listword=_t('فيديو', 'videos') if item['kind'] == 'playlist' else '')
+               listword=_t('فيديو', 'videos') if item['kind'] == 'playlist' else '',
+               vid=item.get('id') if item['kind'] == 'video' else '')
     if item.get('total') and item.get('pos'):
         li.setProperty('pct', '1')
         try:
@@ -111,6 +115,13 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
         self._logo = ''
         self._root = ''
         self._move_timer = None
+        self._rtl_rows = set()    # 5.10.675: rows shown right to left (their items reversed)
+        self._pv = {'id': '', 'timer': None, 'stop': None, 'url': ''}     # the focused card's preview
+        try:
+            from .. import youtube_extras
+            self._xcfg = youtube_extras.settings()
+        except Exception:
+            self._xcfg = {}
 
     # ---------------------------------------------------------- lifecycle
     def onInit(self):
@@ -138,6 +149,62 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
         self._chips()
         self._render()
         self._later(self._ready)
+        self._mini_show()
+        self._later(self._leave_watch)
+
+    def _leave_watch(self):
+        """v5.10.675: Back held (homeui/long_back): out of YouTube to the Home, however deep the page is."""
+        home = xbmcgui.Window(10000)
+        monitor = xbmc.Monitor()
+        while not self._closing and not monitor.abortRequested():
+            if home.getProperty(LEAVE):
+                home.clearProperty(LEAVE)
+                self.state['leave'] = True
+                self.next_play = None
+                self.close_window()
+                return
+            monitor.waitForAbort(0.15)
+
+    # ---------------------------------------------------------- 5.10.675: the mini player
+    def _mini_show(self):
+        """Back from a video left it playing in a corner of the page (tools/yt_mini_xml.py), as the
+        YouTube app does: Back here brings it full screen again, Stop closes it."""
+        mini = self.state.get('mini')
+        if not mini:
+            return
+        if not xbmc.Player().isPlayingVideo():
+            self.state.pop('mini', None)
+            return
+        self.setProperty('yt.mini.title', mini.get('title') or '')
+        self.setProperty('yt.mini.hint', _t('رجوع: ملء الشاشة   ·   ■ إيقاف', 'Back: full screen   ·   ■ Stop'))
+        self.setProperty('yt.mini', '1')
+
+        def watch():
+            monitor = xbmc.Monitor()
+            while not self._closing and not monitor.abortRequested():
+                try:
+                    playing = xbmc.Player().isPlayingVideo()
+                except RuntimeError:
+                    playing = False
+                if not playing:
+                    self.clearProperty('yt.mini')
+                    self.state.pop('mini', None)
+                    return
+                monitor.waitForAbort(0.5)
+        self._later(watch)
+
+    def _mini_full(self):
+        """Back on the page while the mini player plays: the video full screen again."""
+        if not self.getProperty('yt.mini') or not self.state.get('mini'):
+            return False
+        try:
+            if not xbmc.Player().isPlayingVideo():
+                return False
+        except RuntimeError:
+            return False
+        self.next_play = 'mini_full'
+        self.close_window()
+        return True
 
     def _ready(self):
         """The official add-on set up out of sight, and whether YouTube is linked.
@@ -207,8 +274,108 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
         self._threads = [t for t in self._threads if t.is_alive()] + [thread]
         thread.start()
 
+    # ---------------------------------------------------------- 5.10.675: the focused card's preview
+    def _pv_schedule(self, item):
+        """The video plays inside its card when the remote rests on it (TizenTube's preview):
+        after 3 s, 40 s at most, with sound; moving on stops it."""
+        pv = self._pv
+        if pv['timer'] is not None:
+            pv['timer'].cancel()
+            pv['timer'] = None
+        vid = item.get('id') if item and item.get('kind') == 'video' and not item.get('live') else ''
+        self._prep_schedule(vid, (item or {}).get('title') or '')
+        if vid and vid == pv['id']:
+            return
+        self._pv_stop()
+        if not vid or not self._xcfg.get('previews', True) or not Y.addon_ready(install=False):
+            return
+        if xbmc.Player().isPlaying():
+            return                      # music or something else plays: left alone
+        pv['timer'] = threading.Timer(3.0, self._pv_start, args=(vid, item.get('title') or ''))
+        pv['timer'].daemon = True
+        pv['timer'].start()
+
+    def _prep_schedule(self, vid, title):
+        """v5.10.675: the card the remote rests on (1.2 s) looked up out of sight, so pressing it
+        starts the video at once instead of after YouTube's answer."""
+        timer = getattr(self, '_prep_timer', None)
+        if timer is not None:
+            timer.cancel()
+        self._prep_timer = None
+        if not vid or self._closing or Y.prepared_entry(vid):
+            return
+        from .. import profile_scope
+        timer = threading.Timer(1.2, profile_scope.capture(self._prep_run), args=(vid, title))
+        timer.daemon = True
+        self._prep_timer = timer
+        timer.start()
+
+    def _prep_run(self, vid, title):
+        if self._closing:
+            return
+        _n, item, _pos = self._card_at(self.getFocusId())
+        if not item or item.get('id') != vid:
+            return
+        try:
+            Y.prepare(vid, title)
+        except Exception:
+            xbmc.log('[DexHub] youtube prepare:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
+
+    def _pv_start(self, vid, title):
+        from .. import profile_scope
+        if self._closing:
+            return
+        _n, item, _pos = self._card_at(self.getFocusId())
+        if not item or item.get('id') != vid:
+            return
+        stream = Y.trailer_stream(vid, title)
+        _n, item, _pos = self._card_at(self.getFocusId())
+        if not stream or self._closing or not item or item.get('id') != vid:
+            return
+        li = xbmcgui.ListItem(title, path=stream['url'], offscreen=True)
+        for k, v in (stream.get('props') or {}).items():
+            li.setProperty(k, v)
+        li.setProperty('dexhub.trailer', '1')
+        li.setMimeType(stream.get('mime') or 'video/mp4')
+        li.setContentLookup(False)
+        player = xbmc.Player()
+        self._pv.update(id=vid, url=stream['url'])
+        player.play(stream['url'], li, windowed=True)
+        for _wait in range(40):
+            if self._pv['id'] != vid or self._closing:
+                return
+            if player.isPlayingVideo():
+                break
+            xbmc.sleep(250)
+        if self._pv['id'] == vid and not self._closing:
+            self.setProperty('yt.pv', vid)
+            stop = threading.Timer(40.0, lambda: self._pv['id'] == vid and self._pv_stop())
+            stop.daemon = True
+            self._pv['stop'] = stop
+            stop.start()
+
+    def _pv_stop(self):
+        pv = self._pv
+        if pv['timer'] is not None:
+            pv['timer'].cancel()
+            pv['timer'] = None
+        if pv['stop'] is not None:
+            pv['stop'].cancel()
+            pv['stop'] = None
+        was = pv['id']
+        pv['id'] = ''
+        self.clearProperty('yt.pv')
+        if was:
+            try:
+                player = xbmc.Player()
+                if player.isPlaying() and not _music_playing():
+                    quiet_stop.stop(player, wait=0)      # v5.10.675: Player.stop() froze Kodi 2 minutes
+            except RuntimeError:
+                pass
+
     def close_window(self):
         self._closing = True
+        self._pv_stop()
         if self.tone:
             self.tone.stop()
         self.close()
@@ -221,6 +388,7 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
 
     def on_close(self):
         self._closing = True
+        self._pv_stop()
         from .app import join_briefly
         join_briefly(self._threads)
 
@@ -229,9 +397,35 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
         return self.state['stack'][-1]
 
     def _search(self):
-        query = xbmcgui.Dialog().input(_t('ابحث في يوتيوب', 'Search YouTube'))
+        """v5.10.675: past searches first (as YouTube's search page), the keyboard, then
+        YouTube's suggestions for what was typed (OK on the first searches it as typed)."""
+        past = Y.searches()
+        query = ''
+        if past:
+            rows = ['[B]%s[/B]' % _t('بحث جديد…', 'New search…')] + ['\u21ba  %s' % q for q in past] + \
+                   ['[COLOR 80FFFFFF]%s[/COLOR]' % _t('مسح سجل البحث', 'Clear search history')]
+            pick = xbmcgui.Dialog().select(_t('ابحث في يوتيوب', 'Search YouTube'), rows)
+            if pick < 0:
+                return
+            if pick == len(rows) - 1:
+                Y.clear_searches()
+                return self._search()
+            if pick > 0:
+                query = past[pick - 1]
         if not query:
-            return
+            typed = xbmcgui.Dialog().input(_t('ابحث في يوتيوب', 'Search YouTube'))
+            if not typed:
+                return
+            ideas = [s for s in Y.suggestions(typed) if s.strip().lower() != typed.strip().lower()]
+            query = typed
+            if ideas:
+                pick = xbmcgui.Dialog().select(_t('اقتراحات يوتيوب', 'YouTube suggestions'),
+                                               ['[B]%s[/B]' % (_t('ابحث عن «%s»', 'Search for "%s"') % typed)] + ideas)
+                if pick < 0:
+                    return
+                if pick > 0:
+                    query = ideas[pick - 1]
+        Y.remember_search(query)
         self.state['stack'] = [self.state['stack'][0], ('search', query)]
         self._render()
 
@@ -263,6 +457,12 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
             control.selectItem(keys.index(active))
 
     def _render(self, focus_row=None):
+        self._pv_stop()
+        try:
+            from .. import youtube_extras
+            self._xcfg = youtube_extras.settings()
+        except Exception:
+            pass
         self._gen += 1
         gen = self._gen
         self.sections = {}
@@ -359,6 +559,9 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
         for n, (title, found, shape) in enumerate(rows[:SLOTS], 1):
             self.specs[n] = Y.row_spec('channel', cid, title=info.get('title') or title) if found and found[0]['kind'] == 'video' else None
             self._show(gen, n, title, found, shape=shape, in_channel=True)
+        # v5.10.675: "Loading…" stayed over a channel's page once it had filled (box 64)
+        self.setProperty('yt.loading', '' if any(found for _t2, found, _s in rows[:SLOTS]) else
+                         _t('ما فيه شي هنا الحين', 'Nothing here right now'))
 
     def _load_playlist(self, gen, playlist_id):
         episodes = Y.playlist(playlist_id)
@@ -366,6 +569,8 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
             return
         self.setProperty('dw.t.sub', (_t('%d حلقة', '%d episodes') % len(episodes)) if episodes else
                          _t('ما لقيت حلقات', 'No episodes found'))
+        # v5.10.675: "Loading…" stayed in the middle of a series' page (box 64)
+        self.setProperty('yt.loading', '' if episodes else _t('ما فيه حلقات في هذي القائمة', 'This list has no episodes'))
         self.state['episodes'] = [e['id'] for e in episodes]
         for n in range(1, SLOTS + 1):
             part = episodes[(n - 1) * PER_SECTION:n * PER_SECTION]
@@ -374,7 +579,22 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
             first = (n - 1) * PER_SECTION + 1
             self._show(gen, n, _t('الحلقات %d - %d', 'Episodes %d - %d') % (first, first + len(part) - 1), part, start=first - 1)
 
+    def _rtl(self):
+        """5.10.675: Arabic reads right to left: a row starts on the right, as YouTube's
+        Arabic app (its items handed to Kodi in reverse, the focus on the last)."""
+        return bool(self._xcfg.get('rtl', True)) and Y.R.language() == 'ar'
+
+    def _reading(self, n, pos):
+        """A row's items in reading order and the card's place in it."""
+        found = self.sections[n][1]
+        if n in self._rtl_rows:
+            return list(reversed(found)), len(found) - 1 - pos
+        return found, pos
+
     def _show(self, gen, n, title, found, start=None, shape='wide', in_channel=False):
+        flip = self._rtl() and len(found) > 1
+        if flip:
+            found = list(reversed(found))
         items = [_card(item, in_channel) for item in found]
         with self._lock:
             if self._closing or gen != self._gen:
@@ -386,6 +606,11 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
             control = self.getControl(base + n)
             control.reset()
             control.addItems(items)
+            if flip:
+                self._rtl_rows.add(n)
+                control.selectItem(len(items) - 1)
+            else:
+                self._rtl_rows.discard(n)
             self.setProperty('dw.s%d.kind' % n, shape)
             self.setProperty('dw.s%d.heading' % n, title)
             self.setProperty('dw.s%d.eyebrow' % n, '')
@@ -437,6 +662,7 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
 
     def _describe(self, cid):
         _n, item, _pos = self._card_at(cid)
+        self._pv_schedule(item)
         if item:
             self.setProperty('dw.f.fanart', item.get('big') or item.get('thumb') or '')
             if self.tone:
@@ -446,6 +672,9 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
     def onAction(self, action):
         aid = action.getId()
         focus = self.getFocusId()
+        if aid in A_BACK and long_back.held(action):
+            long_back.leave()            # v5.10.675: Back held: the watcher closes the page, YouTube is left
+            return
         if aid in A_BACK:
             if len(self.state['stack']) > 1:
                 self.state['stack'].pop()
@@ -453,7 +682,7 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
                 take_focus(self, CHIPS)
             elif focus != CHIPS:
                 take_focus(self, CHIPS)          # as the app: Back opens the rail first
-            else:
+            elif not self._mini_full():
                 self.close_window()
             return
         if focus == CHIPS and aid in (A_UP, A_DOWN):
@@ -471,6 +700,8 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
     def onFocus(self, cid):
         if self._number_of(cid):
             self._describe(cid)
+        else:
+            self._pv_stop()
 
     def _moved_on_rail(self):
         """Moving on the rail shows its page, as the app does, once the remote rests a moment."""
@@ -530,6 +761,11 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
         _n, item, pos = self._card_at(cid)
         if not item:
             return
+        self._pv_stop()
+        if self._number_of(cid) in self._rtl_rows:
+            seq, pos = self._reading(self._number_of(cid), pos)
+        else:
+            seq = self.sections[self._number_of(cid)][1]
         if item['kind'] == 'channel':
             self._open_channel(item['id'], item.get('title') or '', item.get('thumb') or '')
             return
@@ -546,10 +782,10 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
             # a row's video and the ones after it in the row (not live ones)
             if item['kind'] == 'short':
                 # 5.10.564: the Shorts player, up and down through the shelf from this one
-                row = [i for i in self.sections[n][1][pos:] if i['kind'] == 'short']
+                row = [i for i in seq[pos:] if i['kind'] == 'short']
                 self._play_now([i['id'] for i in row[:50]], 0, items=row[:50], music='shorts')
                 return
-            row = [i for i in self.sections[n][1][pos:] if i['kind'] in ('video', 'short')]
+            row = [i for i in seq[pos:] if i['kind'] in ('video', 'short')]
             row = [row[0]] + [i for i in row[1:] if not i.get('live')] if not item.get('live') else [item]
             self._play_now([i['id'] for i in row[:25]], 0, items=row[:25], resume=item.get('pos') or 0,
                            where=self.sections[n][0] or '')
@@ -622,8 +858,14 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
             options = [_t('فك ربط YouTube', 'Unlink YouTube') if linked else _t('ربط YouTube (باركود)', 'Link YouTube (QR code)'),
                        _t('الجودة: %s', 'Quality: %s') % Y.quality(),
                        _t('الترجمة: %s', 'Subtitles: %s') % Y.subtitle_label(),
-                       country]
+                       country,
+                       _t('SponsorBlock والفصول وDeArrow والصوت…', 'SponsorBlock, chapters, DeArrow, audio…')]
             pick = xbmcgui.Dialog().select('YouTube', options)
+            if pick == 4:
+                from .. import youtube_extras
+                youtube_extras.settings_menu()
+                self._render()
+                return
         if pick == 0:
             if not linked:
                 self._link()
@@ -865,7 +1107,11 @@ def _play(ids, start, known=None, resume=0, windowed=False):
             item.setArt({'thumb': info['thumb']})
         item.setPath(url)
         playlist.add(url, item)
-    xbmc.Player().play(playlist, windowed=windowed)
+    player = xbmc.Player()
+    if player.isPlayingVideo():
+        # v5.10.675: the card's preview stopped first, without Python waiting inside Kodi (quiet_stop)
+        quiet_stop.stop(player)
+    player.play(playlist, windowed=windowed)
 
 
 def _playing_id(player):
@@ -875,7 +1121,7 @@ def _playing_id(player):
     except RuntimeError:
         path = ''
     path = path or xbmc.getInfoLabel('Player.FilenameAndPath') or ''
-    found = re.search(r'[?&]v=([\w-]{11})', path) or re.search(r'file=([\w-]{11})\.mpd', path)
+    found = re.search(r'[?&]v=([\w-]{11})', path) or re.search(r'(?:file=|youtube[/\\]manifest[/\\])([\w-]{11})\.mpd', path)
     return found.group(1) if found else ''
 
 
@@ -931,33 +1177,29 @@ def _watch(known, resume, loading=None):
         del loading
     seen = {}                          # id -> (position, total)
     current = ''
+    # v5.10.675: SponsorBlock, chapters and the audio track (youtube_extras)
+    try:
+        from .. import youtube_extras
+        extras = youtube_extras.Session()
+    except Exception:
+        xbmc.log('[DexHub] youtube extras:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
+        extras = None
     subtitles_due = 0
-    was_full, left = False, 0
-    while _still_playing(player, monitor):
-        # 5.10.564: Back from the player is Back to YouTube, as the app does: the
-        # video stopped (its place kept) and the page again, not Kodi's Home
-        # with the video playing on behind it
-        try:
-            full = xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')
-            window = xbmcgui.getCurrentWindowId()
-        except RuntimeError:
-            full, window = True, 0
-        if full:
-            was_full, left = True, 0
-        elif was_full and (window == 10000 or 13000 <= window < 13100) and player.isPlayingVideo():
-            left += 1
-            if left >= 2:
-                xbmc.log('[DexHub] youtube: Back from the player: the video stops, the page comes back', xbmc.LOGINFO)
-                video_id = _playing_id(player)
-                try:
-                    position, total = player.getTime(), player.getTotalTime()
-                except RuntimeError:
-                    position, total = 0, 0
-                if video_id and total:
-                    seen[video_id] = (position, total)
-                    current = video_id
-                player.stop()
-                break
+    ahead_for = set()
+    # v5.10.675: YouTube's own player in place of the films' player menu (youtube_player.py)
+    osd = None
+    try:
+        from .. import youtube_extras
+        if youtube_extras.settings().get('player', True):
+            import importlib
+            from . import youtube_player
+            importlib.reload(youtube_player)     # a newer player installed while the page stayed open
+            osd = youtube_player.Player(known)
+    except Exception:
+        xbmc.log('[DexHub] youtube player:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
+    mark = {'full': False, 'left': 0}
+    back = leave = False
+    while not back and not leave and _still_playing(player, monitor):
         video_id = _playing_id(player)
         try:
             position, total = player.getTime(), player.getTotalTime()
@@ -967,6 +1209,11 @@ def _watch(known, resume, loading=None):
             if current in seen:
                 _keep(known, current, *seen[current])
             current = video_id
+            # the queue's next video: Back counts once it is seen full screen, where it is put
+            mark['full'], mark['left'] = False, 0
+            _to_player(player, monitor)
+            if extras is not None:
+                extras.start(video_id)
             subtitles_due = time.time() + 15         # the player lists them a moment after it starts
             if resume and total and 5 < resume < total - 10 and position < resume - 5:
                 try:
@@ -978,9 +1225,133 @@ def _watch(known, resume, loading=None):
             subtitles_due = 0
         if video_id and total:
             seen[video_id] = (position, total)
-        monitor.waitForAbort(1.0)
+        if extras is not None and video_id == current:
+            try:
+                extras.tick(player, position, total)
+            except Exception:
+                xbmc.log('[DexHub] youtube extras:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
+        if video_id and total and total - position < 45 and video_id not in ahead_for:
+            ahead_for.add(video_id)          # v5.10.675: the next one looked up before this one ends
+            _prepare_next(known)
+        for _step in range(10):             # the player's menu answers within a tenth of a second
+            if xbmcgui.Window(10000).getProperty(LEAVE):
+                xbmcgui.Window(10000).clearProperty(LEAVE)
+                leave = True
+                break
+            if _back_from_player(player, mark):
+                # 5.10.564: Back from the player is Back to YouTube, as the app does: the page
+                # again, not Kodi's Home with the video playing on behind it. v5.10.675: seen
+                # within 0.3 s; the video plays on in the page's mini player (the user, 23 Dec
+                # 2026), its place kept
+                xbmc.log('[DexHub] youtube: Back from the player: the page comes back, the video in its mini player', xbmc.LOGINFO)
+                video_id = _playing_id(player)
+                try:
+                    position, total = player.getTime(), player.getTotalTime()
+                except RuntimeError:
+                    position, total = 0, 0
+                if video_id and total:
+                    seen[video_id] = (position, total)
+                    current = video_id
+                back = True
+                break
+            if osd is not None:
+                try:
+                    if osd.wanted():
+                        osd.open(player)
+                    osd.tick(player)
+                except Exception:
+                    xbmc.log('[DexHub] youtube player:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
+            if monitor.waitForAbort(0.1):
+                break
+    if osd is not None:
+        osd.stop()
+    if extras is not None:
+        extras.stop()
     if current in seen:
         _keep(known, current, *seen[current])
+    if leave:
+        # v5.10.675: Back held: the video stops and YouTube is left for the Home
+        if osd is not None:
+            osd.stop()
+        quiet_stop.stop(player)
+        xbmc.log('[DexHub] youtube: Back held in the player: to the Home', xbmc.LOGINFO)
+        return 'leave'
+    if back:
+        try:
+            if player.isPlayingVideo():
+                return 'mini'
+        except RuntimeError:
+            pass
+    return None
+
+
+def _goto(state):
+    """A page the player asked for as it was left (its channel's picture): opened over the page."""
+    import json
+    home = xbmcgui.Window(10000)
+    raw = home.getProperty('dhs.yt.goto')
+    home.clearProperty('dhs.yt.goto')
+    try:
+        ask = json.loads(raw) if raw else {}
+    except ValueError:
+        ask = {}
+    channel = ask.get('channel')
+    if channel and channel[0]:
+        stack = state.setdefault('stack', [('chip', 'home')])
+        stack.append(('channel', tuple(channel)))
+
+
+def _mini_title(known):
+    """The playing video's name for the mini player."""
+    try:
+        video_id = _playing_id(xbmc.Player())
+    except RuntimeError:
+        video_id = ''
+    return ((known or {}).get(video_id) or {}).get('title') or xbmc.getInfoLabel('Player.Title') or ''
+
+
+def _back_from_player(player, mark):
+    """True once the full-screen player was left for the Home (or a Dex Hub page) while the
+    video plays on: Back there. Three looks in a row (0.3 s), so a window passing by is not it."""
+    try:
+        full = xbmc.getCondVisibility('Window.IsActive(fullscreenvideo)')
+        window = xbmcgui.getCurrentWindowId()
+    except RuntimeError:
+        return False
+    if full:
+        mark['full'], mark['left'] = True, 0
+        return False
+    if mark['full'] and (window == 10000 or 13000 <= window < 13100) and player.isPlayingVideo():
+        mark['left'] += 1
+        return mark['left'] >= 3
+    mark['left'] = 0
+    return False
+
+
+def _prepare_next(known):
+    """The queue's next video looked up out of sight (a thread), so it starts at once."""
+    import re
+    try:
+        playlist = xbmc.PlayList(xbmc.PLAYLIST_VIDEO)
+        nxt = playlist.getposition() + 1
+        if nxt <= 0 or nxt >= playlist.size():
+            return
+        found = re.search(r'[?&]v=([\w-]{11})', playlist[nxt].getPath() or '')
+    except (RuntimeError, IndexError):
+        return
+    if not found:
+        return
+    video_id = found.group(1)
+    title = ((known or {}).get(video_id) or {}).get('title') or ''
+
+    def job():
+        try:
+            Y.prepare(video_id, title)
+        except Exception:
+            xbmc.log('[DexHub] youtube prepare:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
+    thread = threading.Thread(target=job, name='DexHub-youtube-next')
+    thread.daemon = True
+    thread.start()
 
 
 def _still_playing(player, monitor):
@@ -1327,7 +1698,7 @@ class ShortsWindow(xbmcgui.WindowXMLDialog):
         aid = action.getId()
         if aid in A_BACK:
             self._stop = True
-            xbmc.Player().stop()
+            quiet_stop.stop(wait=0)
             self.close()
         elif aid == A_UP:
             self._go(max(self._index, 0) - 1)
@@ -1345,6 +1716,31 @@ class ShortsWindow(xbmcgui.WindowXMLDialog):
 
 def open_youtube(app):
     """The page; after a video the page comes back where it was."""
+    home = xbmcgui.Window(10000)
+    home.setProperty(ACTIVE, '1')
+    home.clearProperty(LEAVE)
+    try:
+        _open_youtube(app)
+    finally:
+        home.clearProperty(ACTIVE)
+        home.clearProperty(LEAVE)
+
+
+def _left(state):
+    """Back held: the video (the mini player's too) stopped, and YouTube left."""
+    if not state.pop('leave', None):
+        return False
+    state.pop('mini', None)
+    try:
+        if xbmc.Player().isPlayingVideo():
+            quiet_stop.stop()
+    except RuntimeError:
+        pass
+    xbmc.log('[DexHub] youtube: Back held: to the Home', xbmc.LOGINFO)
+    return True
+
+
+def _open_youtube(app):
     from . import ui_size
     state = {}
     while True:
@@ -1353,8 +1749,29 @@ def open_youtube(app):
         play = window.next_play
         loading = window.loading
         del window
-        if not play:
+        if _left(state):
             return
+        if not play:
+            if state.pop('mini', None):
+                try:
+                    if xbmc.Player().isPlayingVideo():
+                        quiet_stop.stop()        # leaving YouTube stops the mini player, as the app does
+                except RuntimeError:
+                    pass
+            return
+        if play == 'mini_full':
+            mini = state.pop('mini', None) or {}
+            xbmc.executebuiltin('ActivateWindow(fullscreenvideo)')
+            ended = _watch(mini.get('known') or {}, 0, None)
+            if ended == 'leave':
+                return
+            if ended == 'mini':
+                state['mini'] = dict(mini, title=_mini_title(mini.get('known') or {}) or mini.get('title'))
+                _goto(state)
+            if xbmc.Monitor().abortRequested():
+                return
+            continue
+        state.pop('mini', None)
         if play == 'nowplaying':
             _music(app)
             continue
@@ -1386,6 +1803,11 @@ def open_youtube(app):
             if loading is not None:
                 loading.close()
             return
-        _watch(known, resume, loading)
+        ended = _watch(known, resume, loading)
+        if ended == 'leave':
+            return
+        if ended == 'mini':
+            state['mini'] = {'known': known, 'title': _mini_title(known)}
+            _goto(state)
         if xbmc.Monitor().abortRequested():
             return

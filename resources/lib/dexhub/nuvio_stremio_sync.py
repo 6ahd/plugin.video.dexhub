@@ -1088,6 +1088,7 @@ class Nuvio:
         """
         pid = Nuvio._profile_id()
         merged = list(providers or [])
+        remote_dex = []
         if direction != 'push':
             rows = Nuvio._rest_get(
                 '/rest/v1/addons?profile_id=eq.%d'
@@ -1108,7 +1109,21 @@ class Nuvio:
                  % (len(remote_dex), disabled, pid))
             merged = _merge_by_url(merged, remote_dex)
         if direction != 'pull':
-            addons = Nuvio._addons_to_nuvio(merged)
+            push_rows = merged
+            blocked = nuvio_blocked()
+            if blocked:
+                # v5.10.675: add-ons the user keeps off Nuvio are not pushed. One Nuvio already
+                # has stays there (the push replaces the whole list): read the list when this
+                # sync did not pull it.
+                if direction == 'push':
+                    rows = Nuvio._rest_get(
+                        '/rest/v1/addons?profile_id=eq.%d&select=url,enabled' % pid)
+                    remote_dex = [{'manifest_url': str(r.get('url') or '')}
+                                  for r in (rows if isinstance(rows, list) else [])
+                                  if isinstance(r, dict) and r.get('enabled') is not False]
+                push_rows = nuvio_push_rows(merged, blocked, remote_dex)
+                _log('nuvio addons push: %d kept off Nuvio' % (len(merged) - len(push_rows)))
+            addons = Nuvio._addons_to_nuvio(push_rows)
             if addons:
                 Nuvio._rpc('sync_push_addons', {
                     'p_profile_id': pid, 'p_addons': addons,
@@ -2386,6 +2401,40 @@ def _fingerprint(rows):
 
 
 _FP_FILE = _scope.ScopedPath('account_sync_fp.json')
+# v5.10.675: add-ons kept off Nuvio (the user, 20 Dec 2026: "block addon from sync to nuvio")
+_BLOCK_FILE = _scope.ScopedPath('nuvio_addon_block.json')
+
+
+def _addon_key(url):
+    from .stremio_addons import key
+    return key(_ensure_manifest_suffix(str(url or '').strip()))
+
+
+def nuvio_blocked():
+    """Keys of the add-ons the user keeps off Nuvio: Dex Hub never pushes them there."""
+    data = read_json(_BLOCK_FILE, {}) or {}
+    return set(k for k in (_addon_key(u) for u in (data.get('urls') or [])) if k)
+
+
+def set_nuvio_blocked(urls):
+    clean = sorted(set(str(u).strip() for u in (urls or []) if str(u or '').strip()))
+    write_json(_BLOCK_FILE, {'urls': clean, 'saved_at': int(time.time())})
+    return clean
+
+
+def nuvio_push_rows(merged, blocked, remote_rows):
+    """The rows to push: blocked add-ons are left out unless Nuvio already has them
+    (the push replaces Nuvio's list, so leaving those out would delete them there)."""
+    if not blocked:
+        return list(merged or [])
+    remote = set(_addon_key(r.get('manifest_url') or r.get('url')) for r in (remote_rows or []) if isinstance(r, dict))
+    out = []
+    for p in merged or []:
+        k = _addon_key((p or {}).get('manifest_url') or (p or {}).get('transportUrl') or (p or {}).get('url'))
+        if k in blocked and k not in remote:
+            continue
+        out.append(p)
+    return out
 
 
 def _load_sync_state():

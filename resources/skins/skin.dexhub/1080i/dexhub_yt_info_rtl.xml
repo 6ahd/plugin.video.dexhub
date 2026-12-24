@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- v5.10.675: written by tools/yt_info_xml.py. A video's description, or a comment in full, beside it. -->
+<window>
+ <defaultcontrol always="true">61</defaultcontrol>
+ <coordinates>
+  <system>1</system>
+  <width>1920</width>
+  <height>1080</height>
+ </coordinates>
+ <controls>
+  <control type="group">
+   <animation effect="slide" start="806,0" end="0,0" time="280" tween="cubic" easing="out">WindowOpen</animation>
+   <animation effect="slide" start="0,0" end="806,0" time="220" tween="cubic" easing="in">WindowClose</animation>
+   <left>1144</left>
+   <top>30</top>
+   <control type="image">
+    <left>0</left><top>0</top><width>746</width><height>1020</height>
+    <texture border="16" colordiffuse="FA101010">special://home/addons/plugin.video.dexhub/resources/media/homeui/skip_rect.png</texture>
+   </control>
+   <!-- the panel's name (Description / Comment) -->
+   <control type="label">
+    <left>36</left><top>26</top><width>674</width><height>40</height>
+    <font>af3_font_mini</font><align>right</align><aligny>center</aligny><textcolor>99FFFFFF</textcolor>
+    <label>$INFO[Window.Property(in.kind)]</label>
+   </control>
+   <!-- the heading: the video's title (two lines at most) or the comment's author -->
+   <control type="label">
+    <left>36</left><top>66</top><width>674</width><height>104</height>
+    <font>af3_font_main_bold</font><align>right</align><aligny>top</aligny><textcolor>FFFFFFFF</textcolor>
+    <wrapmultiline>true</wrapmultiline>
+    <label>[B]$INFO[Window.Property(in.title)][/B]</label>
+   </control>
+   <!-- the channel (or the author) with its picture -->
+   <control type="image">
+    <left>646</left><top>178</top><width>64</width><height>64</height>
+    <aspectratio>scale</aspectratio>
+    <texture background="true" diffuse="special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png">$INFO[Window.Property(in.avatar)]</texture>
+    <visible>!String.IsEmpty(Window.Property(in.avatar))</visible>
+   </control>
+   <control type="label">
+    <left>36</left><top>176</top><width>590</width><height>36</height>
+    <font>af3_font_main_bold</font><align>right</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor>
+    <label>$INFO[Window.Property(in.who)]</label>
+   </control>
+   <control type="label">
+    <left>36</left><top>210</top><width>590</width><height>32</height>
+    <font>af3_font_mini</font><align>right</align><aligny>center</aligny><textcolor>99FFFFFF</textcolor>
+    <label>$INFO[Window.Property(in.whosub)]</label>
+   </control>
+   <!-- chips: views, date, likes (a video) / likes, replies (a comment) -->
+   <control type="grouplist">
+    <left>36</left><top>260</top><width>674</width><height>52</height>
+    <orientation>horizontal</orientation>
+    <itemgap>12</itemgap>
+    <align>right</align>
+    <usecontrolcoords>false</usecontrolcoords>
+     <control type="button">
+      <width>auto</width><height>52</height>
+      <font>af3_font_mini_bold</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FFFFFFFF</focusedcolor><disabledcolor>E6FFFFFF</disabledcolor>
+      <textoffsetx>22</textoffsetx><aligny>center</aligny>
+      <texturenofocus border="26" colordiffuse="2EFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texturenofocus>
+      <texturefocus border="26" colordiffuse="2EFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texturefocus>
+      <label>$INFO[Window.Property(in.chip1)]</label>
+      <enable>false</enable>
+      <visible>!String.IsEmpty(Window.Property(in.chip1))</visible>
+     </control>
+     <control type="button">
+      <width>auto</width><height>52</height>
+      <font>af3_font_mini_bold</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FFFFFFFF</focusedcolor><disabledcolor>E6FFFFFF</disabledcolor>
+      <textoffsetx>22</textoffsetx><aligny>center</aligny>
+      <texturenofocus border="26" colordiffuse="2EFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texturenofocus>
+      <texturefocus border="26" colordiffuse="2EFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texturefocus>
+      <label>$INFO[Window.Property(in.chip2)]</label>
+      <enable>false</enable>
+      <visible>!String.IsEmpty(Window.Property(in.chip2))</visible>
+     </control>
+     <control type="button">
+      <width>auto</width><height>52</height>
+      <font>af3_font_mini_bold</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FFFFFFFF</focusedcolor><disabledcolor>E6FFFFFF</disabledcolor>
+      <textoffsetx>22</textoffsetx><aligny>center</aligny>
+      <texturenofocus border="26" colordiffuse="2EFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texturenofocus>
+      <texturefocus border="26" colordiffuse="2EFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texturefocus>
+      <label>$INFO[Window.Property(in.chip3)]</label>
+      <enable>false</enable>
+      <visible>!String.IsEmpty(Window.Property(in.chip3))</visible>
+     </control>
+     <control type="button">
+      <width>auto</width><height>52</height>
+      <font>af3_font_mini_bold</font><textcolor>FFFFFFFF</textcolor><focusedcolor>FFFFFFFF</focusedcolor><disabledcolor>E6FFFFFF</disabledcolor>
+      <textoffsetx>22</textoffsetx><aligny>center</aligny>
+      <texturenofocus border="26" colordiffuse="2EFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texturenofocus>
+      <texturefocus border="26" colordiffuse="2EFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/pill.png</texturefocus>
+      <label>$INFO[Window.Property(in.chip4)]</label>
+      <enable>false</enable>
+      <visible>!String.IsEmpty(Window.Property(in.chip4))</visible>
+     </control>
+   </control>
+   <control type="image">
+    <left>36</left><top>312</top><width>674</width><height>2</height>
+    <texture colordiffuse="22FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</texture>
+   </control>
+   <!-- the text: Up / Down move it (the bar at its side) -->
+   <control type="textbox" id="60">
+    <left>60</left><top>330</top><width>650</width><height>620</height>
+    <font>af3_font_main</font><align>right</align><textcolor>EBFFFFFF</textcolor>
+    <pagecontrol>61</pagecontrol>
+    <autoscroll>false</autoscroll>
+    <label>$INFO[Window.Property(in.text)]</label>
+   </control>
+   <control type="scrollbar" id="61">
+    <left>36</left><top>330</top><width>6</width><height>620</height>
+    <texturesliderbackground colordiffuse="1AFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</texturesliderbackground>
+    <texturesliderbar colordiffuse="66FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</texturesliderbar>
+    <texturesliderbarfocus colordiffuse="CCFFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</texturesliderbarfocus>
+    <orientation>vertical</orientation>
+    <showonepage>false</showonepage>
+    <onleft>61</onleft><onright>61</onright>
+   </control>
+   <control type="label">
+    <left>36</left><top>964</top><width>674</width><height>34</height>
+    <font>af3_font_mini</font><align>right</align><aligny>center</aligny><textcolor>80FFFFFF</textcolor>
+    <label>$INFO[Window.Property(in.hint)]</label>
+   </control>
+  </control>
+ </controls>
+</window>

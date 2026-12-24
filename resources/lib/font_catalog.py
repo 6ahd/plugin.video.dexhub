@@ -144,6 +144,76 @@ def text_role(font):
     return 'subtitle' not in name and not any(v in file for v in ('fa-solid','fa-regular','iconic-font'))
 
 
+# v5.10.675: the skin's story boxes (tools/plot_lines.py) use fonts dhplot_<font>_<height> whose line spacing makes
+# whole lines fill the box for the skin's own font file. A local font has other metrics, so its copy kept the Default
+# font's spacing and the last line of every story showed cut in half (Home, title page, episodes). They are worked
+# out again here for the chosen file, the way plot_lines.py does it.
+PLOT_MARK='plot2'
+_SCREEN_SCALES=(1.0,4.0/3,1.5,2.0)
+
+
+def _face(path):
+    with open(path,'rb') as fh:d=fh.read()
+    tables={}
+    for i in range(struct.unpack('>H',d[4:6])[0]):
+        tag,_cs,off,_ln=struct.unpack('>4sIII',d[12+16*i:28+16*i])
+        tables[tag]=off
+    upem=struct.unpack('>H',d[tables[b'head']+18:tables[b'head']+20])[0]
+    h=tables[b'hhea'];asc,desc,gap=struct.unpack('>hhh',d[h+4:h+10])
+    os2=tables.get(b'OS/2')
+    if os2 is not None and asc==0 and desc==0:asc,desc,gap=struct.unpack('>hhh',d[os2+68:os2+74])
+    return asc,-desc,gap,upem
+
+
+def _natural(face,size):
+    import math
+    asc,desc,gap,upem=face
+    best=0.0
+    for scale in _SCREEN_SCALES:
+        px=size*scale
+        up=math.ceil(asc*px/upem-1e-6)+math.ceil(desc*px/upem-1e-6)
+        best=max(best,max(up,round((asc+desc+gap)*px/upem))/scale)
+    return best
+
+
+def plot_fit(face,size,spacing,height):
+    """(size, linespacing) that make whole lines fill a story box of this height (tools/plot_lines.py's rule)."""
+    natural=_natural(face,size)
+    n=max(1,int(round(height/(natural*spacing))))
+    new=((height-0.5)/n)/natural
+    if new<0.92 and n>1:
+        n-=1;new=((height-0.5)/n)/natural
+    if new>1.14:
+        step=size
+        while step>=size*0.84:
+            nat=_natural(face,step)*spacing
+            if ((height-0.5)/(n+1))/nat>=0.92:
+                n+=1;natural=nat/spacing;new=((height-0.5)/n)/natural
+                return step,new
+            step-=0.25
+    return size,new
+
+
+def _fit_plot_fonts(fs,source):
+    try:face=_face(source)
+    except Exception:return
+    fonts={f.findtext('name'):f for f in fs.findall('font')}
+    for f in fs.findall('font'):
+        name=f.findtext('name') or ''
+        if not name.startswith('dhplot_'):continue
+        try:
+            own,height=name[len('dhplot_'):].rsplit('_',1);height=float(height)
+        except ValueError:continue
+        base=fonts.get(own)
+        if base is None or base.find('size') is None or f.find('size') is None:continue
+        spacing=float(base.findtext('linespacing') or 1.0)
+        size,new=plot_fit(face,float(base.findtext('size')),spacing,height)
+        f.find('size').text=('%.2f' % size).rstrip('0').rstrip('.')
+        ls=f.find('linespacing')
+        if ls is None:ls=E.SubElement(f,'linespacing')
+        ls.text='%.4f' % new
+
+
 def register(family,source,scale,weight):
     """Install only the selected user font set; return whether XML changed."""
     if not family.startswith(USER_PREFIX):return False
@@ -152,11 +222,11 @@ def register(family,source,scale,weight):
     from .interface_fonts import fontset
     path=skin_font_file();tree=E.parse(path);root=tree.getroot()
     target=fontset(family,scale,weight)
-    signature=hashlib.sha256((source+'|'+str(os.stat(source).st_mtime_ns)+'|'+str(os.stat(source).st_size)).encode()).hexdigest()
+    signature=hashlib.sha256((source+'|'+str(os.stat(source).st_mtime_ns)+'|'+str(os.stat(source).st_size)+'|'+PLOT_MARK).encode()).hexdigest()
     for fs in root.findall('fontset'):
         if fs.get('id')==target and fs.get('dexhub_source')==signature:return False
     base=next(fs for fs in root.findall('fontset') if fs.get('id')=='Default')
-    fs=copy.deepcopy(base);fs.set('id',target);fs.set('unicode','true');fs.set('dexhub_source',signature)
+    fs=copy.deepcopy(base);fs.set('id',target);fs.set('unicode','true');fs.set('dexhub_source',signature);fs.set('dexhub_plot',PLOT_MARK)
     fs.attrib.pop('idloc',None)   # its own name, not the Default set's (skin 3.28.161 names every set)
     for f in fs.findall('font'):
         if not text_role(f):continue
@@ -164,6 +234,7 @@ def register(family,source,scale,weight):
         size=f.find('size')
         if size is not None:size.text='%g' % (float(size.text)*int(scale)/100)
         if weight=='bold':bold_style(f)
+    _fit_plot_fonts(fs,source)
     # Keep one selected custom face; a different profile regenerates its own
     # choice when activated. Old files themselves are never modified.
     for old in list(root.findall('fontset')):
@@ -177,3 +248,20 @@ def register(family,source,scale,weight):
     finally:
         if os.path.exists(temp):os.unlink(temp)
     return True
+
+
+def refit_current(font):
+    """v5.10.675: a local font chosen before the story fix gets its story fonts worked out again, once. Font.xml
+    is only rewritten (no skin reload, which crashes Kodi under a Dex Hub page): Kodi reads it at its next start."""
+    if not font.startswith(USER_PREFIX):return False
+    try:
+        root=E.parse(skin_font_file()).getroot()
+        fs=next((x for x in root.findall('fontset') if x.get('id')==font),None)
+        if fs is None or fs.get('dexhub_plot')==PLOT_MARK:return False
+        source=next((f.findtext('filename') for f in fs.findall('font') if text_role(f)),'')
+        family=font.split(' · ')[0]
+        scale=next((p[:-1] for p in font.split(' · ')[1:] if p.endswith('%')),'100')
+        weight='bold' if font.endswith(' · Bold') else 'normal'
+        return register(family,source,scale,weight)
+    except Exception:
+        return False

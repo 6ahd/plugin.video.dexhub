@@ -251,6 +251,8 @@ def playlist(playlist_id, pages=4):
                 answer = _ask('browse', {'continuation': tokens[-1]})
             except Exception:
                 break
+        if not out:
+            out = _mix_videos(playlist_id)
         seen, unique = set(), []
         for item in out:
             if item['id'] not in seen:
@@ -258,6 +260,21 @@ def playlist(playlist_id, pages=4):
                 unique.append(item)
         return unique
     return _kept(key, make)
+
+
+def _mix_videos(playlist_id):
+    """v5.10.675: a mix (RD…, YouTube's own run of songs after one) has no page to browse: its
+    videos come with the player's queue ("Cairokee - Tata Tata" opened on "No episodes found",
+    box 64, 23 Dec 2026)."""
+    body = {'playlistId': playlist_id}
+    if playlist_id.startswith('RD') and len(playlist_id) >= 13:
+        body['videoId'] = playlist_id[-11:]
+    try:
+        answer = _ask('next', body)
+    except Exception as exc:
+        _log('mix %s: %s' % (playlist_id, exc.__class__.__name__))
+        return []
+    return [v for v in (_video(p) for p in _walk(answer, 'playlistPanelVideoRenderer', [])) if v]
 
 
 # ------------------------------------------------------------ topics
@@ -442,6 +459,83 @@ def _tv_ask(browse_id, continuation=''):
                                'X-Youtube-Client-Version': TV_VERSION})
     with urlopen(request, timeout=TIMEOUT) as answer:
         return json.loads(answer.read().decode('utf-8'))
+
+
+def _tv_post(endpoint, body):
+    """v5.10.675: a request in the linked account's name (YouTube's TV app), or None unlinked."""
+    token = _tv_token()
+    if not token:
+        return None
+    network_guard()
+    body = dict(body, context={'client': {'clientName': 'TVHTML5', 'clientVersion': TV_VERSION,
+                                          'hl': R.language(), 'gl': R.country()}})
+    request = Request(API % endpoint, data=json.dumps(body).encode('utf-8'),
+                      headers={'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token,
+                               'User-Agent': TV_UA, 'X-Youtube-Client-Name': '7',
+                               'X-Youtube-Client-Version': TV_VERSION})
+    with urlopen(request, timeout=TIMEOUT) as answer:
+        return json.loads(answer.read().decode('utf-8') or '{}')
+
+
+def video_state(video_id, answer=None):
+    """v5.10.675: what the player's Like and Subscribe buttons show:
+    {'likes', 'cid', 'channel', 'subs', 'avatar', 'liked' ('LIKE' / 'DISLIKE' / ''), 'subscribed'
+    (True / False / None when not known), 'linked'}. *answer* is the video's "next" answer when
+    already asked (the suggestions come from it too)."""
+    out = {'likes': '', 'cid': '', 'channel': '', 'subs': '', 'avatar': '', 'liked': '', 'subscribed': None,
+           'linked': linked(), 'description': '', 'views': '', 'date': ''}
+    try:
+        answer = answer if answer is not None else _ask('next', {'videoId': video_id})
+        for seg in _walk(answer, 'segmentedLikeDislikeButtonViewModel', [])[:1]:
+            for vm in _walk(seg.get('likeButtonViewModel') or {}, 'buttonViewModel', [])[:1]:
+                out['likes'] = vm.get('title') or ''
+        for sub in _walk(answer, 'subscribeButtonRenderer', [])[:1]:
+            out['cid'] = sub.get('channelId') or ''
+        for owner in _walk(answer, 'videoOwnerRenderer', [])[:1]:
+            out['channel'] = _text(owner.get('title'))
+            out['subs'] = _text(owner.get('subscriberCountText'))
+            out['avatar'] = _first_url(owner.get('thumbnail') or {})
+            if not out['cid']:
+                for browse in _walk(owner, 'browseEndpoint', [])[:1]:
+                    out['cid'] = browse.get('browseId') or ''
+        # v5.10.675: the player's Description button
+        for second in _walk(answer, 'videoSecondaryInfoRenderer', [])[:1]:
+            described = second.get('attributedDescription') or {}
+            out['description'] = described.get('content') or _text(second.get('description')) or ''
+        for first in _walk(answer, 'videoPrimaryInfoRenderer', [])[:1]:
+            for count in _walk(first, 'videoViewCountRenderer', [])[:1]:
+                out['views'] = _text(count.get('viewCount')) or _text(count.get('shortViewCount'))
+            out['date'] = _text(first.get('dateText'))
+    except Exception as exc:
+        _log('video state: %s' % exc.__class__.__name__)
+    if out['linked']:
+        try:
+            mine = _tv_post('next', {'videoId': video_id}) or {}
+            for status in _walk(mine, 'likeStatus', [])[:1]:
+                out['liked'] = status if status in ('LIKE', 'DISLIKE') else ''
+            for sub in _walk(mine, 'subscribeButtonRenderer', [])[:1]:
+                out['subscribed'] = bool(sub.get('subscribed'))
+                out['cid'] = out['cid'] or sub.get('channelId') or ''
+        except Exception as exc:
+            _log('video state (account): %s' % exc.__class__.__name__)
+    return out
+
+
+def rate(video_id, how):
+    """Like ('like'), dislike ('dislike') or neither ('removelike') in the linked account's name."""
+    try:
+        return _tv_post('like/%s' % how, {'target': {'videoId': video_id}}) is not None
+    except Exception as exc:
+        _log('rate %s: %s' % (how, exc.__class__.__name__))
+        return False
+
+
+def subscribe(channel_id, on=True):
+    try:
+        return _tv_post('subscription/%s' % ('subscribe' if on else 'unsubscribe'), {'channelIds': [channel_id]}) is not None
+    except Exception as exc:
+        _log('subscribe: %s' % exc.__class__.__name__)
+        return False
 
 
 def account_info():
@@ -714,6 +808,36 @@ def _slim(item):
                 if item.get(k))
 
 
+# v5.10.675: Search as YouTube's: the past searches before the keyboard, its suggestions after it
+def searches():
+    return [q for q in _library().get('searches') or [] if q][:15]
+
+
+def remember_search(query):
+    query = (query or '').strip()
+    if query:
+        _save(lambda d: d.__setitem__('searches', [query] + [q for q in d.get('searches') or [] if q != query][:29]))
+
+
+def clear_searches():
+    _save(lambda d: d.pop('searches', None))
+
+
+def suggestions(query):
+    """YouTube's suggestions for what was typed (its search box's own list)."""
+    from urllib.parse import quote
+    url = ('https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=%s&gl=%s&q=%s'
+           % (R.language(), R.country(), quote(query)))
+    try:
+        network_guard()
+        with urlopen(Request(url, headers={'User-Agent': WEB_UA}), timeout=5) as answer:
+            data = json.loads(answer.read().decode('utf-8', 'replace'))
+        return [s for s in data[1] if isinstance(s, str) and s.strip()][:10]
+    except Exception as exc:
+        _log('suggestions: %s' % exc)
+        return []
+
+
 def history():
     return [h for h in _library().get('history') or [] if h.get('id')]
 
@@ -889,7 +1013,19 @@ def _account_rows(chip):
 
 
 def fill(row):
-    """[(title, items, shape)] a row answers: shape wide (videos) or round (channels)."""
+    """[(title, items, shape)] a row answers: shape wide (videos) or round (channels).
+    v5.10.675: the videos' titles (and pictures) as DeArrow has them, when that is on."""
+    sections = _fill(row)
+    try:
+        from . import youtube_extras
+        if youtube_extras.settings().get('dearrow', 'off') != 'off':
+            youtube_extras.dearrow([i for _t, items, shape in sections if shape == 'wide' for i in items])
+    except Exception as exc:
+        _log('DeArrow: %s' % exc)
+    return sections
+
+
+def _fill(row):
     kind = row['kind']
     if kind == 'tv':
         return [tuple(s) for s in tv_page(row['browse'])[:row.get('slots', 1)]]
@@ -1223,6 +1359,13 @@ def quiet_setup():
             # 127.0.0.1, so every video fails. Listening on all addresses (its
             # server still only answers this network) makes the two agree.
             wanted['kodion.http.listen'] = '0.0.0.0'
+        # v5.10.675: no frame rate written in the video list. It said 29.97 for a video YouTube
+        # calls 30, the player's own reading said 30.000 a moment later, and a box set to match
+        # the TV to the video switched the TV twice in the first seconds (the picture stood
+        # still, box 64): the player's own reading alone, one switch
+        features = [f for f in (addon.getSetting('kodion.mpd.stream.features') or '').split(',') if f]
+        if features and 'no_fr_hint' not in features:
+            wanted['kodion.mpd.stream.features'] = ','.join(features + ['no_fr_hint'])
         for key, value in wanted.items():
             if addon.getSetting(key) != value:
                 addon.setSetting(key, value)
@@ -1525,11 +1668,13 @@ def sign_out():
 ISA = 'inputstream.adaptive'
 
 
-def dexhub_url(video_id, title=''):
+def dexhub_url(video_id, title='', trailer=False):
     from urllib.parse import urlencode
     query = {'action': 'youtube_play', 'v': video_id}
     if title:
         query['title'] = title
+    if trailer:
+        query['trailer'] = '1'
     return 'plugin://plugin.video.dexhub/?' + urlencode(query)
 
 
@@ -1553,9 +1698,55 @@ def music_notice(video_id):
         _log('music notice: %s' % exc.__class__.__name__)
 
 
-def player_item(video_id, title=''):
+SHORT_LIVED = ('android_vr',)
+_STEADY = []
+
+
+def _steady_clients():
+    """v5.10.675: the engine's player asks YouTube as several apps and keeps the last answer's
+    link for each format; the last app asked is the Quest's (ANDROID_VR), whose links YouTube
+    stops serving some 30 s in (HTTP 403 in inputstream.adaptive: the picture froze, Kodi took
+    it for the end and played the next episode; box 64, 21 Dec 2026). The same video's iPhone
+    and Android links were read whole from the same network. So the Quest is asked only when
+    no other app gave the video."""
+    if _STEADY:
+        return
+    _STEADY.append(True)
+    try:
+        from youtube_plugin.youtube.client.player_client import YouTubePlayerClient as Client
+    except Exception as exc:
+        _log('steady clients: %s' % exc.__class__.__name__)
+        return
+    if getattr(Client, '_dexhub_steady', False):
+        return
+    original = Client.load_stream_info
+
+    def load_stream_info(self, *args, **kwargs):
+        groups = getattr(self, '_client_groups', None)
+        if not groups:
+            return original(self, *args, **kwargs)
+        steady = tuple((name, tuple(c for c in clients if c not in SHORT_LIVED)) for name, clients in groups)
+        if steady == groups:
+            return original(self, *args, **kwargs)
+        self._client_groups = steady
+        try:
+            result = original(self, *args, **kwargs)
+            if result and result[0]:
+                return result
+        except Exception as exc:
+            _log('steady clients: none of them gave the video (%s): the Quest too' % exc.__class__.__name__)
+        finally:
+            self._client_groups = groups
+        return original(self, *args, **kwargs)
+
+    Client.load_stream_info = load_stream_info
+    Client._dexhub_steady = True
+
+
+def player_item(video_id, title='', notice=True):
     """A ListItem for ``video_id`` with all its qualities, or None (then the add-on plays it)."""
-    music_notice(video_id)
+    if notice:
+        music_notice(video_id)
     import sys
     import xbmcaddon
     import xbmcgui
@@ -1576,6 +1767,7 @@ def player_item(video_id, title=''):
             wake(SERVER_WAKEUP, timeout=5)
         except Exception as exc:
             _log('wake: %s' % exc)
+        _steady_clients()
         streams = youtube_resolver.resolve(video_id) or []
     except Exception as exc:
         _log('resolver: %s' % exc)
@@ -1595,31 +1787,168 @@ def player_item(video_id, title=''):
     meta = stream.get('meta') or {}
     thumbs = meta.get('thumbnails') or {}
     thumb = ((thumbs.get('maxres') or thumbs.get('720') or thumbs.get('high') or {}).get('url')) or ''
-    item = xbmcgui.ListItem(title or meta.get('title') or video_id, offscreen=True)
-    item.setPath(stream['url'])
-    item.setMimeType('application/dash+xml')
-    item.setContentLookup(False)
-    if thumb:
-        item.setArt({'thumb': thumb, 'fanart': thumb})
     subtitles = [path for path in (meta.get('subtitles') or []) if path]
-    if subtitles:
-        item.setSubtitles(subtitles)
-    item.setProperty('inputstream', ISA)
-    item.setProperty('%s.stream_selection_type' % ISA, 'manual-osd')
     headers = stream.get('headers')
     if isinstance(headers, dict) and headers:
         from urllib.parse import urlencode
         headers = urlencode(headers)
-    if headers:
-        item.setProperty('%s.manifest_headers' % ISA, headers)
-        item.setProperty('%s.stream_headers' % ISA, headers)
+    entry = {'url': stream['url'], 'title': title or meta.get('title') or '', 'thumb': thumb,
+             'subtitles': subtitles, 'headers': headers or ''}
+    _keep_prepared(video_id, entry)
+    return _isa_item(video_id, entry)
+
+
+# its path holds youtube/manifest: Dex Hub's tests for a YouTube video playing know it as before
+LOCAL_LISTS = 'special://temp/dexhub_youtube/manifest/'
+
+
+def _local_list(video_id, url):
+    """v5.10.675: the video list copied into Kodi's temp folder, its address on Dex Hub's own
+    list server (None when the copy or that server is missing). Kodi looks the played address up
+    when a video stops; a list on the YouTube add-on's server was looked up there while Kodi's
+    screen waited, and that server waited on Kodi's screen: both stood 2 minutes (box 64, 21 Dec
+    2026). Kodi's player reads no file path, so youtube_lists serves the copy and answers at once;
+    the video's parts still come from the add-on's server (the list names them in full)."""
+    import xbmcvfs
+    try:
+        import urllib.request
+        with urllib.request.urlopen(str(url).split('|', 1)[0], timeout=3) as response:
+            body = response.read() if response.status == 200 else b''
+    except Exception as exc:
+        _log('%s: video list not copied: %s' % (video_id, exc.__class__.__name__))
+        return None
+    if b'<MPD' not in body[:4096] or b'<BaseURL>http' not in body:
+        return None
+    folder = xbmcvfs.translatePath(LOCAL_LISTS)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        now = time.time()
+        for name in os.listdir(folder):
+            old = os.path.join(folder, name)
+            if now - os.path.getmtime(old) > 86400:
+                os.remove(old)
+        path = os.path.join(folder, '%s.mpd' % video_id)
+        with open(path + '.tmp', 'wb') as handle:
+            handle.write(body)
+        os.replace(path + '.tmp', path)
+    except Exception as exc:
+        _log('%s: video list not copied: %s' % (video_id, exc))
+        return None
+    from . import youtube_lists
+    return youtube_lists.address(video_id) or None
+
+
+def _isa_item(video_id, entry, local=None):
+    """The player's ListItem for a looked-up video ({'url', 'title', 'thumb', 'subtitles', 'headers'})."""
+    import xbmcgui
+    item = xbmcgui.ListItem(entry.get('title') or video_id, offscreen=True)
+    item.setPath(local or _local_list(video_id, entry['url']) or entry['url'])
+    item.setMimeType('application/dash+xml')
+    item.setContentLookup(False)
+    if entry.get('thumb'):
+        item.setArt({'thumb': entry['thumb'], 'fanart': entry['thumb']})
+    if entry.get('subtitles'):
+        item.setSubtitles(list(entry['subtitles']))
+    item.setProperty('inputstream', ISA)
+    item.setProperty('%s.stream_selection_type' % ISA, 'manual-osd')
+    if entry.get('headers'):
+        item.setProperty('%s.manifest_headers' % ISA, entry['headers'])
+        item.setProperty('%s.stream_headers' % ISA, entry['headers'])
     try:
         tag = item.getVideoInfoTag()
-        tag.setTitle(title or meta.get('title') or '')
+        tag.setTitle(entry.get('title') or '')
         tag.setMediaType('video')
     except Exception:
         pass
     return item
+
+
+# ------------------------------------------------------------ v5.10.675: looked up ahead
+# Pressing a video waited ~3 s on YouTube's answer (the add-on's code loaded, three or four apps
+# asked) before the player opened (box 64). The page asks while the remote rests on a card, and
+# the player asks for the next video before this one ends; the answer is kept a while in Kodi's
+# temp folder, so pressing it hands the player the video list at once.
+PREPARED_FOR = 1200               # s: YouTube's links last hours; the add-on's list file a while
+_PREP_LOCK = threading.Lock()
+
+
+def _prepared_path():
+    import xbmcvfs
+    return xbmcvfs.translatePath('special://temp/dexhub_youtube_prepared.json')
+
+
+def _read_prepared():
+    try:
+        with open(_prepared_path(), encoding='utf-8') as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _keep_prepared(video_id, entry):
+    if not video_id or not entry.get('url'):
+        return
+    with _PREP_LOCK:
+        now = time.time()
+        data = {k: v for k, v in _read_prepared().items()
+                if isinstance(v, dict) and now - float(v.get('at') or 0) < PREPARED_FOR}
+        data[video_id] = dict(entry, at=now)
+        for old in sorted(data, key=lambda k: data[k].get('at') or 0)[:-8]:
+            data.pop(old, None)
+        try:
+            path = _prepared_path()
+            with open(path + '.tmp', 'w', encoding='utf-8') as handle:
+                json.dump(data, handle)
+            os.replace(path + '.tmp', path)
+        except Exception as exc:
+            _log('prepared: %s' % exc.__class__.__name__)
+
+
+def prepared_entry(video_id):
+    entry = _read_prepared().get(video_id or '')
+    if not isinstance(entry, dict) or not entry.get('url'):
+        return None
+    if time.time() - float(entry.get('at') or 0) >= PREPARED_FOR:
+        return None
+    return entry
+
+
+def prepared_item(video_id, title='', notice=True):
+    """The player's ListItem from a look-up made ahead, or None (then it is looked up now)."""
+    entry = prepared_entry(video_id)
+    if entry is None:
+        return None
+    # the add-on's server still hands out the kept video list (its file can go): copied now
+    local = _local_list(video_id, entry['url'])
+    if not local:
+        return None
+    if title:
+        entry = dict(entry, title=title)
+    if notice:
+        music_notice(video_id)
+    _log('%s: looked up ahead (%d s ago)' % (video_id, time.time() - float(entry.get('at') or 0)))
+    return _isa_item(video_id, entry, local)
+
+
+def prepare(video_id, title=''):
+    """Looks the video up now (out of sight), for the player to start at once later."""
+    if not re.match(r'^[A-Za-z0-9_-]{6,20}$', str(video_id or '')) or prepared_entry(video_id):
+        return
+    if not addon_ready(install=False) or not isa_usable():
+        return
+    with _TRAILER_LOCK:
+        if prepared_entry(video_id):
+            return
+        if time.time() - _TRAILER_SETUP[0] > 600:
+            _TRAILER_SETUP[0] = time.time()
+            try:
+                quiet_setup()
+            except Exception:
+                pass
+        started = time.time()
+        item = player_item(video_id, title, notice=False)
+    _log('%s: looked up ahead in %.1f s%s' % (video_id, time.time() - started, '' if item else ' (nothing)'))
 
 
 _TRAILER_LOCK = threading.Lock()
@@ -1641,7 +1970,7 @@ def trailer_stream(video_id, title=''):
                 quiet_setup()
             except Exception:
                 pass
-        item = player_item(video_id, title)
+        item = prepared_item(video_id, title, notice=False) or player_item(video_id, title)
     if item is None:
         return None
     url = item.getPath()
@@ -1655,6 +1984,11 @@ def trailer_stream(video_id, title=''):
             props[name] = value
     mime = 'application/dash+xml' if props.get('inputstream') and '.m3u8' not in url else (
         'application/vnd.apple.mpegurl' if '.m3u8' in url or 'hls' in url.lower() else 'video/mp4')
+    if url.startswith('http://127.0.0.1:') and prepared_entry(video_id):
+        # v5.10.675: played through Dex Hub's route (its look-up kept): Kodi looks a stopped
+        # video's address up, and one on a server written in Python stood Kodi 2 minutes when
+        # a preview stopped (box 64, 22 Dec 2026); a plugin address is not looked up
+        url = dexhub_url(video_id, title, trailer=True)
     return {'url': url, 'mime': mime, 'props': props, 'title': title or 'Trailer',
             'video_id': 'yt:%s' % video_id}
 
@@ -1881,6 +2215,7 @@ def _direct_item(video_id, title=''):
     import xbmcgui
     try:
         _addon_code()
+        _steady_clients()
         from youtube_plugin.youtube.provider import Provider
         from youtube_plugin.kodion.context import XbmcContext
         context = XbmcContext()
@@ -1943,6 +2278,7 @@ def playing():
     """True while the player plays a YouTube video (Dex Hub's or the add-on's)."""
     import xbmc
     path = xbmc.getInfoLabel('Player.FilenameAndPath') or ''
+    # v5.10.675: dexhub_youtube/manifest/ID.mpd, the list copied into Kodi's temp folder, holds it too
     return 'action=youtube_play' in path or 'youtube/manifest' in path
 
 

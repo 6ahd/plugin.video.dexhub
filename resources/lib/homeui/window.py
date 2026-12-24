@@ -200,6 +200,27 @@ def skin_event(unloading):
     xbmc.log('[DexHub] homeui: skin %s' % ('unloading' if unloading else 'loaded again'), xbmc.LOGINFO)
 
 
+
+def plot_in_other_language(text, language):
+    """v5.10.675: a story is in another language than `language` ('en', 'ar-SA', ...): for a
+    language with a script of its own (Arabic), none of its letters; for a Latin one (English),
+    mostly letters of a script of its own."""
+    import re
+    text = str(text or '')
+    code = str(language or '').lower()[:2]
+    if not text.strip() or not code:
+        return False
+    try:
+        from ..meta_ai import _SCRIPTS
+    except Exception:
+        _SCRIPTS = {'ar': u'\u0600-\u06ff'}
+    if code in _SCRIPTS:
+        return not re.search('[%s]' % _SCRIPTS[code], text)
+    letters = [ch for ch in text if ch.isalpha()]
+    pattern = re.compile('[%s]' % ''.join(sorted(set(_SCRIPTS.values()))))
+    foreign = sum(1 for ch in letters if pattern.match(ch))
+    return bool(letters) and foreign * 2 > len(letters)
+
 class _BaseWindow(xbmcgui.WindowXML):
     """Hero, trailer, immersive view and activation handling shared by both pages."""
     mode = ''           # v5.10.209: the Home sets its own (home, servers, library...)
@@ -1120,6 +1141,19 @@ class _BaseWindow(xbmcgui.WindowXML):
             genres = [str(g) for g in (found.get('genres') or []) if g]
             if genres and not (keep and tile.get('genres')):
                 tile['genres'] = genres
+        if episode and tile.get('plot') and not keep and plot_in_other_language(tile['plot'], language):
+            # v5.10.675: an episode keeps its own story, but not in another language than the
+            # metadata language: its story in that language from TMDb (Clarkson's Farm S1E8 kept
+            # an Arabic story under English metadata on the user's box)
+            try:
+                from ..tmdb_direct import season_episodes
+                rows = season_episodes(tile.get('tmdb_id') or '', tile.get('imdb_id') or '',
+                                       tile.get('season'), False, language) or {}
+                text = str(((rows.get(str(int(tile.get('episode') or 0)))) or {}).get('overview') or '').strip()
+                if text and not plot_in_other_language(text, language):
+                    tile['plot'] = text
+            except Exception:
+                pass
         if settings.get('localized_title_on_home') and not episode and not keep:
             name = str(found.get('title') or found.get('name') or '').strip()
             if name:
@@ -1717,6 +1751,8 @@ class _BaseWindow(xbmcgui.WindowXML):
                 playing = (xbmc.Player().getPlayingFile() or '').split('|', 1)[0]
             except Exception:
                 playing = ''
+            from ..commentary import as_channel
+            playing = as_channel(playing)
             if playing and playing == watching.get('url'):
                 # a live channel watched from the Live TV page (not a PVR one)
                 from . import live
@@ -2475,6 +2511,14 @@ class _BaseWindow(xbmcgui.WindowXML):
         self.channel_watched(tile)
         if playing:
             self.app.live_watching = {'url': playing, 'tile': tile}
+            # v5.10.675: its outside commentator, when one is kept on for it
+            try:
+                full = xbmc.Player().getPlayingFile() or ''
+            except Exception:
+                full = ''
+            from .. import commentary
+            threading.Thread(target=commentary.handover, args=(tile, full), daemon=True,
+                             name='DexHub-commentary').start()
 
     def channel_watched(self, tile):
         """Remember a channel the user watched; its source shows it first."""
@@ -2514,6 +2558,10 @@ class _BaseWindow(xbmcgui.WindowXML):
             if not stream:
                 self.notify(self.tr('تعذر تشغيل القناة'))
                 return
+            # v5.10.675: a channel whose outside commentator is kept on plays through the server
+            from .. import commentary
+            direct = stream['url']
+            stream, commented = commentary.prepare(tile, stream)
             item = xbmcgui.ListItem(label=tile.get('title') or '', path=stream['url'])
             try:
                 if stream.get('mime'):
@@ -2529,7 +2577,9 @@ class _BaseWindow(xbmcgui.WindowXML):
             from .player_handoff import play_video
             play_video(stream['url'], item)
             self.channel_watched(tile)
-            app.live_watching = {'url': stream['url'].split('|', 1)[0], 'tile': tile}
+            app.live_watching = {'url': direct.split('|', 1)[0], 'tile': tile}
+            if commented:
+                commentary.pick_track()
             deadline = time.monotonic() + 20.0
             while time.monotonic() < deadline and not app.stop_event.is_set():
                 try:

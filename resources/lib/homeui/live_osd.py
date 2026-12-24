@@ -91,6 +91,8 @@ class LiveOSD(object):
             try:
                 player = xbmc.Player()
                 self._playing = (player.getPlayingFile() or '').split('|', 1)[0] if player.isPlayingVideo() else ''
+                from ..commentary import as_channel
+                self._playing = as_channel(self._playing)
             except Exception:
                 self._playing = ''
         if not self._playing or self._playing != watching.get('url'):

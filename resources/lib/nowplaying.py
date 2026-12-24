@@ -152,10 +152,22 @@ def _other_language(text, script=None):
     letter in it. The play context brings the episode's story as the source's add-on wrote
     it, in English; the player's story box showed that under an Arabic interface (The Terminal
     List S2E4 on box 54, 15 Dec 2026). Only told for languages with a script of their own."""
-    script = _card_script() if script is None else script
     text = str(text or '')
-    if not script or not text.strip():
+    if not text.strip():
         return False
+    if script is None:
+        script = _card_script()
+        latin = not script and bool(_story_language())
+    else:
+        latin = not script
+    if latin:
+        # v5.10.675: stories in a Latin language (English): one written in a script of its own
+        # (Arabic) is in another language. The player showed an English episode name over an
+        # Arabic story (Sons of Anarchy S5E11, the user's LibreELEC box, metadata language Auto
+        # with an English interface): the test only knew languages with a script of their own.
+        letters = [ch for ch in text if ch.isalpha()]
+        foreign = sum(1 for ch in letters if any(r[0] <= ch <= r[1] for r in _SCRIPTS.values()))
+        return bool(letters) and foreign * 2 > len(letters)
     low, high = script[0], script[1]
     return not any(low <= ch <= high for ch in text)
 
@@ -285,7 +297,7 @@ def _plot_lookup(ctx, key, media, imdb, localized=False):
     text = ''
     if localized:
         script, language = _card_script(), _story_language()
-        if not script or not language:
+        if not language:
             return
         if media == 'tv' and ctx.get('season') not in (None, '') and ctx.get('episode') not in (None, ''):
             try:

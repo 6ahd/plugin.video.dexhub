@@ -10316,6 +10316,14 @@ def nuvio_sync_menu():
              is_folder=False, art=root_art('favorites'),
              info={'title': tr('استعادة نسخة محلية من مكتبة Nuvio'),
                    'plot': tr('أضف الأعمال من نسخة محفوظة إلى المفضلة؛ تُرفع عند المزامنة دون استبدال مكتبة الحساب.')})
+    try:
+        kept_off = len(sync.nuvio_blocked())
+    except Exception:
+        kept_off = 0
+    add_item('%s • [B]%d[/B]' % (tr('إضافات ما ترفع لـ Nuvio'), kept_off), build_url(action='nuvio_block_addons'),
+             is_folder=False, art=root_art('settings'),
+             info={'title': tr('إضافات ما ترفع لـ Nuvio'),
+                   'plot': tr('اختر إضافات تبقى في Dex Hub بس وما ترفعها المزامنة لحساب Nuvio، مثل إضافة على عنوان بيتك المحلي.')})
     add_item(tr('تحديث Nuvio Home'), build_url(action='nuvio_pull_collections'),
              is_folder=False, art=root_art('movie_collections'),
              info={'title': tr('تحديث Nuvio Home'),
@@ -25702,11 +25710,21 @@ def _content_type_from_plugin_rows(rows):
     return 'movies'
 
 
-def youtube_play(video_id='', title=''):
+def youtube_play(video_id='', title='', trailer=''):
     """v5.10.497: a YouTube video: the official YouTube add-on finds its stream
     and Dex Hub plays it, every quality switchable in the player."""
     from . import youtube_feed as _yt
     video_id = str(video_id or '')
+    if trailer and HANDLE >= 0:
+        # v5.10.675: a preview or a film's trailer (youtube_feed.trailer_stream): only its stream,
+        # the last title's session and what is playing stay as they are
+        item = None
+        if video_id and _yt.addon_ready(install=False):
+            item = _yt.prepared_item(video_id, title, notice=False) or _yt.player_item(video_id, title, notice=False)
+        if item is not None:
+            item.setProperty('dexhub.trailer', '1')
+        xbmcplugin.setResolvedUrl(HANDLE, item is not None, item or xbmcgui.ListItem())
+        return
     if _yt.open_in_app(video_id):
         if HANDLE >= 0:
             xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
@@ -25736,6 +25754,13 @@ def youtube_play(video_id='', title=''):
     except Exception:
         pass
     _clear_source_transient_props(clear_global=True)
+    # v5.10.675: looked up while the remote rested on its card (or before the last video ended):
+    # the player opens at once
+    item = _yt.prepared_item(video_id, title) if HANDLE >= 0 else None
+    if item is not None:
+        _yt.isa_tried(video_id, title)
+        xbmcplugin.setResolvedUrl(HANDLE, True, item)
+        return
     _yt.quiet_setup()
     # every quality as its own stream, so the player's Sources button switches
     # them in place; the add-on plays it itself if its resolver fails
@@ -29003,8 +29028,25 @@ def _dispatch(params=None):
                                title=params.get('title', ''), offset=params.get('offset', '0'))
     if action == 'mdblist_list_browse':
         return mdblist_list_browse(username=params.get('username', ''), slug=params.get('slug', ''), title=params.get('title', ''), background=params.get('background', ''), media_filter=params.get('media_filter', 'auto'), cursor=params.get('cursor', ''), force_remote=params.get('force_remote', ''))
+    if action == 'power_do':
+        from . import power_menu
+        return power_menu.run(slot=params.get('slot'), key=params.get('key'))
+    if action in ('power_panel', 'power_menu_edit'):
+        # v5.10.675: the power menu and its editor in Dex Hub's side panel (skinui/subwindow.py)
+        from .skinui import subwindow
+        return subwindow.open_window({'kind': 'power', 'section': 'edit' if action == 'power_menu_edit' else ''})
+    if action == 'reboot_to':
+        from . import power
+        return power.reboot_to(params.get('to', ''))
+    if action == 'live_commentary':
+        from . import commentary
+        return commentary.menu()
+    if action == 'long_back':
+        # v5.10.675: Back held (homeui/keymap.py): out of YouTube to the Home, elsewhere Back
+        from .homeui import long_back as _long_back
+        return _long_back.run()
     if action == 'youtube_play':
-        return youtube_play(video_id=params.get('v', ''), title=params.get('title', ''))
+        return youtube_play(video_id=params.get('v', ''), title=params.get('title', ''), trailer=params.get('trailer', ''))
     if action == 'dexworld_row':
         return dexworld_row_browse(row_id=params.get('id', ''), title=params.get('title', ''), page=params.get('page', '1'))
     if action == 'youtube_row':
@@ -29126,6 +29168,13 @@ def _dispatch(params=None):
         return badges_url_action()
     if action == 'sync_options':
         return sync_options_action()
+    if action in ('yt_chapters', 'yt_comments'):
+        # v5.10.675: the player's YouTube buttons (skin tools/yt_osd.py)
+        from resources.lib import youtube_extras
+        return youtube_extras.chapters_menu() if action == 'yt_chapters' else youtube_extras.comments_view()
+    if action == 'nuvio_block_addons':
+        _accounts_route_mod.nuvio_block_addons(tr)
+        return xbmc.executebuiltin('Container.Refresh')
     if action == 'ready_collections_menu':
         return ready_collections_menu()
     if action == 'tmdb_titles':

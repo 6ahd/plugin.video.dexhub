@@ -382,6 +382,14 @@ class _Theme(object):
         if self.playing():
             if fade:
                 start = _volume() or 0
+                if self.saved is None and start:
+                    # v5.10.675: the fade takes Kodi's volume down to 0; cut short (Kodi closing),
+                    # the volume stayed at 0 (box 64, 23 Dec 2026): restore_after_crash puts it back
+                    try:
+                        with open(_marker(), 'w') as f:
+                            json.dump({'saved': start, 'applied': 0}, f)
+                    except Exception:
+                        pass
                 for n in range(FADE_STEPS - 1, -1, -1):
                     _set_volume(start * n // FADE_STEPS)
                     xbmc.sleep(FADE_MS // FADE_STEPS)
@@ -389,6 +397,10 @@ class _Theme(object):
             xbmc.sleep(120)
             if fade and self.saved is None:
                 _set_volume(start)
+                try:
+                    os.remove(_marker())
+                except OSError:
+                    pass
         self._restore()
         self.url = ''
         _opening(False)

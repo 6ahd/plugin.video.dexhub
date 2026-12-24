@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- v5.10.675: written by tools/yt_comments_xml.py. The video's comments beside it while it plays. -->
+<window>
+ <defaultcontrol always="true">50</defaultcontrol>
+ <coordinates>
+  <system>1</system>
+  <width>1920</width>
+  <height>1080</height>
+ </coordinates>
+ <controls>
+  <control type="group">
+   <animation effect="slide" start="806,0" end="0,0" time="280" tween="cubic" easing="out">WindowOpen</animation>
+   <animation effect="slide" start="0,0" end="806,0" time="220" tween="cubic" easing="in">WindowClose</animation>
+   <left>1144</left>
+   <top>30</top>
+   <control type="image">
+    <left>0</left><top>0</top><width>746</width><height>1020</height>
+    <texture border="16" colordiffuse="FA101010">special://home/addons/plugin.video.dexhub/resources/media/homeui/skip_rect.png</texture>
+   </control>
+   <control type="label">
+    <left>32</left><top>24</top><width>682</width><height>56</height>
+    <font>font37</font><align>right</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor>
+    <label>$INFO[Window.Property(cm.head)]</label>
+   </control>
+   <control type="image">
+    <left>24</left><top>96</top><width>698</width><height>2</height>
+    <texture colordiffuse="22FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/guide_px.png</texture>
+   </control>
+   <control type="label">
+    <left>32</left><top>140</top><width>682</width><height>60</height>
+    <font>font14</font><align>center</align><aligny>center</aligny><textcolor>99FFFFFF</textcolor>
+    <label>$INFO[Window.Property(cm.state)]</label>
+    <visible>!String.IsEmpty(Window.Property(cm.state))</visible>
+   </control>
+   <control type="list" id="50">
+    <left>10</left><top>106</top><width>726</width><height>900</height>
+    <orientation>vertical</orientation>
+    <scrolltime tween="cubic" easing="out">220</scrolltime>
+    <onleft>50</onleft><onright>50</onright>
+    <itemlayout height="252" width="726">
+      <control type="image">
+       <left>632</left><top>22</top><width>76</width><height>76</height>
+       <aspectratio>scale</aspectratio>
+       <texture background="true" diffuse="special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png">$INFO[ListItem.Art(thumb)]</texture>
+      </control>
+      <control type="label">
+       <left>22</left><top>18</top><width>592</width><height>40</height>
+       <font>font14</font><align>right</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor>
+       <label>$INFO[ListItem.Property(head)]</label>
+      </control>
+      <control type="label">
+       <left>22</left><top>64</top><width>592</width><height>128</height>
+       <font>font14</font><align>right</align><aligny>top</aligny><wrapmultiline>true</wrapmultiline>
+       <textcolor>E6FFFFFF</textcolor>
+       <label>$INFO[ListItem.Label2]</label>
+      </control>
+      <control type="label">
+       <left>22</left><top>202</top><width>592</width><height>36</height>
+       <font>font13</font><align>right</align><aligny>center</aligny><textcolor>99FFFFFF</textcolor>
+       <label>$INFO[ListItem.Property(foot)]</label>
+      </control>
+    </itemlayout>
+    <focusedlayout height="252" width="726">
+      <control type="image">
+       <left>2</left><top>4</top><width>722</width><height>244</height>
+       <texture border="16" colordiffuse="24FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/homeui/skip_rect.png</texture>
+      </control>
+      <control type="image">
+       <left>632</left><top>22</top><width>76</width><height>76</height>
+       <aspectratio>scale</aspectratio>
+       <texture background="true" diffuse="special://home/addons/plugin.video.dexhub/resources/media/homeui/mask_circle.png">$INFO[ListItem.Art(thumb)]</texture>
+      </control>
+      <control type="label">
+       <left>22</left><top>18</top><width>592</width><height>40</height>
+       <font>font14</font><align>right</align><aligny>center</aligny><textcolor>FFFFFFFF</textcolor>
+       <label>$INFO[ListItem.Property(head)]</label>
+      </control>
+      <control type="label">
+       <left>22</left><top>64</top><width>592</width><height>128</height>
+       <font>font14</font><align>right</align><aligny>top</aligny><wrapmultiline>true</wrapmultiline>
+       <textcolor>FFFFFFFF</textcolor>
+       <label>$INFO[ListItem.Label2]</label>
+      </control>
+      <control type="label">
+       <left>22</left><top>202</top><width>592</width><height>36</height>
+       <font>font13</font><align>right</align><aligny>center</aligny><textcolor>99FFFFFF</textcolor>
+       <label>$INFO[ListItem.Property(foot)]</label>
+      </control>
+    </focusedlayout>
+   </control>
+  </control>
+ </controls>
+</window>

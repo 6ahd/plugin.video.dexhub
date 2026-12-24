@@ -55,6 +55,15 @@ def info(name):
     return "" if value == name else value              # Kodi gives the name back for a label it does not know
 
 
+def celsius(name):
+    """v5.10.675: a temperature in °C; Kodi gives it in the region's unit ("100°F" on box 64, shown as 100 °C)."""
+    raw = info(name)
+    value = num(raw, -1)
+    if value >= 0 and "F" in raw.upper():
+        value = (value - 32) * 5 / 9
+    return value
+
+
 DV2_NAME = re.compile(r"(?i)(?<![a-z0-9])(?:dv2|dovi[ ._-]?2|dolby[ ._-]?vision[ ._-]?2)(?![a-z0-9])")
 
 
@@ -301,10 +310,11 @@ def tick():
     res_badge = {"8K": "8K", "4K": "4K", "1080": "1080p", "720": "720p", "576": "576p", "540": "540p", "480": "480p"}.get(res, res.upper())
     hdr = info("VideoPlayer.HdrType").lower()
     detail = info("VideoPlayer.HdrDetail")
-    prof = re.search(r"(\d+)", detail or "")
+    prof = re.search(r"(\d+(?:\.\d+)?)", detail or "")          # v5.10.675: 8.1, not 8
     layer = "FEL" if "FEL" in (detail or "").upper() else "MEL" if "MEL" in (detail or "").upper() else ""
     pix = info("Player.Process(pixformat)")
-    ten = bool(re.search(r"10|12", pix or ""))
+    srcbits = info("Player.Process(videosourcebits)")      # v5.10.675: CB1 names it (the pixel format reads "vaapi")
+    ten = bool(re.search(r"10|12", pix or "")) or srcbits.startswith(("10", "12"))
     vcodec = info("VideoPlayer.VideoCodec").lower()
     vname = VCODEC.get(vcodec, vcodec.upper())
     fname = re.split(r"[?|]", info("Player.Filename"))[0]
@@ -387,7 +397,7 @@ def tick():
     for i in range(8):
         put(f"core{i}", max(1, min(27, round(cores[i] * 27 / 100))) if i < len(cores) else "")
     put("cores.label", t(f"CPU per core · avg. {avg:.0f}%", f"CPU per kern · gem. {avg:.0f}%") if cores else t(f"CPU · {avg:.0f}%", f"CPU · {avg:.0f}%"))
-    ct, gt = num(info("System.CPUTemperature"), -1), num(info("System.GPUTemperature"), -1)
+    ct, gt = celsius("System.CPUTemperature"), celsius("System.GPUTemperature")
     mem_p = num(info("System.Memory(used.percent)"))
     mem_u = info("System.Memory(used)").replace("MB", " MB").replace("GB", " GB").replace("  ", " ")
     put("t6.big", f"CPU {avg:.0f}%")
@@ -437,7 +447,8 @@ def tick():
     else:
         put("r.hdr", "SDR")
     dar = info("Player.Process(videodar)")
-    put("r.fmt", " · ".join(x for x in (pix, f"{dar}:1" if dar else "") if x))
+    depth = srcbits or ("10-bit" if ten else "")
+    put("r.fmt", " · ".join(x for x in (depth or pix, f"{dar}:1" if dar else "") if x))
     hw = xbmc.getCondVisibility("Player.Process(videohwdecoder)")
     put("r.vdec", " · ".join(x for x in (info("Player.Process(videodecoder)"), "hardware" if hw else "software") if x))
     disp = info("System.ScreenResolution")
@@ -489,6 +500,10 @@ def tick():
         audio_tab(locals())
     except Exception as error:  # noqa: BLE001
         xbmc.log(f"[plugin.video.dexhub] playerinfo audio: {error}", xbmc.LOGINFO)
+    try:
+        cb1_tab(locals())
+    except Exception as error:  # noqa: BLE001
+        xbmc.log(f"[plugin.video.dexhub] playerinfo cb1: {error}", xbmc.LOGINFO)
 
 
 def kodi_settings(now):
@@ -589,6 +604,169 @@ def video_tab(v):
         put("v.spark", spark(_STATE["vhist"], 940, 120, "vspark"))
 
 
+# ------------------------------------------------------------ v5.10.675: tab 4, LibreELEC × CB1
+# The CB1 build (box 64, R2.x) names what it does with the picture in Kodi's Player.Process(...)
+# labels (its docs/cb1/KODI-INFORMATION.md): the source, the processing and what reaches the TV.
+# Its own panel (Action(PlayerProcessInfo)) adds the full metadata and the video analyzer.
+HDR_COLOUR = {"dolbyvision": "FFA67CFF", "hdr10plus": "FFF2C14E", "hdr10": "FF5AB4FF", "hlg": "FF4FD1A5", "sdr": "FFB8C0CC"}
+HDR_NAME = {"dolbyvision": "Dolby Vision", "hdr10plus": "HDR10+", "hdr10": "HDR10", "hlg": "HLG", "sdr": "SDR"}
+CB1_WORDS = {"INPUT": "المصدر", "PROCESSING": "المعالجة", "TO YOUR TV": "للتلفزيون", "Processing and output": "المعالجة والإخراج",
+             "Profile · level": "البروفايل · المستوى", "Version · CM": "النسخة · CM", "Layers": "الطبقات", "Metadata": "البيانات",
+             "Colour": "الألوان", "Circuit": "الدائرة", "Engine": "المحرك", "Creative trims": "تعديلات المخرج",
+             "Fallback": "التراجع", "Decoder": "فك الترميز", "Picture": "الرسم", "Signal": "الإشارة", "Format": "الصيغة",
+             "Display": "الشاشة", "Sent to the TV": "المرسل للتلفزيون", "Sound": "الصوت", "none ✓": "ما فيه ✓",
+             "forwarded to the TV": "تنرسل للتلفزيون", "TV-led": "التلفزيون يعالج", "player-led": "الجهاز يعالج",
+             "passthrough": "يمر كما هو", "decoded here": "يتفك هنا", "hardware": "عتادي", "software": "برمجي",
+             "OK: CB1's full panel and the video analyzer": "OK: لوحة CB1 كاملة ومحلل الفيديو",
+             "Processing mode": "وضع المعالجة", "Sources and quality": "المصادر والجودة", "Audio": "الصوت",
+             "Subtitles": "الترجمة", "CB1 settings": "إعدادات CB1", "Full analysis": "التحليل الكامل",
+             "▼ the controls   ·   OK on a button": "▼ أزرار التحكم   ·   OK للتنفيذ", "On": "يشتغل", "Off": "مطفي",
+             "Saved": "انحفظ", "Not saved": "ما انحفظ", "the picture as it is": "الصورة كما هي"}
+
+# v5.10.675: the controls under the cards (tools/ppi_cb1_xml.py: buttons 4101..4106). Each runs once this page
+# has closed, except CB1's settings, which open over it.
+CB1_BUTTONS = (("Processing mode", "Action(PlaybackModeMenu)"),            # CB1's switch for this video
+               ("Sources and quality", "ActivateWindow(1149)"),            # Dex Hub's sources panel
+               ("Audio", "RunPlugin(plugin://plugin.video.dexhub/?action=skin_osd_subtitles&kind=audio)"),
+               ("Subtitles", "RunPlugin(plugin://plugin.video.dexhub/?action=skin_osd_subtitles)"),
+               ("CB1 settings", ""),                                        # cb1_settings(), over this page
+               ("Full analysis", "Action(PlayerProcessInfo)"))             # CB1's own panel and analyzer
+# CB1's own settings (Kodi > Settings > Player > CB1 Playback) that the menu changes; the others stay in Kodi's settings
+CB1_SETTINGS = ("dvbridge.hdr10source", "dvbridge.hdr10plussource", "dvbridge.hlgsource", "dvbridge.sdrsource",
+                "dvbridge.hybridsource", "dvbridge.startupmode", "dvbridge.disablel2", "dvbridge.cmv40", "dvbridge.felupscaling")
+
+
+def _rpc(method, params):
+    try:
+        answer = json.loads(xbmc.executeJSONRPC(json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})))
+        return answer.get("result")
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def cb1_settings():
+    """CB1's defaults for each kind of picture and its switches, read and changed through Kodi's settings."""
+    while True:
+        found = (_rpc("Settings.GetSettings", {"level": "expert", "filter": {"section": "player", "category": "cb1playback"}}) or {}).get("settings") or []
+        rows = [x for x in found if x.get("id") in CB1_SETTINGS]
+        rows.sort(key=lambda x: CB1_SETTINGS.index(x["id"]))
+        if not rows:
+            return
+        labels = []
+        for row in rows:
+            value = row.get("value")
+            if row.get("type") == "boolean":
+                shown = c1("On") if value else c1("Off")
+            else:
+                shown = next((o.get("label") for o in row.get("options") or [] if o.get("value") == value), str(value))
+            labels.append(f"{row.get('label')}   ·   {shown}")      # no colour: grey vanished on the focused row
+        pick = xbmcgui.Dialog().select(c1("CB1 settings"), labels)
+        if pick < 0:
+            return
+        row = rows[pick]
+        if row.get("type") == "boolean":
+            new = not row.get("value")
+        else:
+            options = row.get("options") or []
+            current = next((n for n, o in enumerate(options) if o.get("value") == row.get("value")), 0)
+            choice = xbmcgui.Dialog().select(row.get("label") or "", [o.get("label") for o in options], preselect=current)
+            if choice < 0:
+                continue
+            new = options[choice].get("value")
+        done = _rpc("Settings.SetSettingValue", {"setting": row["id"], "value": new})
+        xbmcgui.Dialog().notification("CB1", c1("Saved") if done else c1("Not saved"), xbmcgui.NOTIFICATION_INFO, 1500)
+
+
+def c1(en):
+    return CB1_WORDS.get(en, en) if AR else en
+
+
+def _cb1_build():
+    """v5.10.675: a LibreELEC × CB1 build: its own labels exist even when it leaves the picture alone (an SDR film:
+    mode "SDR Native", no engine), or its release names it."""
+    if info("Player.Process(videoprocessingmode)") or info("Player.Process(videooutputhdrtype)"):
+        return True
+    if "cb1" not in _STATE:
+        try:
+            with open("/etc/os-release", encoding="utf-8") as handle:
+                _STATE["cb1"] = "CB1" in handle.read()
+        except OSError:
+            _STATE["cb1"] = False
+    return _STATE["cb1"]
+
+
+def cb1_tab(v):
+    engine = info("Player.Process(videoprocessingengine)")
+    if not (engine.upper().startswith("CB1") or _cb1_build()):
+        put("cb1", "")
+        return
+    put("cb1", "1")
+    put("cb.tab", c1("Processing and output"))
+    put("cb.hint", c1("▼ the controls   ·   OK on a button"))
+    for n, (word, _do) in enumerate(CB1_BUTTONS, 1):
+        put(f"cb.b{n}", c1(word))
+    src = v["hdr"] if v["hdr"] in HDR_NAME else "sdr"
+    out = (info("Player.Process(videooutputhdrtype)") or "").lower() or src
+    for side, word, colour in (("in", "INPUT", HDR_COLOUR[src]), ("pr", "PROCESSING", "FF7BE0A8"),
+                               ("out", "TO YOUR TV", HDR_COLOUR.get(out, HDR_COLOUR["sdr"]))):
+        put(f"cb.{side}.kick", f"[COLOR {colour}]{c1(word)}[/COLOR]")
+    dv = src == "dolbyvision"
+    detail = info("VideoPlayer.HdrDetail")
+    prof = info("Player.Process(videodvprofile)")
+    level = info("Player.Process(videodvlevel)")
+    profile = detail if detail and prof and detail.startswith(prof) else prof
+    # the source
+    put("cb.in.col", HDR_COLOUR[src])
+    put("cb.in.big", HDR_NAME[src] + (f" {profile}" if dv and profile else ""))
+    put("cb.in.sub", " · ".join(x for x in (v["res_badge"], f"{v['vname']} {info('Player.Process(videosourcebits)')}".strip(),
+                                            f"{v['fps']} fps" if v["fps"] else "") if x))
+    cm = info("Player.Process(videodvcmversion)")
+    rows = [(c1("Profile · level"), " · ".join(x for x in (profile, level) if x)) if dv else None,
+            (c1("Version · CM"), " · ".join(x for x in (info("Player.Process(videodvversion)"), cm) if x)) if dv else None,
+            (c1("Layers"), info("Player.Process(videodvlayers)")) if dv else None,
+            (c1("Metadata"), info("Player.Process(videodvparsedblocks)")) if dv else None,
+            (c1("Colour"), "BT.2020 · " + ("HLG" if src == "hlg" else "PQ") if src != "sdr" else "BT.709 · SDR")]
+    _cb_rows("in", rows)
+    # the processing
+    mode = info("Player.Process(videoprocessingmode)")
+    tv_led = "lldv" not in mode.lower()        # only LLDV maps the picture in the player (CB1's Quick Switch says TV-Led otherwise)
+    put("cb.pr.col", "FF7BE0A8")
+    put("cb.pr.big", re.sub(r"^Dolby Vision\s+", "", mode) or "–")
+    put("cb.pr.sub", engine or c1("the picture as it is"))
+    applied = info("Player.Process(videodvappliedblocks)")
+    fallback = info("Player.Process(videoprocessingfallback)")
+    hw = xbmc.getCondVisibility("Player.Process(videohwdecoder)") or "vaapi" in info("Player.Process(videodecoder)")
+    rfps = num(info("System.FPS"))
+    _cb_rows("pr", [(c1("Circuit"), info("Player.Process(videoprocessingcircuit)")),
+                    (c1("Creative trims"), applied or (c1("forwarded to the TV") if dv and tv_led else "–")) if dv else None,
+                    (c1("Fallback"), f"[COLOR FFFF6B6B]{fallback}[/COLOR]" if fallback else f"[COLOR FF7BE0A8]{c1('none ✓')}[/COLOR]"),
+                    (c1("Decoder"), " · ".join(x for x in (info("Player.Process(videodecoder)"), c1("hardware") if hw else c1("software")) if x)),
+                    (c1("Picture"), f"{rfps:.2f} fps" if rfps else "")])
+    # what reaches the TV
+    put("cb.out.col", HDR_COLOUR.get(out, HDR_COLOUR["sdr"]))
+    put("cb.out.big", HDR_NAME.get(out, out.upper()))
+    put("cb.out.sub", (c1("TV-led") if tv_led else c1("player-led")) if out == "dolbyvision" else info("Player.Process(videooutputbits)"))
+    disp = info("System.ScreenResolution")
+    m = re.search(r"(\d+)\s*x\s*(\d+)", disp)
+    hz = re.search(r"@\s*([\d.,]+)", disp)
+    hz_v = num(hz.group(1)) if hz else 0.0
+    vfps = num(v["fps"])
+    match = hz_v and vfps and any(abs(hz_v - vfps * k) < 0.05 for k in (1, 2))
+    sound = info("Player.Process(audiodecoder)")
+    _cb_rows("out", [(c1("Signal"), info("Player.Process(videooutputformat)")),
+                     (c1("Display"), (f"{m.group(1)}×{m.group(2)}" if m else disp) + (f" @ {hz_v:.2f} Hz" if hz_v else "") + (" ✓" if match else "")),
+                     (c1("Sent to the TV"), info("Player.Process(videodvtransmittedblocks)")) if out == "dolbyvision" else None,
+                     (c1("Sound"), " · ".join(x for x in (v["along"], c1("passthrough") if sound.startswith("pt-") else c1("decoded here")) if x))])
+
+
+def _cb_rows(side, rows):
+    rows = [r for r in rows if r and r[1]]
+    for n in range(1, 6):
+        key, value = rows[n - 1] if n <= len(rows) else ("", "")
+        put(f"cb.{side}.k{n}", key)
+        put(f"cb.{side}.v{n}", value)
+
+
 LAYOUT = {1: ["c"], 2: ["l", "r"], 3: ["l", "r", "lfe"], 4: ["l", "r", "sl", "sr"], 5: ["l", "r", "c", "sl", "sr"],
           6: ["l", "r", "c", "lfe", "sl", "sr"], 7: ["l", "r", "c", "lfe", "sl", "sr", "sbl"], 8: ["l", "r", "c", "lfe", "sl", "sr", "sbl", "sbr"]}
 
@@ -672,12 +850,18 @@ def audio_tab(v):
 class Info(xbmcgui.WindowXMLDialog):
     thread = None
     closing = False
+    after = ""                     # a builtin run once the page has closed (the CB1 tab's buttons)
+    focus = 101                    # v5.10.675: where the page opens (back on a CB1 button after its window)
+    came_from = 0                  # the button whose window ran, so Back there brings the page back
 
     def onInit(self):
         self.closing = False
-        HOME.setProperty(P + "tab", "1")
+        HOME.setProperty(P + "tab", "4" if self.focus != 101 else "1")
         try:
-            self.setFocusId(101)
+            if self.focus != 101:
+                # the default button's onfocus (tab 1) runs after onInit: the CB1 tab's own button sets tab 4 after it
+                self.setFocusId(105)
+            self.setFocusId(self.focus)
         except Exception:  # noqa: BLE001
             pass
         import threading
@@ -698,6 +882,20 @@ class Info(xbmcgui.WindowXMLDialog):
                 break
 
     def onClick(self, control_id):
+        if control_id == 105:
+            self.after = "Action(PlayerProcessInfo)"     # v5.10.675: CB1's own panel, once this one has closed
+            self.came_from = 105
+            self.close()
+            return
+        if 4101 <= control_id < 4101 + len(CB1_BUTTONS):
+            _word, do = CB1_BUTTONS[control_id - 4101]
+            if not do:
+                cb1_settings()
+                return
+            self.after = do
+            self.came_from = control_id
+            self.close()
+            return
         if control_id == 104:
             self.close()
             xbmc.executebuiltin("RunScript(script.tinyppi)")
@@ -710,6 +908,41 @@ class Info(xbmcgui.WindowXMLDialog):
         self.closing = True
         HOME.clearProperty(P + "open")
         super().close()
+
+
+# windows that are part of the video, not something a CB1 button opened: the OSD, seek bar, notifications
+_IGNORED = {9999, 12901, 10115, 10107, 10101, 10100}
+
+
+def _dialog():
+    try:
+        return xbmcgui.getCurrentWindowDialogId()
+    except Exception:  # noqa: BLE001
+        return 9999
+
+
+def wait_for_window(opens=3.0, most=900.0):
+    """True once a window a button opened has come up and gone again while the video plays on full screen; False if
+    none came up, or the user went elsewhere (Home, another page), so the info page is not pushed over it."""
+    mon = xbmc.Monitor()
+    waited = 0.0
+    seen = False
+    while waited < most and not mon.abortRequested():
+        window = xbmcgui.getCurrentWindowId()
+        if window == 10000 or not xbmc.getCondVisibility("Player.HasVideo"):
+            return False                               # the user left for Home, or the video ended
+        if _dialog() not in _IGNORED or window != 12005:
+            seen = True                                # a dialog, or a page (the sources panel) over the video
+        elif seen:
+            mon.waitForAbort(0.3)                      # a window that closes and opens another (a list, then a list)
+            if _dialog() in _IGNORED and xbmcgui.getCurrentWindowId() == 12005:
+                return True
+        elif waited >= opens:
+            return False
+        if mon.waitForAbort(0.2):
+            return False
+        waited += 0.2
+    return False
 
 
 def open_window(params=None):
@@ -725,13 +958,29 @@ def open_window(params=None):
         HOME.setProperty(P + "w" + key, WORDS.get(text, text) if AR else text)
     try:
         import xbmcaddon
-        win = Info("dexhub_playerinfo.xml", xbmcaddon.Addon("plugin.video.dexhub").getAddonInfo("path"), "Default", "1080i")
-        tick()
-        win.doModal()
-        win.closing = True
-        if win.thread is not None:      # a call must not end with its threads alive (Kodi 22 gc crash)
-            win.thread.join(2)
-        del win
+        path = xbmcaddon.Addon("plugin.video.dexhub").getAddonInfo("path")
+        focus = 101
+        while True:
+            win = Info("dexhub_playerinfo.xml", path, "Default", "1080i")
+            win.focus = focus
+            tick()
+            win.doModal()
+            win.closing = True
+            if win.thread is not None:      # a call must not end with its threads alive (Kodi 22 gc crash)
+                win.thread.join(2)
+            after, came_from = win.after, win.came_from
+            del win
+            if not after:
+                break
+            HOME.clearProperty(P + "open")
+            xbmc.sleep(250)
+            xbmc.executebuiltin(after)
+            # v5.10.675: Back in the window a CB1 button opened (Quick Switch, sources, audio, CB1's panel) comes back
+            # here on that button, not to the bare video (the user: Back doesn't bring me back to the list)
+            if not wait_for_window() or not xbmc.getCondVisibility("Player.HasVideo"):
+                break
+            focus = came_from or 105
+            HOME.setProperty(P + "open", "1")
     finally:
         HOME.clearProperty(P + "open")
     return None

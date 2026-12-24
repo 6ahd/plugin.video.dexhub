@@ -674,6 +674,9 @@ def _play_tile(app, tile):
     stream = live_sources.resolve(tile, app)
     if not stream:
         return False
+    from .. import commentary
+    direct = stream['url']
+    stream, commented = commentary.prepare(tile, stream)
     item = xbmcgui.ListItem(label=tile.get('title') or '', path=stream['url'])
     if stream.get('mime'):
         item.setMimeType(stream['mime'])
@@ -686,7 +689,9 @@ def _play_tile(app, tile):
     from .player_handoff import play_video
     play_video(stream['url'], item)
     live_sources.remember(app.profile, tile)
-    app.live_watching = {'url': stream['url'].split('|', 1)[0], 'tile': tile}
+    app.live_watching = {'url': direct.split('|', 1)[0], 'tile': tile}
+    if commented:
+        commentary.pick_track()
     deadline = time.monotonic() + 20.0
     while time.monotonic() < deadline:
         if xbmc.Player().isPlayingVideo():

@@ -145,6 +145,13 @@ class _Handler(BaseHTTPRequestHandler):
             return self._ok(PAGE, 'text/html; charset=utf-8')
         if route == 'state':
             return self._ok(json.dumps(_status()))
+        # v5.10.675: the outside commentator's page (commentary_phone.py)
+        if route == 'audio':
+            from .commentary_phone import PAGE as AUDIO
+            return self._ok(AUDIO, 'text/html; charset=utf-8')
+        if route == 'audio/state':
+            from . import commentary_phone
+            return self._ok(json.dumps(commentary_phone.state()))
         self.send_error(404)
 
     def do_POST(self):
@@ -161,6 +168,14 @@ class _Handler(BaseHTTPRequestHandler):
             if builtin:
                 xbmc.executebuiltin(builtin)
             return self._ok(json.dumps({'ok': bool(builtin)}))
+        if route == 'audio/do':
+            from . import commentary_phone
+            try:
+                answer = commentary_phone.do(body)
+            except Exception as exc:
+                _log('commentary: %s' % exc, xbmc.LOGWARNING)
+                answer = {'ok': False}
+            return self._ok(json.dumps(answer))
         if route == 'text':
             text = str(body.get('text') or '')[:500]
             done = bool(body.get('done'))
@@ -224,11 +239,13 @@ def run(monitor):
             pass
 
 
-def show_qr(tr=None):
-    """The control centre's entry: the page's QR on the TV, to scan."""
+def show_qr(tr=None, page=''):
+    """The control centre's entry: the page's QR on the TV, to scan (page: 'audio', the commentator's)."""
     try:
         from .plex_qr import qr_png
         link = _state['url'] or xbmcgui.Window(10000).getProperty('dhs.remote.url')
+        if link and page:
+            link = link + page
         if not link:
             xbmcgui.Dialog().ok('Dex Hub', 'الريموت من الجوال ما اشتغل بعد' if _arabic() else 'The phone remote is not running yet')
             return False

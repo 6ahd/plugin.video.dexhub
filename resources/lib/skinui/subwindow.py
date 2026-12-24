@@ -327,7 +327,10 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
         self.rows = []
         self.side_rows = []
         self.side = ''              # '', 'tracks', 'online' (whose rows fill_side lists)
-        self.view = 'tracks'        # 'tracks', 'settings', 'online': what the panel shows
+        self.view = 'tracks'        # 'tracks', 'settings', 'online', 'comm': what the panel shows
+        self.comm_open = ''         # v5.10.675: the commentator view's open group (fox, anis, mine, shared)
+        self.comm_after = None      # a commentator to start once the panel has closed (the channel restarts)
+        self.power_after = ''       # v5.10.675: a power row or tool to run once the panel has closed
         self.lang = ''              # the language whose subtitles the tracks view lists
         self.list = None
         self.side_list = None
@@ -367,8 +370,262 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
                          'value': on if value else off, 'adjust': True, 'toggle': True})
         return rows
 
+    # ------------------------------------------------------------ the commentator (v5.10.675)
+    def _comm_rows(self):
+        """Dex Hub TV's commentator panel (DexCommentaryPanel.kt) in this panel: what plays and its
+        delay first (Left and Right move it, as the app's -1 -0.2 +0.2 +1 and -10 -5 +5 +10 buttons),
+        then the services, my sounds and the shared list, each opening under its row."""
+        from .. import commentary as CM
+        home = xbmcgui.Window(10000)
+        record = CM.remembered(home.getProperty(CM.P_KEY)) or {}
+        on = CM.through_us() and record.get('on')
+        rows = [{'id': 'back', 'label': _t('رجوع للمسارات', 'Back to tracks'), 'value': '', 'flag': BACK_ICON}]
+        if on:
+            delay = int(record.get('delay') or 0)
+            rows.append({'id': 'c_now', 'label': record.get('name') or _t('المعلق', 'Commentator'),
+                         'value': _t('المعلق الحين', 'Playing now'), 'current': True})
+            now = CM._seconds(delay)
+            for key, step in (('c_d02', 0.2), ('c_d1', 1), ('c_d5', 5), ('c_d10', 10)):
+                rows.append({'id': key, 'label': '%s  ±%g %s' % (_t('التأخير', 'Delay'), step, _t('ث', 's')),
+                             'value': now, 'adjust': True})
+            rows.append({'id': 'c_d0', 'label': _t('بدون تأخير', 'No delay'), 'value': '', 'opens': True})
+            rows.append({'id': 'c_match', 'label': _t('مطابقة تلقائية', 'Auto match'),
+                         'value': CM.match_text(CM.match_state()), 'opens': True})
+            rows.append({'id': 'c_stop', 'label': _t('صوت القناة', "Channel's sound"),
+                         'value': _t('يوقف المعلق', 'Stops it'), 'opens': True})
+        elif record.get('url'):
+            rows.append({'id': 'c_again', 'label': '%s: %s' % (_t('شغّل مرة ثانية', 'Play again'), record.get('name') or ''),
+                         'value': CM._seconds(int(record.get('delay') or 0)), 'opens': True})
+        remote = home.getProperty('dhs.remote.url')
+        if remote:
+            # v5.10.675: Dex Hub TV's phone page (commentary_phone.py), its QR on the TV
+            rows.append({'id': 'c_phone', 'label': _t('تحكم من الجوال', 'From your phone'),
+                         'value': remote.split('//', 1)[-1].split('/', 1)[0], 'opens': True})
+        tokens = CM.tokens()
+        for provider in CM.PROVIDERS:
+            gid = provider['id']
+            have = tokens.get(gid)
+            rows.append({'id': 'g:' + gid, 'label': provider['name'],
+                         'value': ('%d' % len(provider['channels'])) if have else _t('يحتاج توكن', 'Token needed'),
+                         'opens': True, 'kick': _t('خدمة', 'Service')})
+            if self.comm_open == gid and have:
+                for n, sound in enumerate(CM.provider_sounds(provider, have)):
+                    rows.append({'id': 's:%s:%d' % (gid, n), 'label': '   ' + sound['name'].split(' · ', 1)[-1],
+                                 'value': '', 'current': sound['url'] == record.get('url') and on})
+                rows.append({'id': 'tok:' + gid, 'label': '   ' + _t('غيّر التوكن', 'Change the token'), 'value': '', 'opens': True})
+        mine = CM.mine()
+        rows.append({'id': 'g:mine', 'label': _t('أصواتي', 'My sounds'), 'value': str(len(mine)), 'opens': True})
+        if self.comm_open == 'mine':
+            for n, sound in enumerate(mine):
+                rows.append({'id': 's:mine:%d' % n, 'label': '   ' + sound['name'], 'value': '',
+                             'current': sound['url'] == record.get('url') and on})
+            rows.append({'id': 'add', 'label': '   ' + _t('أضف رابط صوت أو قائمة M3U', 'Add a sound link or an M3U list'),
+                         'value': '', 'opens': True})
+        rows.append({'id': 'g:shared', 'label': _t('القائمة المشتركة', 'Shared list'), 'value': '', 'opens': True})
+        if self.comm_open == 'shared':
+            shared = CM.shared_sounds()
+            for n, sound in enumerate(shared):
+                rows.append({'id': 's:shared:%d' % n, 'label': '   ' + sound['name'], 'value': sound.get('group') or '',
+                             'current': sound['url'] == record.get('url') and on})
+            if not shared:
+                rows.append({'id': 'note', 'label': '   ' + _t('القائمة فاضية الحين', 'The list is empty for now'), 'value': ''})
+        return rows
+
+    def _comm_sound(self, rid):
+        from .. import commentary as CM
+        _s, group, n = rid.split(':', 2)
+        n = int(n)
+        if group == 'mine':
+            sounds = CM.mine()
+        elif group == 'shared':
+            sounds = CM.shared_sounds()
+        else:
+            provider = next(p for p in CM.PROVIDERS if p['id'] == group)
+            sounds = CM.provider_sounds(provider, CM.tokens().get(group) or '')
+        return sounds[n] if 0 <= n < len(sounds) else None
+
+    def _comm_token(self, gid):
+        from .. import commentary as CM
+        provider = next(p for p in CM.PROVIDERS if p['id'] == gid)
+        text = xbmcgui.Dialog().input('%s — %s %s' % (_t('الصق التوكن', 'Paste the token'), _t('من', 'from'), provider['bot']))
+        token = CM.token_from(provider, text)
+        if token:
+            data = CM.tokens()
+            data[gid] = token
+            CM._save('tokens.json', data)
+        return bool(token)
+
+    def comm_click(self, rid):
+        from .. import commentary as CM
+        home = xbmcgui.Window(10000)
+        if rid.startswith('g:'):
+            gid = rid[2:]
+            if gid in ('fox', 'anis') and not CM.tokens().get(gid) and not self._comm_token(gid):
+                return
+            self.comm_open = '' if self.comm_open == gid else gid
+            self.build(keep=rid)
+        elif rid.startswith('tok:'):
+            self._comm_token(rid[4:])
+            self.build(keep=rid)
+        elif rid == 'add':
+            added = CM.add_mine(xbmcgui.Dialog().input(_t('رابط الصوت أو القائمة', 'Sound or list link')))
+            if added:
+                self.build(keep='s:mine:%d' % (len(CM.mine()) - 1))
+        elif rid == 'c_d0':
+            CM.set_delay(0)
+            self.refresh_row(-1)
+        elif rid == 'c_match':
+            state = CM.match_state()
+            if state.get('state') == 'found':
+                CM.set_delay(int(state.get('delay') or 0))      # the viewer's Apply, as in Dex Hub TV
+                CM.clear_match()
+                self.refresh_row(-1)
+                return
+            if state.get('state') == 'listening':
+                return
+            if CM.start_match():
+                self.refresh_row(-1)
+                self._watch_match()
+        elif rid == 'c_stop':
+            self.comm_after = 'stop'
+            self.close()
+        elif rid == 'c_phone':
+            self.comm_after = 'phone'
+            self.close()
+        elif rid == 'c_again':
+            self.comm_after = dict(CM.remembered(home.getProperty(CM.P_KEY)) or {})
+            self.close()
+        elif rid.startswith('s:'):
+            sound = self._comm_sound(rid)
+            if not sound:
+                return
+            record = CM.remembered(home.getProperty(CM.P_KEY)) or {}
+            chosen = {'url': sound['url'], 'name': sound.get('name') or '', 'kind': '',
+                      'delay': record.get('delay') or 0 if record.get('url') == sound['url'] else 0}
+            if CM.through_us() and record.get('on'):
+                # the channel already plays through the server: the commentator changes in place
+                xbmcgui.Dialog().notification(_t('المعلق', 'Commentator'), chosen['name'], xbmcgui.NOTIFICATION_INFO, 1500)
+                if CM.apply(chosen):
+                    self.build(keep=rid)
+                return
+            self.comm_after = chosen
+            self.close()
+
+    def _watch_match(self):
+        """The match row's state, every second, while the panel shows the commentator."""
+        from .. import commentary as CM
+
+        def run():
+            mon = xbmc.Monitor()
+            while not self.closed and self.view == 'comm' and not mon.waitForAbort(1.0):
+                state = CM.match_state()
+                try:
+                    self.refresh_id('c_match')
+                except Exception:
+                    return
+                if state.get('state') != 'listening':
+                    return
+        th = threading.Thread(target=run, name='DexHub-commentary-match', daemon=True)
+        self.threads.append(th)
+        th.start()
+
+    # ------------------------------------------------------------ the power menu (v5.10.675)
+    TOOLS = (('t:skin', 'واجهة Dex Hub', 'Interface settings', 'skin', 'RunPlugin(plugin://plugin.video.dexhub/?action=skin_menu)'),
+             ('t:settings', 'إعدادات Kodi', 'Settings', 'settings', 'ActivateWindow(settings)'),
+             ('t:search', 'بحث', 'Search', 'search', 'RunPlugin(plugin://plugin.video.dexhub/?action=home_search)'),
+             ('t:info', 'معلومات النظام', 'System information', 'info', 'ActivateWindow(systeminfo)'),
+             ('t:files', 'مدير الملفات', 'File manager', 'folder', 'ActivateWindow(filemanager)'),
+             ('t:reload', 'إعادة تحميل الواجهة', 'Reload skin', 'reload', 'AlarmClock(dhreloadskin,ReloadSkin(),00:01,silent)'))
+
+    def _power_rows(self):
+        """The power menu as this panel: the rows the viewer chose (power_menu.py), then Dex Hub's tools."""
+        from .. import power_menu as PM
+        rows = []
+        for n, key in enumerate(PM.rows()):
+            row = PM._row(key)
+            rows.append({'id': 'pw:' + key, 'label': _t(row[1], row[2]), 'value': '', 'flag': PM.ICON % row[3],
+                         'kick': _t('الطاقة', 'Power') if n == 0 else ''})
+        for n, (rid, ar, en, icon, _do) in enumerate(self.TOOLS):
+            rows.append({'id': rid, 'label': _t(ar, en), 'value': '', 'flag': PM.ICON % icon,
+                         'kick': _t('أدوات', 'Tools') if n == 0 else ''})
+        rows.append({'id': 'pw_edit', 'label': _t('تخصيص قائمة الطاقة', 'Customise the power menu'),
+                     'value': _t('جاهزة أو بنفسك', 'Ready or your own'), 'flag': PM.ICON % 'settings', 'opens': True})
+        return rows
+
+    def _power_edit_rows(self):
+        """Ready lists first; then every row that works here, the shown ones in their order:
+        OK shows or hides a row, Left and Right move it."""
+        from .. import power_menu as PM
+        chosen = PM.choice()
+        rows = [{'id': 'back', 'label': _t('رجوع للطاقة', 'Back to Power'), 'value': '', 'flag': BACK_ICON}]
+        for n, (name, ar, en) in enumerate(PM.PRESETS):
+            rows.append({'id': 'ps:' + name, 'label': _t(ar, en), 'current': chosen['preset'] == name,
+                         'value': ('✓  ' if chosen['preset'] == name else '') + _t('%d أزرار', '%d rows') % len(PM.preset_rows(name)),
+                         'kick': _t('قوائم جاهزة', 'Ready lists') if n == 0 else ''})
+        shown = PM.rows()
+        hidden = [k for k in PM.KEYS if PM.works(k) and k not in shown]
+        for n, key in enumerate(shown + hidden):
+            row = PM._row(key)
+            on = key in shown
+            rows.append({'id': 'pi:' + key, 'label': _t(row[1], row[2]), 'flag': PM.ICON % row[3],
+                         'value': (_t('ظاهر  ◀ ▶', 'Shown  ◀ ▶') if on else _t('مخفي', 'Hidden')),
+                         'current': on, 'adjust': on,
+                         'kick': _t('أزرارك · OK يظهر ويخفي · ◀ ▶ يرتب', 'Your rows · OK shows/hides · ◀ ▶ moves')
+                         if n == 0 else ''})
+        return rows
+
+    def power_click(self, rid):
+        from .. import power_menu as PM
+        if rid == 'pw_edit':
+            self.show_view('power_edit')
+        elif rid.startswith('pw:') or rid.startswith('t:'):
+            self.power_after = rid
+            self.close()
+        elif rid.startswith('ps:'):
+            PM.save(rid[3:])
+            self.build(keep=rid)
+        elif rid.startswith('pi:'):
+            key = rid[3:]
+            keys = PM.rows()
+            if key in keys:
+                keys.remove(key)
+            else:
+                keys.append(key)
+            PM.save('custom', keys)
+            self.build(keep=rid)
+
+    def power_move(self, rid, step):
+        from .. import power_menu as PM
+        if not rid.startswith('pi:'):
+            return
+        key = rid[3:]
+        keys = PM.rows()
+        if key not in keys:
+            return
+        at = keys.index(key)
+        to = max(0, min(len(keys) - 1, at + step))
+        if to == at:
+            return
+        keys.insert(to, keys.pop(at))
+        PM.save('custom', keys)
+        self.build(keep=rid)
+
+    def comm_change(self, rid, step):
+        from .. import commentary as CM
+        size = {'c_d02': 200, 'c_d1': 1000, 'c_d5': 5000, 'c_d10': 10000}.get(rid)
+        if not size:
+            return False
+        record = CM.remembered(xbmcgui.Window(10000).getProperty(CM.P_KEY)) or {}
+        CM.set_delay(int(record.get('delay') or 0) + size * step)
+        self.refresh_row(-1)
+        return True
+
     def _rows(self):
         """The settings view of the panel's kind, a row back to the tracks first."""
+        if self.view == 'comm':
+            return self._comm_rows()
+        if self.view in ('power', 'power_edit'):
+            return self._power_rows() if self.view == 'power' else self._power_edit_rows()
         rows = [{'id': 'back', 'label': _t('رجوع للمسارات', 'Back to tracks'), 'value': '', 'flag': BACK_ICON}]
         if self.side_kind == 'audio':
             rows.extend(self._audio_rows())
@@ -475,12 +732,18 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
                 position = next((i for i, r in enumerate(self.rows) if r['id'] == keep), 0)
             elif self.section == 'look':
                 position = next((i for i, r in enumerate(self.rows) if r['id'] == 'preset'), 0)
+            elif self.view == 'comm':
+                position = next((i for i, r in enumerate(self.rows) if r['id'].startswith('c_d')), min(1, len(self.rows) - 1))
+            elif self.view == 'power':
+                position = 0
+            elif self.view == 'power_edit':
+                position = next((i for i, r in enumerate(self.rows) if r['id'].startswith('ps:') and r.get('current')), 1)
             else:
                 position = min(1, len(self.rows) - 1)       # the first setting, under the way back
             self.list.reset()
             self.list.addItems([self._item(r) for r in self.rows])
             self.list.selectItem(position)
-        if self.view == 'settings':
+        if self.view in ('settings', 'comm', 'power', 'power_edit'):
             self.setFocusId(MAIN)
 
     def refresh_row(self, index):
@@ -614,9 +877,23 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
         rows = [{'id': 'look', 'label': _t('ضبط الصوت', 'Sound settings'),
                  'value': _t('التأخير، مستوى الصوت، التضخيم', 'Delay, volume, amplification'),
                  'flag': 'dexhub/osd/legacy/sliders-horizontal.png', 'opens': True}]
+        # v5.10.675: a live channel: its outside commentator (commentary.py), the first track when on
+        commented = ''
+        try:
+            from .. import commentary
+            if commentary.live_now():
+                record = commentary.remembered(xbmcgui.Window(10000).getProperty(commentary.P_KEY)) or {}
+                commented = (record.get('name') or _t('المعلق', 'Commentator')) if commentary.through_us() else ''
+                rows.append({'id': 'comm', 'label': _t('المعلق الخارجي', 'Outside commentator'),
+                             'value': commented or _t('Fox · Anis · أصواتي', 'Fox · Anis · my sounds'),
+                             'flag': 'dexhub/osd/legacy/sliders-horizontal.png', 'opens': True})
+        except Exception:
+            commented = ''
         for stream in got.get('audiostreams') or []:
             code = _code(stream.get('language'))
             look = streamrows.props('audio', stream)
+            if commented and stream.get('index') == 0:
+                look = dict(look, dh_title='%s: %s' % (_t('المعلق', 'Commentator'), commented))
             rows.append({'id': 'a:%s' % stream.get('index'), 'label': look.get('dh_title') or _lang_label(code),
                          'value': '  ·  '.join(x for x in (_lang_label(code), look.get('dh_tags')) if x),
                          'lang': code, 'flag': look.get('dh_flag') or _flag_for(code),
@@ -760,6 +1037,16 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
             self.build()
             title = _t('ضبط الصوت', 'Sound settings') if audio else _t('شكل الترجمة', 'Subtitle look')
             focus = MAIN
+        elif view == 'comm':
+            self.side = ''
+            self.build(keep=select)
+            title = _t('المعلق الخارجي', 'Outside commentator')
+            focus = MAIN
+        elif view in ('power', 'power_edit'):
+            self.side = ''
+            self.build(keep=select)
+            title = _t('الطاقة', 'Power') if view == 'power' else _t('تخصيص قائمة الطاقة', 'Customise the power menu')
+            focus = MAIN
         elif view == 'online':
             self.side = 'online'
             self.use_provider()
@@ -773,7 +1060,8 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
             title = _t('الصوت', 'Audio') if audio else _t('الترجمة', 'Subtitles')
             focus = SIDE
         self.setProperty('title', title)
-        self.setProperty('view', view)
+        # the commentator's view is drawn in the settings' frame and list (dexhub_subtitles.xml)
+        self.setProperty('view', 'settings' if view in ('comm', 'power', 'power_edit') else view)
         self.setFocusId(focus)
 
     def go_back(self):
@@ -781,6 +1069,18 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
         the tracks; False when the panel is on its tracks (it closes)."""
         if self.view == 'settings':
             self.show_view('tracks', select='look')
+            return True
+        if self.view == 'power_edit' and self.side_kind == 'power' and self.section != 'edit':
+            self.show_view('power', select='pw_edit')
+            return True
+        if self.view in ('power', 'power_edit'):
+            return False
+        if self.view == 'comm':
+            if self.comm_open:
+                gid, self.comm_open = self.comm_open, ''
+                self.build(keep='g:' + gid)
+                return True
+            self.show_view('tracks', select='comm')
             return True
         if self.view == 'online':
             self.show_view('tracks', select='online')
@@ -833,6 +1133,9 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
         rid = row['id']
         if rid == 'look':
             self.show_view('settings')
+            return
+        if rid == 'comm':
+            self.show_view('comm')
             return
         if rid == 'online':
             self.show_view('online')
@@ -1269,11 +1572,14 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
         self.head_list = self.getControl(HEAD)
         self.dex_list = self.getControl(DEX)
         self.side_list = self.track_list
+        if self.side_kind == 'power':
+            self.show_view('power_edit' if self.section == 'edit' else 'power')
+            return
         if self.side_kind != 'audio':
             # the add-ons are asked as the panel opens: their subtitles join
             # the languages when they come (Nuvio Arc lists them together)
             self.search()
-        self.show_view('settings' if self.section == 'look' else 'tracks')
+        self.show_view('comm' if self.section == 'comm' else ('settings' if self.section == 'look' else 'tracks'))
 
     def onAction(self, action):
         aid = action.getId()
@@ -1325,6 +1631,15 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
         index = self.list.getSelectedPosition()
         row = self.rows[index] if 0 <= index < len(self.rows) else {}
         rid = row.get('id')
+        if self.view in ('power', 'power_edit') and rid != 'back':
+            self.power_click(rid)
+            return
+        if self.view == 'comm' and rid != 'back':
+            if row.get('adjust'):
+                self.comm_change(rid, 1)
+            else:
+                self.comm_click(rid)
+            return
         if rid == 'back':
             self.go_back()
         elif rid == 'sync':
@@ -1347,6 +1662,12 @@ class SubtitleWindow(xbmcgui.WindowXMLDialog):
         if not row.get('adjust'):
             return
         key = row['id']
+        if self.view == 'comm':
+            self.comm_change(key, step)
+            return
+        if self.view == 'power_edit':
+            self.power_move(key, step)
+            return
         if key == 'show':
             xbmc.Player().showSubtitles(not bool(_props('subtitleenabled').get('subtitleenabled')))
         elif key == 'delay':
@@ -1404,12 +1725,32 @@ def open_window(params):
     addon = xbmcaddon.Addon(C.ADDON_ID)
     window = SubtitleWindow('dexhub_subtitles.xml', addon.getAddonInfo('path'), 'Default', '1080i',
                             section=params.get('section') or '',
-                            kind='audio' if params.get('kind') == 'audio' else 'subtitles')
+                            kind=params.get('kind') if params.get('kind') in ('audio', 'power') else 'subtitles')
     window.doModal()
     window.closed = True
     # a search or a download still running ends here, before the add-on's
     # interpreter does (a thread calling Kodi after it would be unsafe)
     for th in list(window.threads):
         th.join(20)
+    after = window.comm_after
+    power_after = window.power_after
     del window
+    if power_after:
+        xbmc.sleep(150)
+        if power_after.startswith('pw:'):
+            from .. import power_menu as PM
+            PM.run(key=power_after[3:])
+        else:
+            builtin = next((t[4] for t in SubtitleWindow.TOOLS if t[0] == power_after), '')
+            if builtin:
+                xbmc.executebuiltin(builtin)
+    if after:
+        from .. import commentary as CM
+        if after == 'stop':
+            CM.stop_commentary()
+        elif after == 'phone':
+            from .. import phone_remote
+            phone_remote.show_qr(page='audio')
+        else:
+            CM.apply(after)
     return None

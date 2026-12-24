@@ -345,12 +345,18 @@ def _place(place, when):
     on at the start or in the player's menu, and how far across, 0 % at the
     left)."""
     try:
-        if not _tinyppi():
+        # v5.10.675: Codec Logos (service.codec.logos) draws its logos the same way
+        sides = set()
+        try:
+            from . import codec_logos
+            sides |= codec_logos.sides(when)
+        except Exception as exc:
+            xbmc.log('[DexHub] rating card place (codec logos): %s' % exc, xbmc.LOGDEBUG)
+        if not _tinyppi() and not sides:
             return place
         import xbmcaddon
-        addon = xbmcaddon.Addon(TINYPPI)
-        sides = set()
-        for mode, on in (('start', 'splash_enabled'), ('osd', 'splash_show_on_osd')):
+        addon = xbmcaddon.Addon(TINYPPI) if _tinyppi() else None
+        for mode, on in ((('start', 'splash_enabled'), ('osd', 'splash_show_on_osd')) if addon else ()):
             if mode == 'osd' and when not in ('both', 'ok'):
                 continue
             if mode == 'start' and when == 'ok':

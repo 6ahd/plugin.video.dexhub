@@ -511,18 +511,35 @@ def list_recent_items(limit=200, media_types=None, include_watched=True,
             'native_server_id': row[20], 'native_item_id': row[21],
             'show_title': row[22] or '',
         })
+    _home_art(out)
     return out
 
 
+def _home_art(rows):
+    """v5.10.675: pictures kept from a home-network add-on that moved, with this device's address
+    for it (provider_hosts); playback.db keeps them as they were."""
+    try:
+        from .. import provider_hosts as _hosts
+        if not _hosts.load():
+            return rows
+        for row in rows:
+            for key in ('poster', 'background', 'clearlogo'):
+                if row.get(key):
+                    row[key] = _hosts.art(row[key])
+    except Exception:
+        pass
+    return rows
+
+
 def _row_to_dict(row):
-    return {
+    return _home_art([{
         'media_type': row[0], 'canonical_id': row[1], 'video_id': row[2], 'title': row[3],
         'provider_name': row[4], 'poster': row[5], 'background': row[6], 'clearlogo': row[7],
         'season': row[8], 'episode': row[9], 'position': row[10], 'duration': row[11],
         'percent': row[12], 'updated_at': row[13], 'tmdb_id': row[14], 'imdb_id': row[15],
         'tvdb_id': row[16], 'show_tmdb_id': row[17],
         'native_server_id': row[18], 'native_item_id': row[19],
-    }
+    }])[0]
 
 
 @_scope.bound
