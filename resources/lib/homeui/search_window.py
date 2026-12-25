@@ -1107,7 +1107,13 @@ class SearchWindow(RtlWindow, xbmcgui.WindowXMLDialog):
                 preview = (home.getProperty('dexhub.trailer.active') or home.getProperty('dhs.preview.opening')
                            or home.getProperty('dhs.trailer') or home.getProperty('dhs.trailer.visible')
                            or home.getProperty('dhs.trailer.status') in ('loading', 'playing'))
-                if xbmc.getCondVisibility('Player.HasVideo') and not preview:
+                # v5.10.679: a film that played before the search opened is not one started here:
+                # the search closed itself half a second after it was opened during a film
+                video = xbmc.getCondVisibility('Player.HasVideo')
+                path = xbmc.getInfoLabel('Player.FilenameAndPath') if video else ''
+                if not video:
+                    playing['before'] = ''
+                if video and path and path != playing['before'] and not preview:
                     playing['n'] += 1
                     if playing['n'] >= 20:              # 0.4 s of it: not a flicker
                         self._log('a video plays: the search closes for it')
@@ -1122,7 +1128,8 @@ class SearchWindow(RtlWindow, xbmcgui.WindowXMLDialog):
                 else:
                     playing['n'] = 0
                 monitor.waitForAbort(0.02)
-        playing = {'n': 0}
+        before = xbmc.getInfoLabel('Player.FilenameAndPath') if xbmc.getCondVisibility('Player.HasVideo') else ''
+        playing = {'n': 0, 'before': before}
         threading.Thread(target=run, name='DexHubSearchKbGuard', daemon=True).start()
 
     def onFocus(self, cid):

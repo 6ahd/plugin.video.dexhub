@@ -101,6 +101,9 @@ class ProfilePicker(RtlWindow, xbmcgui.WindowXMLDialog):
                                    'Dex Hub follows the profile for Continue Watching, library and catalogs'))
         self.setProperty('hint', _t('رجوع للخروج بدون تغيير', 'Back to leave without a change'))
         control = self.getControl(LIST)
+        # v5.10.679: the row's own left in its group: 0, or -1920 in the mirrored window (its group
+        # starts at the right edge), read before the items move it
+        left = control.getX()
         items, focus = [], 0
         for n, row in enumerate(self.rows):
             name = str(row.get('name') or row.get('title') or (_t('بروفايل %d', 'Profile %d') % (n + 1)))
@@ -127,7 +130,7 @@ class ProfilePicker(RtlWindow, xbmcgui.WindowXMLDialog):
         width = min(1800, self.ITEM * max(1, len(items)))
         try:
             control.setWidth(width)
-            control.setPosition((1920 - width) // 2, 450)
+            control.setPosition(left + (1920 - width) // 2, 450)
         except Exception:
             pass
         control.selectItem(focus)
