@@ -51,11 +51,12 @@ resources/data/trash_formats.json
     portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT
     WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
 
-resources/bundled/service.codec.logos-1.0.4.zip
+resources/bundled/service.codec.logos/ (release 1.0.4)
     Codec Logos by Frodo19 (https://github.com/frodo19/service.codec.logos),
     in the IMAX version by Phenix007. GNU Affero General Public License,
-    version 3 or later; the licence text and the full source are inside the
-    zip. It is a separate add-on, kept whole and unchanged, and runs on its
-    own beside Dex Hub. Its logo pictures are by U3knOwn (TinyPPI).
+    version 3 or later; the licence text and the full source are in that
+    folder. It is a separate add-on, every file as released (its addon.xml is
+    kept as addon.txt until it is installed), and runs on its own beside Dex
+    Hub. Its logo pictures are by U3knOwn (TinyPPI).
     The marks shown (Dolby, DTS, IMAX and others) belong to their owners and
     are used only to name the format being played.

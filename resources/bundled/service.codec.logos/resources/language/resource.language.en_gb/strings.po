@@ -1,0 +1,266 @@
+# Kodi Media Center language file
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: en_GB\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "#32962"
+msgid "[COLOR FFFFFFFF]●[/COLOR] White"
+msgstr ""
+
+msgctxt "#32963"
+msgid "[COLOR FFEEF2F3]●[/COLOR] Light grey"
+msgstr ""
+
+msgctxt "#32964"
+msgid "[COLOR FFC6CED2]●[/COLOR] Grey"
+msgstr ""
+
+msgctxt "#32965"
+msgid "[COLOR FF7D8A90]●[/COLOR] Dark grey"
+msgstr ""
+
+msgctxt "#32966"
+msgid "[COLOR FF000000]●[/COLOR] Black"
+msgstr ""
+
+msgctxt "#32967"
+msgid "[COLOR FF101518]●[/COLOR] Dark slate"
+msgstr ""
+
+msgctxt "#32968"
+msgid "[COLOR FF1C2327]●[/COLOR] Slate"
+msgstr ""
+
+msgctxt "#32970"
+msgid "[COLOR FF2E3539]●[/COLOR] Graphite"
+msgstr ""
+
+msgctxt "#32971"
+msgid "[COLOR FF0B1626]●[/COLOR] Navy"
+msgstr ""
+
+msgctxt "#32975"
+msgid "[COLOR FF65E18D]●[/COLOR] Green"
+msgstr ""
+
+msgctxt "#32976"
+msgid "[COLOR FFF2C46D]●[/COLOR] Amber"
+msgstr ""
+
+msgctxt "#32977"
+msgid "[COLOR FFFF9F43]●[/COLOR] Orange"
+msgstr ""
+
+msgctxt "#32978"
+msgid "[COLOR FF4FC3F7]●[/COLOR] Sky blue"
+msgstr ""
+
+msgctxt "#32979"
+msgid "[COLOR FF12A0C7]●[/COLOR] Cyan"
+msgstr ""
+
+msgctxt "#32980"
+msgid "[COLOR FFFF6B6B]●[/COLOR] Red"
+msgstr ""
+
+msgctxt "#32981"
+msgid "[COLOR FFE040FB]●[/COLOR] Magenta"
+msgstr ""
+
+msgctxt "#32982"
+msgid "[COLOR FFB39DDB]●[/COLOR] Lilac"
+msgstr ""
+
+msgctxt "#32600"
+msgid "Show logos when playback starts"
+msgstr ""
+
+msgctxt "#32601"
+msgid "Display time (seconds)"
+msgstr ""
+
+msgctxt "#32602"
+msgid "Show video format logo"
+msgstr ""
+
+msgctxt "#32603"
+msgid "Show audio codec logo"
+msgstr ""
+
+msgctxt "#32604"
+msgid "Dolby Vision layer badge (FEL / MEL / other)"
+msgstr ""
+
+msgctxt "#32606"
+msgid "Order of the logos"
+msgstr ""
+
+msgctxt "#32607"
+msgid "Video on top, audio below"
+msgstr ""
+
+msgctxt "#32608"
+msgid "Audio on top, video below"
+msgstr ""
+
+msgctxt "#32609"
+msgid "Horizontal position"
+msgstr ""
+
+msgctxt "#32610"
+msgid "Vertical position"
+msgstr ""
+
+msgctxt "#32611"
+msgid "Size"
+msgstr ""
+
+msgctxt "#32612"
+msgid "Panel background colour"
+msgstr ""
+
+msgctxt "#32613"
+msgid "Panel background opacity"
+msgstr ""
+
+msgctxt "#32614"
+msgid "Video logo colour"
+msgstr ""
+
+msgctxt "#32615"
+msgid "Video logo opacity"
+msgstr ""
+
+msgctxt "#32616"
+msgid "Audio logo colour"
+msgstr ""
+
+msgctxt "#32617"
+msgid "Audio logo opacity"
+msgstr ""
+
+msgctxt "#32618"
+msgid "Badge colour: FEL"
+msgstr ""
+
+msgctxt "#32619"
+msgid "Badge colour: MEL"
+msgstr ""
+
+msgctxt "#32620"
+msgid "Badge colour: other DV"
+msgstr ""
+
+msgctxt "#32622"
+msgid "Codec logos: playback start"
+msgstr ""
+
+msgctxt "#32623"
+msgid "Show logos with the video OSD"
+msgstr ""
+
+msgctxt "#32624"
+msgid "Show video format logo"
+msgstr ""
+
+msgctxt "#32625"
+msgid "Show audio codec logo"
+msgstr ""
+
+msgctxt "#32626"
+msgid "Dolby Vision layer badge (FEL / MEL / other)"
+msgstr ""
+
+msgctxt "#32628"
+msgid "Order of the logos"
+msgstr ""
+
+msgctxt "#32629"
+msgid "Video on top, audio below"
+msgstr ""
+
+msgctxt "#32630"
+msgid "Audio on top, video below"
+msgstr ""
+
+msgctxt "#32631"
+msgid "Horizontal position"
+msgstr ""
+
+msgctxt "#32632"
+msgid "Vertical position"
+msgstr ""
+
+msgctxt "#32633"
+msgid "Size"
+msgstr ""
+
+msgctxt "#32634"
+msgid "Panel background colour"
+msgstr ""
+
+msgctxt "#32635"
+msgid "Panel background opacity"
+msgstr ""
+
+msgctxt "#32636"
+msgid "Video logo colour"
+msgstr ""
+
+msgctxt "#32637"
+msgid "Video logo opacity"
+msgstr ""
+
+msgctxt "#32638"
+msgid "Audio logo colour"
+msgstr ""
+
+msgctxt "#32639"
+msgid "Audio logo opacity"
+msgstr ""
+
+msgctxt "#32640"
+msgid "Badge colour: FEL"
+msgstr ""
+
+msgctxt "#32641"
+msgid "Badge colour: MEL"
+msgstr ""
+
+msgctxt "#32642"
+msgid "Badge colour: other DV"
+msgstr ""
+
+msgctxt "#32644"
+msgid "Codec logos: video OSD"
+msgstr ""
+
+msgctxt "#32645"
+msgid "Background size (margin around the logos)"
+msgstr ""
+
+msgctxt "#32646"
+msgid "Background style"
+msgstr ""
+
+msgctxt "#32647"
+msgid "Simple panel"
+msgstr ""
+
+msgctxt "#32648"
+msgid "Steel frame (square, two slots)"
+msgstr ""
+
+msgctxt "#32750"
+msgid "Show IMAX movie badge"
+msgstr ""
+
+msgctxt "#32751"
+msgid "Guess from 50 film titles (editions may differ)"
+msgstr ""
+
+msgctxt "#32752"
+msgid "Compact horizontal strip instead of vertical frame"
+msgstr ""

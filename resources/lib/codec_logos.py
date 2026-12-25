@@ -12,9 +12,10 @@ settings from the control centre, and tells the rating card where its logos sit
 (player_capsule._place) so the two do not land on each other.
 
 v5.10.676: one of the looks of Dex Hub's format logos (format_panel, setting format_style). Its release 1.0.4 (the
-one with IMAX, Phenix007's version) comes inside Dex Hub as the whole untouched zip, its licence and notice in it.
-Picked on LibreELEC or CoreELEC without the add-on there, or with an older one, install() unpacks that zip beside
-the other add-ons and enables it: nothing is downloaded. follow() gives it
+one with IMAX, Phenix007's version) comes inside Dex Hub, every file as it was released, its licence and notice with
+them (v5.10.677: laid open, not as a zip: dexworld.cc's repository leaves zips inside an add-on out). Picked on
+LibreELEC or CoreELEC without the add-on there, or with an older one, install() copies it beside the other add-ons and
+enables it: nothing is downloaded. follow() gives it
 Dex Hub's choices (whether, where, how large) while it is the look in use, and rests it while another is.
 """
 import hashlib
@@ -23,7 +24,6 @@ import os
 import re
 import shutil
 import tempfile
-import zipfile
 
 import xbmc
 import xbmcgui
@@ -31,8 +31,8 @@ import xbmcgui
 ADDON_ID = 'service.codec.logos'
 PAGE = 'github.com/frodo19/service.codec.logos/releases'
 RELEASE = '1.0.4'
-ZIP = 'special://home/addons/plugin.video.dexhub/resources/bundled/service.codec.logos-1.0.4.zip'
-ZIP_SHA256 = '8d94edfc7b190e52afc0b505e2b60f2a04bea7ce45310b5bc6854cc1544c614e'
+FILES = 'special://home/addons/plugin.video.dexhub/resources/bundled/service.codec.logos'
+FILES_SHA256 = '69d28d0aa9d4c7f29785d017bb5d1f8cd7defa0d15264cd9385c10b063f3d830'      # tools/codec_unpack.py prints it
 
 
 def installed():
@@ -197,24 +197,51 @@ def _rpc(method, params):
         return {}
 
 
-def install():
-    """The release in Dex Hub, checked, unpacked into the add-ons folder and enabled. True when it is there."""
+def _carried():
+    """{name: bytes} of the release in Dex Hub, or {} when a file is missing or not as it was released."""
     import xbmcvfs
+    root = xbmcvfs.translatePath(FILES)
+    files = {}
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d != '__pycache__']
+        for name in names:
+            path = os.path.join(folder, name)
+            rel = os.path.relpath(path, root).replace(os.sep, '/')
+            if rel.endswith('.pyc') or rel == '.DS_Store':
+                continue
+            with open(path, 'rb') as handle:
+                files['addon.xml' if rel == 'addon.txt' else rel] = handle.read()
+    total = hashlib.sha256()
+    for rel in sorted(files):
+        total.update(('%s %s\n' % (rel, hashlib.sha256(files[rel]).hexdigest())).encode())
+    if total.hexdigest() != FILES_SHA256:
+        _log('the copy in Dex Hub is not release %s (%d files): not installed' % (RELEASE, len(files)))
+        return {}
+    return files
+
+
+def install():
+    """The release in Dex Hub, checked, copied into the add-ons folder and enabled. True when it is there."""
+    try:
+        return _install()
+    except Exception as exc:
+        _log('not installed: %s' % exc)
+        return False
+
+
+def _install():
+    import xbmcvfs
+    files = _carried()
+    if not files:
+        return False
     addons = xbmcvfs.translatePath('special://home/addons/')
     work = tempfile.mkdtemp(prefix='dexhub-cl-', dir=xbmcvfs.translatePath('special://temp/'))
     try:
-        zpath = xbmcvfs.translatePath(ZIP)
-        with open(zpath, 'rb') as handle:
-            got = hashlib.sha256(handle.read()).hexdigest()
-        if got != ZIP_SHA256:
-            _log('the zip in Dex Hub is not release %s (sha256 %s): not installed' % (RELEASE, got))
-            return False
-        with zipfile.ZipFile(zpath) as archive:
-            names = archive.namelist()
-            if not names or any(not n.startswith(ADDON_ID + '/') or '..' in n or n.startswith('/') for n in names):
-                _log('unexpected files in the zip: not installed')
-                return False
-            archive.extractall(work)
+        for rel, data in files.items():
+            path = os.path.join(work, ADDON_ID, *rel.split('/'))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'wb') as handle:
+                handle.write(data)
         dest = os.path.join(addons, ADDON_ID)
         staged = dest + '.new'
         if os.path.exists(staged):

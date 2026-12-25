@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<addon id="service.codec.logos" name="Codec Logos - Phenix007 IMAX" version="1.0.4" provider-name="Frodo19">
+  <requires>
+    <import addon="xbmc.python" version="3.0.0"/>
+  </requires>
+  <extension point="xbmc.service" library="service.py" start="startup"/>
+  <extension point="xbmc.addon.metadata">
+    <news>Isolated overlay visibility and direct video OSD rendering, 2026-12-23</news>
+    <platform>linux</platform>
+    <summary lang="hu_HU">Codec logók a videón: videó/HDR és hangformátum logók, Dolby Vision réteg jelzéssel</summary>
+    <description lang="hu_HU">Lejátszás indulásakor és/vagy a videó OSD megnyitásakor a videó (Dolby Vision, HDR10+, HDR10, HLG, SDR) és a hang (Dolby, DTS, Atmos, DTS:X, AAC, FLAC stb.) formátum logóját mutatja. Egyszerű panel vagy acélkeretes (két rekeszes) megjelenés; helyzet, méret, színek és átlátszóság állítható. Minden skinnel működik. A logók U3knOwn munkái (TinyPPI), köszönet nekik.</description>
+    <summary lang="en_GB">Codec logos on the video: video/HDR and audio format logos with a Dolby Vision layer badge</summary>
+    <description lang="en_GB">Shows the logo of the video format (Dolby Vision, HDR10+, HDR10, HLG, SDR) and of the audio codec (Dolby, DTS, Atmos, DTS:X, AAC, FLAC ...) when playback starts and/or while the video OSD is open. Compact horizontal strip by default. Disable compact mode to use the plain panel or steel frame; position, size, colours and opacity are adjustable. Works with every skin. The logos are the work of U3knOwn (TinyPPI), many thanks.</description>
+    <license>AGPL-3.0-or-later</license>
+    <language>en_GB hu_HU ar_SA</language>
+    <assets>
+      <icon>icon.png</icon>
+    </assets>
+  </extension>
+</addon>

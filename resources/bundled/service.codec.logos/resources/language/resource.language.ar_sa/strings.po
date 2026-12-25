@@ -1,0 +1,16 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ar_SA\n"
+
+msgctxt "#32750"
+msgid "Show IMAX movie badge"
+msgstr "إظهار شارة IMAX للفيلم"
+
+msgctxt "#32751"
+msgid "Guess from 50 film titles (editions may differ)"
+msgstr "التخمين من قائمة 50 فيلمًا (قد تختلف النسخة)"
+
+msgctxt "#32752"
+msgid "Compact horizontal strip instead of vertical frame"
+msgstr "شريط أفقي مصغّر بدلاً من الإطار العمودي"

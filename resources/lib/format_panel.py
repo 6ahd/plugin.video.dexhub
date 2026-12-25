@@ -199,7 +199,7 @@ def after_write(key, value):
 
 
 def _fetch_codec():
-    """Codec Logos chosen and not there, or an older one: installed from the zip in Dex Hub, on the systems it is for."""
+    """Codec Logos chosen and not there, or an older one: installed from the copy in Dex Hub, on the systems it is for."""
     from . import codec_logos
     from .i18n import is_english
     english = is_english()

@@ -1,0 +1,26 @@
+Codec Logos
+
+Licence: GNU AGPL v3 or later (see LICENSE). Source code: this add-on's repository.
+
+1. Code
+   The codec-logo overlay (logos.py) is derived from the codec-logo splash of the TinyPPI add-on
+   (https://github.com/CE-Repo/script.tinyppi, Copyright (c) 2026 U3knOwn, AGPL-3.0-or-later):
+   the sizes and positions of the logo panel, the DV layer badge logic and the logo mapping.
+   It was modified: reimplemented as a standalone add-on with its own name and artwork, a steel-frame
+   look, its own settings and a Hungarian/English interface. The copyright notices are kept in the
+   file headers. The other files (service.py, lib.py, settings, language files) were written
+   for this add-on.
+   TinyPPI's name, icon, fanart and artwork are not used (they are reserved by its author).
+   Many thanks to U3knOwn for the original work.
+
+2. Logos (logos/*.png: Dolby, DTS, HDR10, HLG, IMAX, codec marks)
+   Currently the logos of the TinyPPI add-on (resources/skins/Default/media/codecs/, U3knOwn), unchanged.
+   Their licence status is the same as in TinyPPI (not covered by its LICENSE-ASSETS). If the author asks
+   for them to be removed, they will be removed.
+   The format names and marks (Dolby, DTS, IMAX, HDR10+ and others) belong to their owners and are
+   used only to identify the format a stream carries; no endorsement is claimed.
+
+3. logos/panel1.png, panel2.png, pill.png, steel.png, icon.png
+   Drawn for this add-on.
+
+This add-on is not affiliated with TinyPPI, LibreELEC or Kodi.
