@@ -31,6 +31,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import time
 
 import xbmc
@@ -38,7 +39,7 @@ import xbmcaddon
 import xbmcgui
 
 STATE_FILE = 'cloud_sync.json'
-INTERNAL = frozenset(('welcome_seen', 'setup_done', 'homeui_nav_focus_migrated', 'player_badges_colorful_adopted',
+INTERNAL = frozenset(('welcome_seen', 'setup_done', 'homeui_nav_focus_migrated', 'player_badges_colorful_adopted', 'badges_place_v676', 'bar_stays_v676',
                       'player_loading_art_migrated', 'dexhub_defaults_rev', 'jellyfin_device_id', 'emby_device_id',
                       'silo_device_id', 'last_account_sync_at', 'plex_servers_cache_json', 'ui_lang_autodetected',
                       'nuvio_token_keep', 'stremio_token_keep', 'trakt_token_keep', 'plex_client_identifier',
@@ -46,6 +47,9 @@ INTERNAL = frozenset(('welcome_seen', 'setup_done', 'homeui_nav_focus_migrated',
 DEVICE = frozenset(('homeui_debug', 'homeui_autostart', 'homeui_size', 'homeui_light_mode', 'homeui_ss_preload',
                     'player_badges_folder', 'player_badges_json_url'))
 LAYOUT = 'homeui/layout.json'
+# v5.10.676: a one-time move's mark (look_v654, badges_v613...) says what ran on this TV;
+# taken from the account, it stopped a TV's own move (box 64 kept circles, 24 Dec 2026)
+MARK = re.compile(r'_v\d+$')
 
 
 def _addon():
@@ -118,7 +122,7 @@ def units(data):
     out = {}
     for part, body in (data.get('parts') or {}).items():
         for sid, value in (body.get('settings') or {}).items():
-            if sid in INTERNAL or sid in DEVICE:
+            if sid in INTERNAL or sid in DEVICE or MARK.search(sid):
                 continue
             out['%s:s:%s' % (part, sid)] = value
         for name, b64 in (body.get('files') or {}).items():
@@ -248,6 +252,9 @@ def sync(notify=True, edited_at=0.0):
     state = load_state()
     fresh = state.get('ver') != version()      # an update ran since the last sync
     base = state.get('items') or {}
+    # v5.10.676: items this TV keeps its own value of while the account has
+    # another (left so after an update): the account's hash as last seen
+    held = state.get('held') or {}
     edits = state.get('edits') or {}
     now = time.time()
 
@@ -274,19 +281,40 @@ def sync(notify=True, edited_at=0.0):
         # the account has not moved since this TV last synced: it holds this
         # TV's synced copy, the base
         cloud, cloud_hash, cloud_when = None, dict(base), {}
+        cloud_hash.update(held)
 
     take, send = {}, []
-    if not base or fresh:
-        # first sync (or after an update): the account's copy wins, what this
-        # TV has is counted as synced, nothing of it is sent
+    if not base:
+        # first sync: the account's copy wins, what this TV has is counted as
+        # synced, nothing of it is sent
         if cloud and taker:
             take = dict((k, v) for k, v in cloud.items() if local_hash.get(k) != cloud_hash[k])
         elif not cloud and sender and not cloud_rev:
             send = list(local)                              # the account is empty: this TV starts it
+    elif fresh:
+        # v5.10.676: after an update, only what the other TVs changed since
+        # this TV last synced comes down. What the update changed here stays
+        # here and is not sent. Before, the account's whole copy won: an item
+        # it had held unchanged for months came back over this TV's own. Box
+        # 64's player went back to circles without the glass discs at every
+        # update, because the account still had the look from before Dex Hub
+        # TV's player became the default (5.10.654, set on each TV, never sent).
+        if cloud is not None and taker:
+            for key in cloud:
+                if local_hash.get(key) == cloud_hash[key]:
+                    held.pop(key, None)
+                elif cloud_hash[key] != held.get(key, base.get(key)):
+                    take[key] = cloud[key]              # another TV changed it
+                    held.pop(key, None)
+                else:
+                    held[key] = cloud_hash[key]         # this TV's own stays
+        edits.clear()
     else:
         for key in set(local_hash) | set(cloud_hash):
             mine_changed = key in local_hash and local_hash[key] != base.get(key)
-            theirs_changed = key in cloud_hash and cloud_hash[key] != base.get(key)
+            theirs_changed = key in cloud_hash and cloud_hash[key] != held.get(key, base.get(key))
+            if key in held and (theirs_changed or mine_changed or local_hash.get(key) == cloud_hash.get(key)):
+                held.pop(key, None)                 # moved on: synced the usual way again
             if mine_changed and key not in edits:
                 edits[key] = edited_at or now
             if not mine_changed:
@@ -338,7 +366,7 @@ def sync(notify=True, edited_at=0.0):
         # not sent: these stay changes of this TV for the next round
         for key in send:
             synced[key] = base.get(key, '')
-    state.update(ver=version(), rev=cloud_rev, items=synced, edits=edits, at=int(now))
+    state.update(ver=version(), rev=cloud_rev, items=synced, edits=edits, held=held, at=int(now))
     save_state(state)
     if applied:
         _after_apply()

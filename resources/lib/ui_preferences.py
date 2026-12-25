@@ -20,7 +20,7 @@ OPTIONS = {
     'player_ppi_page': ('dexhub', ('dexhub', 'tiny'), 'زر PPI في المشغل', 'PPI button in the player'),
     'player_badges_brightness': ('solid', ('solid', 'soft'), 'وضوح رموز الجودة', 'Badge appearance'),
     # v5.10.286: two new Home layouts (cinema, netflix); cinematic stays the default
-    'homeui_layout_mode': ('dexhub_tv', ('dexhub_tv', 'legacy', 'cinema', 'netflix', 'two_rows', 'cinematic', 'shelf', 'spotlight_posters'), 'وضع الواجهة', 'Home layout'),
+    'homeui_layout_mode': ('dexhub_tv', ('dexhub_tv', 'horizon', 'cinema'), 'وضع الواجهة', 'Home layout'),
     'homeui_nav_position': ('top', ('top', 'side'), 'مكان تبويبات الأقسام', 'Section tabs position'),
     'remember_last_source': ('false', None, 'إعادة آخر نسخة شغّلتها للعمل', 'Replay the last version played for this title'),
     'continue_known_source_direct': ('true', None, 'متابعة المشاهدة من المصدر المعروف', 'Resume the known source directly'),
@@ -40,7 +40,7 @@ OPTIONS = {
                               'Back in the player keeps the video playing behind'),
     # v5.10.146: the player's badges above the seek bar, or under the details as before
     'player_badges_size': ('auto', ('auto', 'small', 'original'), 'حجم رموز المشغّل', 'Player badge size'),
-    'player_badges_place': ('seekbar', ('seekbar', 'info'), 'مكان الرموز في المشغّل', 'Badges place in the player'),
+    'player_badges_place': ('seekbar', ('seekbar', 'title', 'info'), 'مكان الرموز في المشغّل', 'Badges place in the player'),
     # v5.10.286 (issue #18): the badges at full opacity by default; 85 or 70 % on request
     'player_badges_opacity': ('100', ('100', '85', '70'), 'شفافية رموز الجودة', 'Badge opacity'),
     # v5.10.301: the sources window's rows; v5.10.438: the Halo theme (its own
@@ -88,6 +88,15 @@ OPTIONS = {
     'player_capsule_when': ('both', ('start', 'both', 'ok'), 'متى تظهر البطاقة', 'When the card shows'),
     'player_capsule_place': ('top_left', ('top_left', 'top_center', 'top_right'), 'مكان البطاقة', 'Card place'),
     'player_capsule_time': ('6', ('4', '6', '10', '15', '20', '30'), 'مدة البطاقة', 'Card time'),
+    # v5.10.676: the format logos (format_panel.py): where they show (nowhere unless chosen), their look, and
+    # the place, the size and the seconds of their showing when a film starts
+    'format_show': ('off', ('off', 'info', 'player', 'both'), 'وين تظهر شعارات الصيغ', 'Where the format logos show'),
+    'format_style': ('silver', ('silver', 'line', 'codec'), 'شكل شعارات الصيغ', 'Look of the format logos'),
+    'format_imax': ('true', None, 'شعار IMAX', 'IMAX logo'),
+    'format_osd': ('false', None, 'شعارات الصيغ مع قائمة المشغل', 'Format logos with the player menu'),
+    'format_place': ('clock', ('clock', 'top_right', 'top_center', 'top_left', 'bottom_right'), 'مكانها أول الفيلم', 'Their place when a film starts'),
+    'format_size': ('normal', ('small', 'normal', 'large'), 'حجمها أول الفيلم', 'Their size when a film starts'),
+    'format_time': ('6', ('4', '6', '10', '15'), 'مدتها أول الفيلم (ثانية)', 'Seconds they stay when a film starts'),
     'player_logo_size': ('normal', ('small', 'normal', 'large'), 'حجم شعار العمل (Clear logo)', 'Clear logo size'),
     'player_show_plot': ('true', None, 'النبذة في المشغّل', 'Plot in player'),
     'player_plot_size': ('normal', ('small', 'normal', 'large'), 'حجم خط الوصف (Plot)', 'Plot text size'),
@@ -129,7 +138,7 @@ OPTIONS = {
     'homeui_plot_scroll': ('false', None, 'تحريك النبذة', 'Scrolling plot'),
     # v5.10.288: side rail as icons only; top bar hidden while scrolling the rows
     'homeui_nav_icons_only': ('true', None, 'القائمة الجانبية أيقونات فقط', 'Sidebar as icons only'),
-    'homeui_nav_autohide': ('true', None, 'إخفاء القائمة عند التمرير', 'Hide the menu while scrolling'),
+    'homeui_nav_autohide': ('false', None, 'إخفاء القائمة عند التمرير', 'Hide the menu while scrolling'),
     # v5.10.380: immediate tab focus, with IPTV kept click-only
     'homeui_nav_focus_open': ('true', None, 'فتح الأقسام بالتمرير', 'Open sections on focus'),
     # v5.10.424: the Home comes whole at Kodi's start (skinui/startup_splash.py, skin.dexhub 3.28.139)
@@ -238,6 +247,29 @@ def _migrate_rating_start():
     addon.setSetting('rating_start_v8', 'true')
 
 
+def _migrate_badges_place():
+    """v5.10.676: the quality marks stay above the seek bar (the user's choice after trying them with the
+    title). A device this version's test build had moved to the title comes back once."""
+    addon = _addon()
+    if addon.getSetting('badges_place_v676') != 'true':
+        return
+    if addon.getSetting('player_badges_place') == 'title':
+        if addon.setSetting('player_badges_place', 'seekbar') is False:
+            return
+    addon.setSetting('badges_place_v676', 'back')
+
+
+def _migrate_bar_stays():
+    """v5.10.676: the top bar stays while the rows are walked; a device that kept the former default
+    (hidden) moves once, turning it on again afterwards is respected."""
+    addon = _addon()
+    if addon.getSetting('bar_stays_v676') == 'true':
+        return
+    if addon.setSetting('homeui_nav_autohide', 'false') is False:
+        return
+    addon.setSetting('bar_stays_v676', 'true')
+
+
 def _migrate_collection_click_only():
     """Apply the requested click-only default once per Kodi profile."""
     addon = _addon()
@@ -271,6 +303,10 @@ def value(key):
         _migrate_collection_click_only()
     if key == 'player_capsule_when':
         _migrate_rating_start()
+    if key == 'player_badges_place':
+        _migrate_badges_place()
+    if key == 'homeui_nav_autohide':
+        _migrate_bar_stays()
     if key == 'homeui_nav_focus_open':
         _migrate_focus_navigation()
     if key == 'player_loading_art':
@@ -489,6 +525,12 @@ def set_value(key, selected):
             pass
     if key.startswith('player_') and xbmc.getSkinDir() == 'skin.dexhub':
         xbmc.executebuiltin('Skin.SetBool(OSD.DisplayInfoOnControls)')
+    if key.startswith('format_'):
+        try:
+            from . import format_panel       # v5.10.676
+            format_panel.after_write(key, selected)
+        except Exception:
+            pass
     if key.startswith('player_osd_'):
         # v5.10.302: a ready look writes its parts; a part makes it custom
         try:
@@ -542,8 +584,9 @@ def edit(key, txt):
         'shelf': txt('رف بطاقات عريضة', 'Wide card shelf'),
         'legacy': txt('ليقسي', 'Legacy'),  # v5.10.325: the Nuvio Legacy stage
         'two_rows': txt('هيرو مختصر وصفين', 'Compact hero and two rows'),
-        'cinema': txt('سينمائي ملء الشاشة', 'Cinematic full screen'),  # v5.10.286
+        'cinema': 'Cinematic', 'dexhub_tv': 'Dex Hub',
         'netflix': txt('هيرو وصف واحد', 'Hero with one row'),  # v5.10.286
+        'horizon': 'Horizon',  # v5.10.676
         'spotlight_posters': txt('Spotlight وبوسترات', 'Spotlight and posters'),
         'background': txt('خلفية الشاشة', 'Background'),
         'card': txt('داخل البطاقة', 'Inside the card'),
@@ -557,10 +600,11 @@ def edit(key, txt):
         'wide': txt('عريض', 'Wide'),
         'original': txt('الحجم الأصلي', 'Original size'),
         'above_info': txt('فوق بيانات العمل', 'Above work details'),
+        'title': txt('مع العنوان', 'With the title'),
         'seekbar': txt('فوق شريط التقدم', 'Above the seek bar'),
         'info': txt('تحت بيانات العمل', 'Under the work details'),
         'top_left': txt('أعلى اليسار', 'Top left'),
-        'top_right': txt('أعلى اليمين', 'Top right'),
+        'top_right': txt('أعلى اليمين', 'Top right'), 'top_center': txt('أعلى بالنص', 'Top centre'),
         'bottom_left': txt('أسفل اليسار', 'Bottom left'),
         'bottom_right': txt('أسفل اليمين', 'Bottom right'),
         'separate': txt('قوائم مستقلة حسب المصدر', 'Separate lists by source'),
@@ -589,6 +633,20 @@ def edit(key, txt):
     if key.startswith('player_osd_'):  # v5.10.298, v5.10.302: every player look key
         from . import osd_look
         shown = osd_look.labels(key, txt)
+    if key in ('format_show', 'format_style'):  # v5.10.676: their own names ('info' is elsewhere a place on the title page)
+        from .player_controls import FORMAT_VALUES
+        shown = [txt(*FORMAT_VALUES[key][v]) for v in choices]
+    if key == 'format_time':
+        shown = [v + txt(' ثانية', ' seconds') for v in choices]
+    if key == 'homeui_layout_mode':
+        # v5.10.676: the modes as pictures here too (the skin's settings page)
+        from . import quick_setup
+        from .homeui.options import choose
+        rows = [(txt(row[1], row[2]), 'current' if row[0] == current else '', quick_setup.picture('layout', row[0]), txt(row[3], row[4]))
+                for row in quick_setup.LAYOUTS]
+        pick = choose(txt(ar, en), rows, preselect=[row[0] for row in quick_setup.LAYOUTS].index(current), layout='modes')
+        value_now = quick_setup.LAYOUTS[pick][0] if pick >= 0 else current
+        return set_value(key, value_now) if value_now != current else True
     pick = xbmcgui.Dialog().select(txt(ar, en), shown, preselect=choices.index(current))
     return set_value(key, choices[pick]) if pick >= 0 else True
 
@@ -602,7 +660,7 @@ def player_dialog(txt):
     while True:
         labels = [txt('شكل رموز الجودة · صور ومعاينة', 'Quality badge style · preview')]
         labels += [txt(*player_controls.GROUPS[g][:2]) for g in groups]
-        display = {'true': txt('مفعّل', 'On'), 'false': txt('مطفأ', 'Off'), 'above_info': txt('فوق البيانات', 'Above details'), 'top_left': txt('أعلى اليسار', 'Top left'), 'top_right': txt('أعلى اليمين', 'Top right'), 'seekbar': txt('فوق شريط التقدم', 'Above the seek bar'), 'info': txt('تحت البيانات', 'Under the details'), 'legacy': txt('مثل Nuvio legacy', 'Like Nuvio legacy'), 'classic': txt('الكلاسيكي السابق', 'Previous classic'), 'icons': txt('أيقونات', 'Icons'), 'pills': txt('كبسولات نصية', 'Text pills'), 'off': txt('الكل', 'All languages'), 'mine': txt('لغاتي فقط', 'My languages only'), 'first': txt('لغتي الأولى فقط', 'My first language only')}
+        display = {'true': txt('مفعّل', 'On'), 'false': txt('مطفأ', 'Off'), 'above_info': txt('فوق البيانات', 'Above details'), 'top_left': txt('أعلى اليسار', 'Top left'), 'top_right': txt('أعلى اليمين', 'Top right'), 'title': txt('مع العنوان', 'With the title'), 'seekbar': txt('فوق شريط التقدم', 'Above the seek bar'), 'info': txt('تحت البيانات', 'Under the details'), 'legacy': txt('مثل Nuvio legacy', 'Like Nuvio legacy'), 'classic': txt('الكلاسيكي السابق', 'Previous classic'), 'icons': txt('أيقونات', 'Icons'), 'pills': txt('كبسولات نصية', 'Text pills'), 'off': txt('الكل', 'All languages'), 'mine': txt('لغاتي فقط', 'My languages only'), 'first': txt('لغتي الأولى فقط', 'My first language only')}
         from . import osd_look
         labels += [txt(OPTIONS[k][2], OPTIONS[k][3]) + ' · ' + (osd_look.label(k, value(k), txt) if k in osd_look.KEYS else display.get(value(k), value(k))) + ('%' if k == 'player_badges_opacity' else '') for k in keys]
         pick = xbmcgui.Dialog().select(txt('مظهر المشغّل', 'Player appearance'), labels)

@@ -698,6 +698,25 @@ class App(object):
         category of a source with its channels' programmes on a timeline
         (guide.py)."""
         from .guide import GuideWindow
+        if getattr(self, 'bar_action', ''):
+            # v5.10.676: under the Home's bar first; Down opens the guide itself, Up from its top comes back
+            from .bar_preview import under_bar, Rising
+            action = self.bar_action
+            while under_bar(action):
+                from .guide import preview_class
+                window = preview_class()(ui_size.xml('dexhub_live.xml'), self.addon_path, 'Default', '1080i', app=self)
+                window.live_preview = window.trailers_on = False
+                self.bar_action = action
+                if self._show(window) != 'enter':
+                    return
+                window = GuideWindow(ui_size.xml('dexhub_live.xml'), self.addon_path, 'Default', '1080i', app=self)
+                rising = Rising(window)
+                try:
+                    self._show(window)
+                finally:
+                    rising.done()
+                if not rising.back:
+                    return
         window = GuideWindow(ui_size.xml('dexhub_live.xml'), self.addon_path, 'Default', '1080i', app=self)
         self._show(window)
 
@@ -710,8 +729,22 @@ class App(object):
                 pass
         self.push(window)
         _note_id(window)
+        preview, self.bar_action = getattr(self, 'bar_action', ''), ''
+        if preview:
+            # v5.10.676: opened by the bar's cursor resting on the tab (bar_preview.py)
+            from .bar_preview import Preview
+            preview = Preview(window, preview, os.path.join(self.addon_path, 'resources', 'media'))
         try:
             window.doModal()
+            if preview:
+                # before the page's own end, which may wait for its readers
+                from .bar_preview import go_on
+                go_on(preview)
+        except Exception:
+            if preview:
+                from .bar_preview import let_go
+                let_go()
+            raise
         finally:
             _closed(window)
             try:
@@ -726,6 +759,7 @@ class App(object):
                     top.on_uncover()
                 except Exception:
                     pass
+        return preview.step if preview else ''
 
 
 _LOADED_AT = {}
@@ -836,31 +870,17 @@ def _skin_native():
 _SKIN_PAGES = {'home_servers': 'servers', 'home_live': 'live', 'home_search': 'search', 'home_library': 'library'}
 
 
-_BAR_BUTTONS = {'discover': (9017, 9027, 9127), 'live': (9014, 9024, 9124), 'library': (9015, 9025, 9125)}
-
-
-def _cursor_stays(buttons, wait=0.4):
-    """True when the Home's bar still has the cursor on one of ``buttons`` after ``wait`` seconds."""
-    if not buttons:
-        return True
-    xbmc.sleep(int(wait * 1000))
-    try:
-        return any(xbmc.getCondVisibility('Control.HasFocus(%d)' % cid) for cid in buttons)
-    except Exception:
-        return False
-
-
 def run(params):
     params = dict(params or {})
     action = params.get('action') or 'home_ui'
     hold = {'home_discover': 'discover', 'home_live': 'live', 'home_my': 'library'}.get(action)
-    if hold and params.get('auto'):
-        # v5.10.471: started as the bar's cursor reached the tab; opened only
-        # when it stays there a moment (passing over the tab opens nothing)
-        started = time.time()
-        if not _cursor_stays(_BAR_BUTTONS.get(hold, ())):
+    if params.get('auto'):
+        # v5.10.471: opened only while the bar's cursor is on the tab: a start that took long
+        # (Kodi's first seconds) opened the page over the tab the user had gone on to
+        from .bar_preview import cursor_on
+        if not cursor_on(action):
+            _log('%s: the cursor has left the tab, not opened' % action)
             return None
-        _log('%s opens from the bar (%.0f ms to check)' % (hold, (time.time() - started) * 1000))
     if hold:
         # v5.10.469: the bar opens these pages when its cursor rests on them;
         # back on the bar the page stays shut until another button is chosen
@@ -1135,6 +1155,7 @@ def _run_page(page, params):
     app = App()
     # the page sits over the skin's Home: Back returns there (no "Leave Dex Hub?")
     app.skin_page = True
+    app.bar_action = params.get('action') if params.get('auto') else ''
     _live_jobs(stop=False)
     from . import keymap
     keymap.hold('home')

@@ -287,3 +287,80 @@ def _normalize_ascii_cached(text):
     text = re.sub(r'[^\x00-\x7F]', '', text)
     text = MULTI_WS_RE.sub(' ', text).strip(' -|_')
     return text
+
+
+# v5.10.676: Arabic sound and Arabic subtitles are two facts, each its own
+# badge on a source (the user, 24 Dec 2026). From the release's name
+# (Arabic.Dubbed, AR.Sub, مدبلج, مترجم), the source's language list (the
+# languages AIOStreams or EasyNews name: the sound) and its subtitle files.
+AR_AUDIO = 'AR-AUDIO'
+AR_SUBS = 'AR-SUBS'
+_AR_SEP = re.compile(r'[._\-\[\]()+/,|]+')
+_AR_SUBS_RE = re.compile(
+    r'\b(?:ar|ara|arab|arabic)\s?(?:sub|subs|subbed|subtitles?|srt|softsub|hardsub|hc)\b'
+    r'|\b(?:sub|subs|subbed|subtitles?|softsub|hardsub)\s?(?:ar|ara|arabic)\b'
+    r'|\barsubs?\b|مترجم|ترجمة|ترجمه', re.I)
+_AR_AUDIO_RE = re.compile(
+    r'\b(?:ar|ara|arab|arabic)\s?(?:dub|dubbed|dubs|audio|dual)\b'
+    r'|\b(?:dub|dubbed)\s?(?:ar|ara|arabic)\b|مدبلج|دبلجة|دبلجه|صوت\s?عربي', re.I)
+_AR_PLAIN_RE = re.compile(r'\b(?:arabic|ara)\b|\bعربي\b|العربية', re.I)
+_AR_LANGS = frozenset(('ar', 'ara', 'arabic', 'arab', 'عربي', 'العربية', 'عربية'))
+# the flags AIOStreams writes for a language (as _clean_stream_text turns them: [SA])
+_AR_FLAGS = frozenset(('SA', 'EG', 'AE', 'IQ', 'SY', 'LB', 'JO', 'KW', 'QA', 'BH', 'OM', 'YE', 'MA', 'DZ', 'TN', 'LY', 'SD', 'PS'))
+
+
+def _ar_lang(value):
+    text = str(value or '').strip()
+    if not text:
+        return False
+    if len(text) == 2 and all(0x1F1E6 <= ord(ch) <= 0x1F1FF for ch in text):
+        return ''.join(chr(ord(ch) - 127397) for ch in text) in _AR_FLAGS
+    low = text.lower().strip(' []')
+    return low in _AR_LANGS or low.upper() in _AR_FLAGS and text.startswith('[') or low.startswith('arabic')
+
+
+# a formatter's flags after its sound and subtitle signs: "🔊 🇬🇧 🇸🇦 • 💬 🇸🇦"
+_FLAG_RUN = r'((?:[\U0001F1E6-\U0001F1FF]{2}[\s\u2022|/,+]*)+)'
+_SOUND_FLAGS = re.compile(r'(?:\U0001F50A|\U0001F509|\U0001F508|\U0001F3A7|\U0001F5E3)\ufe0f?\s*' + _FLAG_RUN)
+_SUBS_FLAGS = re.compile(r'(?:\U0001F4AC|\U0001F4DD|\U0001F5E8|\U0001F524|CC)\ufe0f?\s*' + _FLAG_RUN)
+_ONE_FLAG = re.compile(r'[\U0001F1E6-\U0001F1FF]{2}')
+
+
+def _flags_arabic(pattern, text):
+    for run in pattern.findall(text):
+        if any(_ar_lang(flag) for flag in _ONE_FLAG.findall(run)):
+            return True
+    return False
+
+
+def arabic_tracks(texts=(), languages=(), subtitle_langs=(), formatter_lang='', formatter_subs=''):
+    """[AR_AUDIO, AR_SUBS] as far as this source has them (either, both or none)."""
+    audio = subs = False
+    for value in texts or ():
+        raw = str(value or '')
+        if _flags_arabic(_SOUND_FLAGS, raw):
+            audio = True
+        if _flags_arabic(_SUBS_FLAGS, raw):
+            subs = True
+        text = _AR_SEP.sub(' ', raw)
+        if not text.strip():
+            continue
+        if _AR_SUBS_RE.search(text):
+            subs = True
+        if _AR_AUDIO_RE.search(text):
+            audio = True
+        elif _AR_PLAIN_RE.search(_AR_SUBS_RE.sub(' ', text)):
+            audio = True                     # "Arabic" by itself: the sound
+    for value in languages or ():
+        if _ar_lang(value):
+            audio = True
+    for part in re.split(r'\s*(?:/|\||,|\u2022|\u00b7|\s)\s*', str(formatter_lang or '')):
+        if _ar_lang(part):
+            audio = True
+    for part in re.split(r'\s*(?:/|\||,|\u2022|\u00b7|\s)\s*', str(formatter_subs or '')):
+        if _ar_lang(part):
+            subs = True
+    for value in subtitle_langs or ():
+        if _ar_lang(value):
+            subs = True
+    return [tag for tag, on in ((AR_AUDIO, audio), (AR_SUBS, subs)) if on]

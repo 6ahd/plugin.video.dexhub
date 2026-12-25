@@ -279,6 +279,20 @@ class CollectionWindow(xbmcgui.WindowXMLDialog):
 
         if pending:
             self._read_pending(pending, rank_maps, rows.fetch, folderpage.TAB)
+        self._say_empty(sources)
+
+    def _say_empty(self, sources):
+        """Every section was read and none has a title: say so under the name (v5.10.676). The logo gives its place to
+        the name: that line is hidden with a logo, and the page looked stuck."""
+        with self._lock:
+            if self._closing or self._covered or not self.specs or any(self.shown.values()) or any(self.data.values()):
+                return
+            if all('trakt.' in str(source) for source in sources):
+                text = _t('ما وصل شيء من Trakt. تأكد إن حسابك مربوط في AIOMetadata', 'Nothing came from Trakt. Check that your account is linked in AIOMetadata')
+            else:
+                text = _t('ما وصل شيء من هذا الكوليكشن الآن، جرّب بعد قليل', 'Nothing came from this collection now, try again in a while')
+            self.setProperty('dw.t.logo', '')
+            self.setProperty('dw.t.sub', text)
 
     def _read_pending(self, pending, rank_maps, fetch, tab):
         from .. import profile_scope

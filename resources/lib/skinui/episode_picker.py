@@ -220,7 +220,8 @@ def run(params=None):
         pass
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
-    window = Picker('dexhub_episodes.xml', path, 'Default', '1080i', playing=playing)
+    from ..homeui import ui_size
+    window = Picker(ui_size.look('dexhub_episodes.xml'), path, 'Default', '1080i', playing=playing)
     window.doModal()
     chosen = window.chosen
     del window

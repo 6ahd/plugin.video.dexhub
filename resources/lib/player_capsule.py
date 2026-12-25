@@ -352,6 +352,8 @@ def _place(place, when):
             sides |= codec_logos.sides(when)
         except Exception as exc:
             xbmc.log('[DexHub] rating card place (codec logos): %s' % exc, xbmc.LOGDEBUG)
+        from . import format_panel             # v5.10.676
+        sides |= format_panel.sides(when)
         if not _tinyppi() and not sides:
             return place
         import xbmcaddon

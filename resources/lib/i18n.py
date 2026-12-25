@@ -61,6 +61,13 @@ def is_english():
 
 
 STRINGS = {
+    # v5.10.676: the format logos (format_panel)
+    'شعارات الصيغ': 'Format logos', 'شعار الصورة والصوت والطبقة: مطفية، أو في صفحة المعلومات، أو أول الفيلم': 'The picture, the sound and the Dolby Vision layer: off, on the info page, or when a film starts',
+    'شكل شعارات الصيغ': 'Look of the format logos', 'زجاجي أو معدني': 'Glass or steel', 'زجاجي': 'Glass', 'معدني · Codec Logos': 'Steel · Codec Logos',
+    'شعار IMAX': 'IMAX logo', 'يظهر مع الشعارات إذا اسم الملف فيه IMAX': 'Shown with the logos when the file name says IMAX',
+    'شعارات الصيغ مع قائمة المشغل': 'Format logos with the player menu', 'شريط الشعارات تحت الساعة كل ما فتحت القائمة': 'The strip under the clock whenever the menu is open',
+    'شعارات الصيغ أول الفيلم': 'Format logos when a film starts', 'مكانها وحجمها وكم ثانية تجلس': 'Their place, size and seconds',
+    'مطفية': 'Off', 'صفحة المعلومات': 'Info page', 'أول الفيلم': 'When a film starts', 'صفحة المعلومات وأول الفيلم': 'Info page and when a film starts',
     'تحديد الحلقة كمشاهدة': 'Mark episode as watched',
     'إزالة من الحلقة التالية': 'Remove from Next episode',
     'أزيل المسلسل من الحلقة التالية': 'Removed from Next episode',
@@ -3708,6 +3715,8 @@ STRINGS.update({
     'خلف الصفحة، أو داخل البطاقة المحددة وهي مفتوحة في صفها': 'Behind the page, or inside the focused card opened in its row',
     'شعار ومعلومات العمل فوق، والصفوف تحتها بإطار أبيض': 'The title\'s logo and facts on top, white framed rows below',
     'هيرو وصف واحد': 'Hero with one row',
+    'أفق': 'Horizon',
+    'خلفية العمل بملء الشاشة وعنوان كبير وصف بطاقات عريضة': 'Full screen artwork, a large title and one row of wide cards',
     'هيرو مختصر وصفين': 'Compact hero and two rows',
     'متابعة المشاهدة والحلقة التالية والقادم': 'Continue Watching, Next Up and Coming up',
     'عنوان العمل': 'Title style',
@@ -3794,6 +3803,10 @@ STRINGS.update({
     # v5.10.289: Home layout gallery
     'الخلفية بملء الشاشة، والصفوف تطلع لما تنزل': 'Full screen artwork, the rows come up when you go down',
     'عمل بارز كبير وتحته الصف اللي أنت عليه': 'A big featured title with the row you are on below',
+    'شريط أيقونات فوق وصفوف بوسترات، مثل تطبيق التلفزيون': 'An icon bar and poster rows, as in the TV app',
+    'خلفية بملء الشاشة وعنوان كبير وصف واحد من البطاقات': 'Full screen artwork, a large title and one row of cards',
+    'العمل يملأ الشاشة، والصفوف تطلع لما تنزل': 'The title fills the screen, the rows come up below',
+    'Dex Hub أو Horizon أو Cinematic، بصورة لكل واحد': 'Dex Hub, Horizon or Cinematic, each with a picture',
     'شريط بارز صغير وصفين كاملين': 'A small featured strip and two full rows',
     'عمل بارز وتحته الصفوف': 'A featured title with the rows below',
     'بدون هيرو: بطاقات عريضة كبيرة ثم الصفوف': 'No hero: big wide cards, then the rows',

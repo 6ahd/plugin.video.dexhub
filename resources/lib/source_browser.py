@@ -159,6 +159,8 @@ _NATIVE_TAGS = (
     ('WEBRIP', 'FF1A1F18', 'FFAEC596'),
     ('DUBBED', 'FF211F16', 'FFD4CC9A'),
     ('MULTI', 'FF182022', 'FF9AC6C6'), ('SUBS', 'FF182022', 'FF9AC6C6'),
+    # v5.10.676: Arabic sound and Arabic subtitles (stream_facts.arabic_tracks)
+    ('AR-AUDIO', 'FF15281C', 'FF7FD6A0'), ('AR-SUBS', 'FF14232A', 'FF86CBE6'),
 )
 
 # Kodi on Android/TV skins commonly ships with fonts that cover Latin/Arabic
@@ -1697,6 +1699,7 @@ _TAG_CLASS = {
     'REMUX': 'remux',
     'BLURAY': 'src', 'WEB-DL': 'src', 'WEBDL': 'src', 'WEBRIP': 'src',
     'DUBBED': 'lang', 'MULTI': 'lang', 'SUBS': 'lang',
+    'AR-AUDIO': 'ar_audio', 'AR-SUBS': 'ar_subs',
 }
 
 
@@ -1713,6 +1716,8 @@ _TAG_CLASS_COLORS = {
     'remux': 'FFD69C9C',    # REMUX — coral
     'src': 'FF9CB6CE',      # BluRay / WEB — soft blue
     'lang': 'FFC2C4A0',     # DUBBED / MULTI / SUBS — soft gold-green
+    'ar_audio': 'FF7FD6A0', # v5.10.676: Arabic sound — green
+    'ar_subs': 'FF86CBE6',  # v5.10.676: Arabic subtitles — sky blue
     'oth': 'FFDDE3EC',      # fallback — light
 }
 
@@ -3536,6 +3541,9 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         if _row_is_disc(row) and 'ISO' not in seen:
             tags.append({'text': 'ISO', 'bg': 'FF2A2112', 'fg': 'FFF2C879'})
             seen.add('ISO')
+        # v5.10.676: Arabic sound and Arabic subtitles right after the quality
+        _add_native(('AR-AUDIO',))
+        _add_native(('AR-SUBS',))
         _add_native(('DV',))
         _add_native(('HDR10+', 'HDR10', 'HDR'))
         _add_native(('REMUX', 'BLURAY', 'WEB-DL', 'WEBDL', 'WEBRIP'))
@@ -3574,9 +3582,10 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                 tag = (tags[tag_idx] if tag_idx < len(tags) and
                        isinstance(tags[tag_idx], dict) else {})
                 n = tag_idx + 1
-                _txt = _kodi_safe_text(tag.get('text') or '')
+                _key = _kodi_safe_text(tag.get('text') or '')
+                _txt = badge_name(_key)
                 li.setProperty('fmt%d_text' % n, _txt)
-                _cls = _tag_class(_txt) if _txt else ''
+                _cls = _tag_class(_key) if _key else ''
                 _label = (('[B][COLOR %s]%s[/COLOR][/B]'
                            % (_TAG_CLASS_COLORS.get(_cls, 'FFDDE3EC'), _txt))
                           if _txt else '')
@@ -3628,10 +3637,10 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                 _hb.append(_u)
             if prism:
                 li.setProperty('prism_facts', _kodi_safe_text('  •  '.join(
-                    _HALO_NAMES.get(fact, fact) for fact in _hb[:5])))
+                    badge_name(fact) for fact in _hb[:5])))
             for _i in range(5):
                 _t = _hb[_i] if _i < len(_hb) else ''
-                text = _kodi_safe_text(_HALO_NAMES.get(_t, _t))
+                text = _kodi_safe_text(badge_name(_t))
                 tone = _halo_tone(_t)
                 slot = _i + 1
                 li.setProperty('halo_b%d' % slot, text)
@@ -3713,7 +3722,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                     _ab.append(_u)      # every fact as a badge, as Lucent's results page (12 Nov)
                 for _i in range(8):
                     _t = _ab[_i] if _i < len(_ab) else ''
-                    li.setProperty('aura_b%d' % (_i + 1), _kodi_safe_text(_HALO_NAMES.get(_t, _t)))
+                    li.setProperty('aura_b%d' % (_i + 1), _kodi_safe_text(badge_name(_t)))
                     li.setProperty('aura_t%d' % (_i + 1), _halo_tone(_t))
             except Exception as _silent_exc:
                 log.silent('RESULTS_WIN', _silent_exc)
@@ -4610,6 +4619,8 @@ def _halo_tone(text):
         return 'dtsx'
     if t == 'HYBRID':
         return 'hybrid'
+    if t in ('AR-AUDIO', 'AR-SUBS'):                 # v5.10.676
+        return 'ar_audio' if t == 'AR-AUDIO' else 'ar_subs'
     if t == 'REMUX':
         return 'remux'
     if t in ('TRUEHD', 'DTS-HDMA', 'DTS-HD.MA', 'DTS-HDMA'):
@@ -4632,7 +4643,24 @@ _PRISM_BADGE_COLOURS = {
     'lossless': ('round8.png', 'FFDCDDE0', 'FF0B0D12'),
     'low': ('round8.png', 'FFC83C3C', 'FFFFFFFF'),
     'outline': ('badge_outline.png', 'FFFFFFFF', 'FFFFFFFF'),
+    'ar_audio': ('round8.png', 'FF1F8A54', 'FFFFFFFF'),     # v5.10.676: Arabic sound
+    'ar_subs': ('round8.png', 'FF1F6E94', 'FFFFFFFF'),      # v5.10.676: Arabic subtitles
 }
+
+
+def badge_name(key):
+    """A badge's word as the row shows it (v5.10.676: the Arabic badges in the UI's language)."""
+    key = str(key or '')
+    if key in ('AR-AUDIO', 'AR-SUBS'):
+        try:
+            from .i18n import is_english
+            english = is_english()
+        except Exception:
+            english = False
+        if key == 'AR-AUDIO':
+            return 'Arabic audio' if english else 'صوت عربي'
+        return 'Arabic subs' if english else 'ترجمة عربي'
+    return _HALO_NAMES.get(key, key)
 
 
 _HALO_NAMES = {'DTS-X': 'DTS:X', 'DTSX': 'DTS:X', 'BLURAY': 'BLU-RAY', 'TRUEHD': 'TrueHD', 'H264': 'H.264',

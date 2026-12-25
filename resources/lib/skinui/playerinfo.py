@@ -2,6 +2,7 @@
 """The player's info page. tick() runs every second while it is open and fills
 Window(Home).Property(dh.ppi.*). Only the server's name shows as location, never the address."""
 import json
+import math
 import os
 import re
 import time
@@ -25,10 +26,10 @@ def _arabic():
 
 
 AR = False
-WORDS = {'SOURCE': 'المصدر', 'VIDEO': 'الفيديو', 'AUDIO': 'الصوت', 'NETWORK': 'الشبكة', 'SYSTEM': 'الجهاز', 'File': 'الملف', 'Location': 'الموقع', 'Type': 'النوع', 'Bitrate': 'السرعة', 'Format': 'الصيغة', 'Decoder': 'فك الترميز', 'Deinterlace': 'إزالة التشابك', 'Display': 'الشاشة', 'Queue': 'الطابور', 'Buffer': 'التخزين', 'CPU clock': 'تردد المعالج', 'Memory': 'الذاكرة', 'Player info': 'معلومات التشغيل', 'Picture': 'الصورة', 'Sound': 'الصوت', 'Subtitles': 'الترجمة', 'Container': 'الحاوية', 'Resolution': 'الدقة', 'Track': 'المسار', 'Quality': 'الجودة', 'Temperature CPU': 'حرارة المعالج', 'Temperature GPU': 'حرارة الرسوميات', 'Render': 'الرسم', 'Video queue': 'طابور الفيديو', 'Overview': 'نظرة عامة', 'switch': 'للتبديل', 'Aspect ratio': 'النسبة', 'Frame rate': 'الإطارات', 'Scan': 'المسح', 'Brightness · HDR': 'السطوع · HDR', 'Colour': 'الألوان', 'From file to screen': 'من الملف إلى الشاشة', 'Picture bitrate': 'سرعة الصورة', 'From file to your speakers': 'من الملف إلى السماعات', 'What you hear': 'اللي تسمعه', 'Output': 'الخرج', 'Device': 'الجهاز', 'Configuration': 'الإعداد', 'Volume': 'الصوت', 'Audio queue': 'طابور الصوت', 'sofa': 'الكنبة', 'HEIGHT': 'الارتفاع', 'Playing': 'شغال', 'this device': 'هذا الجهاز', 'progressive': 'تدريجي', 'interlaced': 'متشابك', 'Off': 'مطفية', 'Local file': 'ملف محلي', 'Stream · internet': 'بث · إنترنت', 'not needed': 'ما يحتاج', 'hardware ✓': 'عتادي ✓', 'drawn per second': 'رسم في الثانية', 'decodes itself': 'يفك الترميز', 'untouched ✓': 'بدون تغيير ✓', 'Out': 'الخرج', 'Receiver': 'المستقبل', 'plays': 'يشغّل', 'Speakers': 'السماعات', 'Fixed': 'محدد', 'Best match': 'الأفضل', 'Optimized': 'الأنسب', 'no delay': 'بدون تأخير', 'muted': 'صامت', 'Your room': 'غرفتك', 'Channels': 'القنوات', 'Audio tracks': 'مسارات الصوت', 'Unknown': 'غير محددة', 'standard definition': 'دقة عادية', '1 billion colours': 'مليار لون', '16.7 million colours': '16.7 مليون لون', 'Colours: ': 'الألوان: ', 'Transfer: ': 'النقل: '}
+WORDS = {'SOURCE': 'المصدر', 'VIDEO': 'الفيديو', 'AUDIO': 'الصوت', 'NETWORK': 'الشبكة', 'SYSTEM': 'الجهاز', 'File': 'الملف', 'Location': 'الموقع', 'Type': 'النوع', 'Bitrate': 'السرعة', 'Format': 'الصيغة', 'Decoder': 'فك الترميز', 'Deinterlace': 'إزالة التشابك', 'Display': 'الشاشة', 'Queue': 'الطابور', 'Buffer': 'التخزين', 'CPU clock': 'تردد المعالج', 'Memory': 'الذاكرة', 'Player info': 'معلومات التشغيل', 'Picture': 'الصورة', 'Sound': 'الصوت', 'Subtitles': 'الترجمة', 'Container': 'الحاوية', 'Resolution': 'الدقة', 'Track': 'المسار', 'Quality': 'الجودة', 'Temperature CPU': 'حرارة المعالج', 'Temperature GPU': 'حرارة الرسوميات', 'Render': 'الرسم', 'Video queue': 'طابور الفيديو', 'Overview': 'نظرة عامة', 'switch': 'للتبديل', 'Aspect ratio': 'النسبة', 'Frame rate': 'الإطارات', 'Scan': 'المسح', 'Brightness · HDR': 'السطوع · HDR', 'Colour': 'الألوان', 'From file to screen': 'من الملف إلى الشاشة', 'Picture bitrate': 'سرعة الصورة', 'From file to your speakers': 'من الملف إلى السماعات', 'What you hear': 'اللي تسمعه', 'Output': 'الخرج', 'Device': 'الجهاز', 'Configuration': 'الإعداد', 'Volume': 'الصوت', 'Audio queue': 'طابور الصوت', 'sofa': 'الكنبة', 'HEIGHT': 'الارتفاع', 'Playing': 'شغال', 'this device': 'هذا الجهاز', 'progressive': 'تدريجي', 'interlaced': 'متشابك', 'Off': 'مطفية', 'Local file': 'ملف محلي', 'Stream · internet': 'بث · إنترنت', 'not needed': 'ما يحتاج', 'hardware ✓': 'عتادي ✓', 'drawn per second': 'رسم في الثانية', 'decodes itself': 'يفك الترميز', 'untouched ✓': 'بدون تغيير ✓', 'Out': 'الخرج', 'Receiver': 'المستقبل', 'plays': 'يشغّل', 'Speakers': 'السماعات', 'Fixed': 'محدد', 'Best match': 'الأفضل', 'Optimized': 'الأنسب', 'no delay': 'بدون تأخير', 'muted': 'صامت', 'Your room': 'غرفتك', 'Channels': 'القنوات', 'Audio tracks': 'مسارات الصوت', 'Unknown': 'غير محددة', 'standard definition': 'دقة عادية', '1 billion colours': 'مليار لون', '16.7 million colours': '16.7 مليون لون', 'Colours: ': 'الألوان: ', 'Transfer: ': 'النقل: ', 'Mastered ': 'الماستر ', 'average ': 'المتوسط ', 'peak so far ': 'أعلى سطوع ', 'No per-frame brightness in this picture': 'هالصورة ما فيها سطوع لكل إطار', 'Brightness now': 'السطوع الحين'}
 LABELS = {'31190': 'SOURCE', '31191': 'VIDEO', '31192': 'AUDIO', '31193': 'NETWORK', '31194': 'SYSTEM', '31195': 'File', '31196': 'Location', '31197': 'Type', '31198': 'Bitrate', '31200': 'HDR', '31201': 'Format', '31202': 'Decoder', '31203': 'Deinterlace', '31204': 'Display', '31205': 'Queue', '31208': 'Buffer', '31212': 'CPU clock', '31213': 'Memory', '31726': 'Player info', '31727': 'Picture', '31728': 'Sound', '31729': 'Subtitles', '31730': 'Container', '31731': 'Resolution', '31732': 'Track', '31733': 'Quality', '31734': 'Temperature CPU', '31735': 'Temperature GPU', '31736': 'Render', '31737': 'Video queue', '31738': 'Overview', '31739': 'switch', '31740': 'Resolution', '31741': 'Aspect ratio', '31742': 'Frame rate', '31743': 'Scan', '31744': 'Brightness · HDR', '31745': 'Colour', '31746': 'From file to screen', '31747': 'Picture bitrate', '31748': 'From file to your speakers', '31749': 'What you hear', '31750': 'Output', '31751': 'Device', '31752': 'Configuration', '31753': 'Volume', '31754': 'Audio queue', '31755': 'sofa', '31756': 'HEIGHT', '31757': 'Playing'}
 P = "dh.ppi."
-_STATE = {"hist": [], "vhist": [], "peak": 0.0, "set": {}, "sett": 0.0, "path": None, "size": "", "rpc": 0.0, "tracks": {}, "maxclk": 0.0, "spark": 0, "open": False}
+_STATE = {"hist": [], "vhist": [], "lhist": [], "ahist": [], "bhist": [], "nhist": [], "peak": 0.0, "set": {}, "sett": 0.0, "path": None, "size": "", "rpc": 0.0, "tracks": {}, "maxclk": 0.0, "spark": 0, "open": False}
 SPARK_DIR = "special://temp/dexhub_ppi/"
 
 
@@ -223,20 +224,30 @@ def _png(width, height, rows):
             + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
 
 
-def spark(values, W=760, H=60, tag="spark"):
-    """Area and line of the last values (shown at half size), colour #7CC4FF."""
+def spark(values, W=760, H=60, tag="spark", colour=(0x7C, 0xC4, 0xFF), floor=None, second=None):
+    """Area and line of the last values (shown at half size), colour #7CC4FF.
+    v5.10.676: another colour, a floor for the scale (0: from nothing) and a second,
+    fainter line (the brightness graph's average under its peak)."""
     vals = values[-40:]
     if len(vals) < 2:
         return ""
-    lo, hi = min(vals), max(vals)
+    lows = (second or [])[-len(vals):]
+    lo, hi = min(vals + lows), max(vals + lows)
+    if floor is not None:
+        lo = min(lo, floor)
     span = (hi - lo) or max(hi, 1.0)
-    ys = []
-    for x in range(W):
-        pos = x / (W - 1) * (len(vals) - 1)
-        i = int(pos)
-        f = pos - i
-        v = vals[i] if i + 1 >= len(vals) else vals[i] * (1 - f) + vals[i + 1] * f
-        ys.append(H - 4 - (v - lo) / span * (H - 12) - (H * 0.1 if hi == lo else 0))
+
+    def line(series):
+        out = []
+        for x in range(W):
+            pos = x / (W - 1) * (len(series) - 1)
+            i = int(pos)
+            f = pos - i
+            v = series[i] if i + 1 >= len(series) else series[i] * (1 - f) + series[i + 1] * f
+            out.append(H - 4 - (v - lo) / span * (H - 12) - (H * 0.1 if hi == lo else 0))
+        return out
+    ys = line(vals)
+    ys2 = line(lows) if len(lows) >= 2 else None
     rows = []
     for y in range(H):
         row = bytearray(W * 4)
@@ -246,11 +257,13 @@ def spark(values, W=760, H=60, tag="spark"):
             top, bot = min(ly, prev) - 2.5, max(ly, prev) + 2.5
             if top <= y <= bot:
                 a = 255
+            elif ys2 is not None and abs(y - ys2[x]) <= 2.0:
+                a = 150
             elif y > ly:
                 a = 46
             else:
                 continue
-            row[x * 4:x * 4 + 4] = bytes((0x7C, 0xC4, 0xFF, a))
+            row[x * 4:x * 4 + 4] = bytes(colour + (a,))
         rows.append(row)
     folder = xbmcvfs.translatePath(SPARK_DIR)
     os.makedirs(folder, exist_ok=True)
@@ -269,6 +282,75 @@ def spark(values, W=760, H=60, tag="spark"):
 
 
 # ----------------------------------------------------------------------------- one update
+# v5.10.676: the head's format logos, when the setting format_show has them here (format_panel): the glass row
+# (format_row), or Codec Logos' steel frame (service.codec.logos, Frodo19; its logos are TinyPPI's, U3knOwn's),
+# read from its own folder: nothing of it is in Dex Hub.
+CL_ID = "service.codec.logos"
+CL_DIR = f"special://home/addons/{CL_ID}/logos/"
+CL_FILES = {"hdr_dv": "Dolby_Vision.png", "hdr_10plus": "HDR10Plus.png", "hdr_10": "HDR10.png", "hdr_hlg": "HLG.png",
+            "audio_truehd": "Dolby_TrueHD.png", "audio_ddplus": "Dolby_Digital_Plus.png", "audio_dd": "Dolby_Digital.png",
+            "audio_dtsx": "DTSX.png", "audio_dtsx_imax": "DTSX.png", "audio_dtshd_ma": "DTS-HD-MA.png",
+            "audio_dtshd_hra": "DTS-HD-HRA.png", "audio_dts": "DTS.png", "audio_aac": "AAC.png", "audio_flac": "FLAC.png",
+            "audio_pcm": "PCM.png", "audio_opus": "OPUS.png", "audio_mp3": "MP3.png", "audio_vorbis": "VORBIS.png"}
+# Atmos with what carries it is one logo there
+CL_ATMOS = {"truehd_atmos": "Dolby_TrueHD_Atmos.png", "eac3_ddp_atmos": "Dolby_Digital_Plus_Atmos.png"}
+
+
+def steel_logos():
+    """Codec Logos' files for what plays: {'video', 'audio'}; {} when it has no frame here."""
+    from .. import player_badges
+    if not xbmcvfs.exists(CL_DIR + "steel.png"):
+        return {}
+    labels = {key: info(key) for key in player_badges._LABELS}
+    keys = player_badges.detect(labels)
+    hdr = next((k for k in keys if k.startswith("hdr_")), "")
+    sound = next((k for k in keys if k.startswith("audio_")), "")
+    atmos = CL_ATMOS.get(str(labels.get("VideoPlayer.AudioCodec") or "").lower())
+    return {"video": CL_FILES.get(hdr, "") if hdr else "SDR.png",
+            "audio": atmos if atmos and sound == "audio_atmos" else CL_FILES.get(sound, "")}
+
+
+def header_logos():
+    """The head's format logos: the glass row, or the steel frame as Codec Logos' own panel draws it (the
+    picture's logo above, the sound's below, the Dolby Vision layer's pill between); nothing unless chosen."""
+    steel, row = {}, ""
+    try:
+        from .. import format_panel, format_row
+        if format_panel.shows("info"):
+            if format_panel.style() == "codec":
+                steel = steel_logos()
+            if not steel:
+                row = format_row.picture(format_row.keys(info), format_panel.style())
+    except Exception as exc:  # noqa: BLE001
+        xbmc.log(f"[DexHub] ppi: logos: {exc}", xbmc.LOGDEBUG)
+    put("fx.row", row)
+    put("cl.on", "1" if steel else "")
+    put("cl.frame", xbmcvfs.translatePath(CL_DIR + "steel.png") if steel else "")
+    put("cl.pilltex", xbmcvfs.translatePath(CL_DIR + "pill.png") if steel else "")
+    for side in ("video", "audio"):
+        put(f"cl.{side}", xbmcvfs.translatePath(CL_DIR + steel[side]) if steel.get(side) else "")
+    layer = ""
+    if steel and info("VideoPlayer.HdrType").lower() == "dolbyvision":
+        layer = format_panel.layer(info) or "other"
+    put("cl.pill", _cl_colour(layer) if layer else "")
+
+
+CL_PILL = {"fel": "65E18D", "mel": "FF9F43", "other": "EEF2F3"}
+
+
+def _cl_colour(layer):
+    """The layer pill in the colour the person chose in Codec Logos (its settings for the player menu)."""
+    colour = CL_PILL.get(layer, "EEF2F3")
+    try:
+        import xbmcaddon
+        own = xbmcaddon.Addon(CL_ID).getSetting(f"lo_{layer}_color")
+        if re.fullmatch(r"[0-9A-Fa-f]{6}", own or ""):
+            colour = own
+    except Exception:  # noqa: BLE001
+        pass
+    return "FF" + colour.upper()
+
+
 def visible():
     return bool(HOME.getProperty(P + "open")) and xbmc.getCondVisibility("Player.HasVideo")
 
@@ -282,7 +364,7 @@ def tick():
     now = time.time()
     path = info("Player.Filenameandpath")
     if path != _STATE["path"]:
-        _STATE.update(path=path, hist=[], vhist=[], peak=0.0, size=local_size(path), rpc=0.0)
+        _STATE.update(path=path, hist=[], vhist=[], lhist=[], ahist=[], bhist=[], nhist=[], peak=0.0, size=local_size(path), rpc=0.0)
 
     # header
     show = info("VideoPlayer.TVShowTitle")
@@ -294,6 +376,7 @@ def tick():
     else:
         year = info("VideoPlayer.Year")
         put("title", f"{title} ({year})" if title and year else title or re.split(r"[?|]", info("Player.Filename"))[0])
+    header_logos()
     tm = f"{info('Player.Time')} / {info('Player.Duration')}" if info("Player.Duration") else info("Player.Time")
     try:
         chap, chaps = int(info("Player.Chapter") or 0), int(info("Player.ChapterCount") or 0)
@@ -385,7 +468,7 @@ def tick():
             ahead = t(f"{ahead_s} s ahead", f"{ahead_s} s vooruit") if ahead_s < 600 else t(f"{ahead_s // 60} min ahead", f"{ahead_s // 60} min vooruit")
     except Exception:  # noqa: BLE001
         pass
-    put("t5.big", f"{cache:.0f}%")
+    put("t5.big", f"{cache:.0f}%")  # cache and ahead go on to the overview (lux_tab)
     put("t5.sub", ahead)
     put("t5.bar", step(cache))
 
@@ -504,6 +587,406 @@ def tick():
         cb1_tab(locals())
     except Exception as error:  # noqa: BLE001
         xbmc.log(f"[plugin.video.dexhub] playerinfo cb1: {error}", xbmc.LOGINFO)
+    try:
+        lux_tab(locals())
+    except Exception as error:  # noqa: BLE001
+        xbmc.log(f"[plugin.video.dexhub] playerinfo overview: {error}", xbmc.LOGINFO)
+
+
+# ============================================================== v5.10.676: the overview, new look
+# tools/ppi_lux_xml.py draws it (tab 1; Window(Home).Property(dh.ppi.lux) = 0 brings the previous one back),
+# tools/ppi_lux_assets.py its fixed pictures (media/dhppi/lux). Cards: brightness now (a log graph), the colours
+# (CIE 1931), the screen to scale, the network, the sound with its room, Dolby Vision and the processing.
+LUM_T, LUM_B = 6, 6
+LUM_W, LUM_H = 708, 196
+NET_W, NET_H = 708, 170
+LANG_AR = {"ara": "عربي", "eng": "إنجليزي", "fre": "فرنسي", "fra": "فرنسي", "spa": "إسباني", "ger": "ألماني",
+           "deu": "ألماني", "ita": "إيطالي", "jpn": "ياباني", "kor": "كوري", "hin": "هندي", "tur": "تركي",
+           "rus": "روسي", "por": "برتغالي", "chi": "صيني", "zho": "صيني", "per": "فارسي", "fas": "فارسي",
+           "heb": "عبري", "dut": "هولندي", "nld": "هولندي", "pol": "بولندي", "swe": "سويدي", "tha": "تايلندي"}
+ASPECTS = (133, 166, 178, 185, 200, 220, 235, 240, 276)
+
+
+def L(ar, en):
+    return ar if AR else en
+
+
+def lang_word(code):
+    code = (code or "").lower()[:3]
+    if AR and code in LANG_AR:
+        return LANG_AR[code]
+    return lang_name(code)
+
+
+def lum_y(value, height=LUM_H):
+    """A brightness on the graph's log scale: 0.5 nits at the foot, 10 000 at the top."""
+    value = max(float(value or 0), 0.5)
+    return LUM_T + (height - LUM_T - LUM_B) * (1 - math.log10(value / 0.5) / math.log10(20000))
+
+
+def chart(series, W, H, tag, ymap, marks=()):
+    """A graph as a PNG: each series (values, (r, g, b), fill 0..1, line width) from the oldest on the left to
+    now on the right, with an area under it when it has a fill; marks: (value, (r, g, b)) dashed across."""
+    px = bytearray(W * H * 4)
+
+    def plot(x, y, rgb, a):
+        if 0 <= x < W and 0 <= y < H and a > 0:
+            i = (y * W + x) * 4
+            old = px[i + 3] / 255.0
+            out = a + old * (1 - a)
+            for k in range(3):
+                px[i + k] = int((rgb[k] * a + px[i + k] * old * (1 - a)) / out) if out else 0
+            px[i + 3] = int(out * 255)
+    for vals, rgb, fill, width in series:
+        vals = [v for v in vals[-60:]]
+        if len(vals) < 2:
+            continue
+        ys = []
+        for x in range(W):
+            pos = x / (W - 1) * (len(vals) - 1)
+            i = int(pos)
+            f = pos - i
+            v = vals[i] if i + 1 >= len(vals) else vals[i] * (1 - f) + vals[i + 1] * f
+            ys.append(ymap(v))
+        if fill:
+            for x in range(W):
+                top = int(ys[x])
+                span = max(1, H - top)
+                for y in range(max(0, top), H):
+                    plot(x, y, rgb, fill * (1 - (y - top) / span) * 0.85)
+        half = width / 2.0
+        for x in range(W):
+            a, b = ys[x - 1] if x else ys[x], ys[x]
+            lo, hi = min(a, b) - half, max(a, b) + half
+            for y in range(max(0, int(lo) - 1), min(H, int(hi) + 2)):
+                cover = min(1.0, max(0.0, min(y + 1, hi) - max(y, lo)))
+                plot(x, y, rgb, cover)
+    for value, rgb in marks:
+        y = int(round(ymap(value)))
+        for x in range(W):
+            if (x // 7) % 2 == 0:
+                plot(x, y, rgb, 0.95)
+                plot(x, y + 1, rgb, 0.5)
+    rows = [px[r * W * 4:(r + 1) * W * 4] for r in range(H)]
+    folder = xbmcvfs.translatePath(SPARK_DIR)
+    os.makedirs(folder, exist_ok=True)
+    _STATE["spark"] += 1
+    name = f"{tag}_{int(time.time())}_{_STATE['spark']}.png"
+    with open(os.path.join(folder, name), "wb") as handle:
+        handle.write(_png(W, H, rows))
+    for old in os.listdir(folder):
+        if old != name and old.startswith(tag + "_"):
+            try:
+                if time.time() - os.path.getmtime(os.path.join(folder, old)) > 4:
+                    os.remove(os.path.join(folder, old))
+            except OSError:
+                pass
+    return SPARK_DIR + name
+
+
+_FANART = {}
+
+
+def _fanart(path):
+    """The playing title's backdrop: Kodi's, else TMDb's (looked up once, in the background: a stream from an
+    add-on often brings none, or Dex Hub's black placeholder)."""
+    own = info("Player.Art(fanart)") or info("Player.Art(tvshow.fanart)")
+    if own and not own.endswith(("black.png", "black.jpg")):
+        return own
+    key = HOME.getProperty("dexhub.np.key")          # nowplaying: movie|tmdb:940009|940009|tt18270542||
+    if key in _FANART:
+        return _FANART[key]
+    _FANART[key] = ""
+    parts = (key or "").split("|")
+    if len(parts) < 4 or not (parts[2] or parts[3]):
+        return ""
+
+    def look():
+        try:
+            from .. import tmdb_direct
+            media = "tv" if parts[0] in ("tv", "series", "episode") else "movie"
+            art = tmdb_direct.art_for(tmdb_id=parts[2], imdb_id=parts[3], media_type=media) or {}
+            _FANART[key] = art.get("fanart") or art.get("landscape") or ""
+        except Exception as exc:  # noqa: BLE001
+            xbmc.log(f"[DexHub] ppi: fanart: {exc}", xbmc.LOGDEBUG)
+    import threading
+    threading.Thread(target=look, name="dexhub-ppi-fanart", daemon=True).start()
+    return ""
+
+
+_PLATFORM = []
+
+
+def platform():
+    """The system playing: LibreELEC × CB1, CoreELEC, LibreELEC, Android... (the processing card's corner)."""
+    if not _PLATFORM:
+        text = ""
+        try:
+            with open("/etc/os-release", encoding="utf-8") as handle:
+                text = handle.read()
+        except OSError:
+            pass
+        if "CB1" in text or info("Player.Process(videoprocessingengine)").upper().startswith("CB1"):
+            name = "LibreELEC · CB1"
+        elif "coreelec" in text.lower():
+            name = "CoreELEC"
+        elif "libreelec" in text.lower():
+            name = "LibreELEC"
+        elif xbmc.getCondVisibility("System.Platform.Android"):
+            name = "Android"
+        else:
+            name = ""
+        _PLATFORM.append(name)
+    return _PLATFORM[0]
+
+
+def lux_tab(v):
+    hdr = v["hdr"]
+    # the head: the title's logo (else its name), a line under it, two chips
+    logo = (HOME.getProperty("dexhub.np.logo") or info("Player.Art(clearlogo)") or info("Player.Art(tvshow.clearlogo)"))
+    put("lx.logo", logo)
+    put("lx.fanart", _fanart(v["path"]))
+    show = info("VideoPlayer.TVShowTitle")
+    title = HOME.getProperty("dexhub.np.title") or info("VideoPlayer.Title") or v["fname"]
+    put("lx.title", show or title)
+    year = info("VideoPlayer.Year")
+    if show:
+        s_, e_ = info("VideoPlayer.Season"), info("VideoPlayer.Episode")
+        kind = " · ".join(x for x in (f"S{s_} E{e_}" if s_ and e_ else "", info("VideoPlayer.Title")) if x)
+    else:
+        kind = L("فيلم", "Film")
+    put("lx.meta", "  ·  ".join(x for x in (year, kind, info("Player.Duration")) if x))
+    tr = v["tr"]
+    cur = tr.get("currentaudiostream") or {}
+    alang = lang_word(cur.get("language") or info("VideoPlayer.AudioLanguage"))
+    put("lx.chip1", (L(f"صوت {alang}", f"{alang} audio") if alang else ""))
+    sl = info("VideoPlayer.SubtitlesLanguage")
+    subs_on = xbmc.getCondVisibility("VideoPlayer.SubtitlesEnabled")
+    slang = lang_word(sl) if subs_on and sl else ""
+    put("lx.chip2", (L(f"ترجمة {slang}", f"{slang} subtitles") if slang else ""))
+    put("lx.chip2.ar", "1" if (sl or "").lower().startswith("ar") and subs_on else "")
+    try:
+        chap, chaps = int(info("Player.Chapter") or 0), int(info("Player.ChapterCount") or 0)
+    except ValueError:
+        chap = chaps = 0
+    ends = info("Player.FinishTime")
+    put("lx.clock", "   ·   ".join(x for x in ((L(f"الفصل {chap} من {chaps}", f"Chapter {chap} of {chaps}") if chaps > 1 and chap else ""),
+                                              (L(f"ينتهي {ends}", f"Ends {ends}") if ends else "")) if x))
+    put("lx.file", v["fname"])
+
+    # brightness now
+    meta = {}
+    if hdr in ("dolbyvision", "hdr10", "hdr10plus", "hlg"):
+        try:
+            from .. import hdr_meta
+            meta = hdr_meta.read(info("Player.Process(video.sidedata)"))
+        except Exception:  # noqa: BLE001
+            meta = {}
+    frame = meta.get("frame")
+    master = meta.get("mastering")
+    peak_ref = (master or {}).get("max") or (frame or {}).get("src_max") or 0
+    if frame:
+        _STATE["lhist"] = (_STATE["lhist"] + [frame["max"]])[-60:]
+        _STATE["ahist"] = (_STATE["ahist"] + [frame["avg"]])[-60:]
+    has_lum = len(_STATE["lhist"]) >= 2
+    put("lx.l.on", "1" if frame else "")
+    put("lx.l.kick", ("Dolby Vision L1" if (frame or {}).get("kind") == "dv" else "HDR10+") + L(" · آخر دقيقة", " · last minute") if frame else "")
+    vals = [(_nits(frame["max"]) if frame else "–", L("الحين", "Now")),
+            (_nits(frame["avg"]) if frame else "–", L("المتوسط", "Average")),
+            (_nits(max(_STATE["lhist"])) if _STATE["lhist"] else "–", L("أعلى سطوع", "Peak")),
+            (_nits(peak_ref) if peak_ref else "–", L("الماستر", "Master"))]
+    for n, (val, key) in enumerate(vals, 1):
+        put(f"lx.l{n}", val)
+        put(f"lx.l{n}k", key)
+    put("lx.l.none", "" if frame else (L("الصورة SDR · بدون بيانات سطوع لكل مشهد", "SDR picture · no scene brightness")
+                                     if hdr not in ("dolbyvision", "hdr10", "hdr10plus", "hlg") else
+                                     L("هالصورة ما فيها بيانات سطوع لكل مشهد", "No scene brightness in this picture")))
+    if has_lum:
+        put("lx.l.chart", chart([(_STATE["lhist"], (0xF2, 0xC1, 0x4E), 0.55, 3.0), (_STATE["ahist"], (0xB4, 0x8C, 0xFF), 0, 2.5)],
+                                LUM_W, LUM_H, "luxl", lum_y, [(peak_ref, (0xFF, 0x7A, 0x6B))] if peak_ref else []))
+    else:
+        put("lx.l.chart", "")
+    put("lx.l.mark", (f"MASTER {_nits(peak_ref)}" if peak_ref and has_lum else ""))
+    put("lx.l.marky", str(int(round(lum_y(peak_ref)))) if peak_ref else "")
+
+    # the colours
+    wide = hdr in ("dolbyvision", "hdr10", "hdr10plus", "hlg")
+    gamut = "2020" if wide else "709"
+    if master and master.get("gamut") == "P3":
+        gamut_word = "BT.2020 · " + L("ماستر P3", "P3 master")
+    else:
+        gamut_word = "BT.2020" if wide else "BT.709"
+    put("lx.c.gamut", gamut)
+    put("lx.c.range", gamut_word)
+    put("lx.c.transfer", {"hlg": "HLG"}.get(hdr, "PQ") if wide else "SDR · gamma")
+    put("lx.c.depth", "10-bit" if v["ten"] else "8-bit")
+    put("lx.c.depthnote", L("مليار لون", "1 billion colours") if v["ten"] else L("16.7 مليون لون", "16.7 M colours"))
+
+    # the screen
+    try:
+        width, height = int(v["w"] or 0), int(v["h"] or 0)
+    except ValueError:
+        width = height = 0
+    dar = num(info("Player.Process(videodar)")) or (width / float(height) if width and height else 1.78)
+    put("lx.s.ar", str(min(ASPECTS, key=lambda a: abs(a / 100.0 - dar))))
+    disp = info("System.ScreenResolution")
+    m = re.search(r"(\d+)\s*x\s*(\d+)", disp)
+    hz = re.search(r"@\s*([\d.,]+)", disp)
+    hz_v = num(hz.group(1)) if hz else 0.0
+    vfps = num(v["fps"])
+    match = hz_v and vfps and any(abs(hz_v - vfps * k) < 0.05 for k in (1, 2))
+    put("lx.s.kick", " · ".join(x for x in (f"{dar:.2f}:1" if dar else "", f"{hz_v:.0f} Hz" if hz_v else "") if x))
+    put("lx.s.line1", L("الصورة ", "Picture ") + (f"{width}×{height} · {dar:.2f}:1" if width else ""))
+    bars = ""
+    if m and width and height:
+        sw, sh = int(m.group(1)), int(m.group(2))
+        shown = sw / dar if dar else sh
+        if sh - shown > 8:
+            bars = L(f"أشرطة سوداء {int((sh - shown) / 2)} بكسل فوق وتحت", f"Black bars {int((sh - shown) / 2)} px above and below")
+    put("lx.s.line2", " · ".join(x for x in (bars, (L("الإطارات تطابق الشاشة ✓", "Frame rate matches ✓") if match else
+                                                  (L(f"الشاشة {hz_v:.2f} Hz", f"Screen at {hz_v:.2f} Hz") if hz_v else ""))) if x))
+    put("lx.s.tv", f"{m.group(1)}×{m.group(2)}" if m else "")
+
+    # the film itself inside the TV only where a second picture of it draws right (tools/ppi_lux_xml.py, tv())
+    put("lx.s.live", "1" if _cb1_build() and (info("Player.Process(videooutputhdrtype)") or "").lower() == "dolbyvision" else "")
+
+    # the network
+    stream = xbmc.getCondVisibility("Player.IsInternetStream")
+    total = v["total"]
+    if not total:
+        # Kodi's own labels where the build has no live bitrate (CoreELEC, stock Kodi): kb/s
+        total = (num(info("VideoPlayer.VideoBitrate")) + num(info("VideoPlayer.AudioBitrate"))) / 1000.0
+    cache = v["cache"]
+    if total:
+        _STATE["nhist"] = (_STATE["nhist"] + [total])[-60:]
+    _STATE["bhist"] = (_STATE["bhist"] + [cache])[-60:]
+    nh = _STATE["nhist"]
+    top = max(10.0, math.ceil(max(nh + [0]) / 10.0) * 10) if nh else 40.0
+    put("lx.n.kick", (location(v["path"]) if stream else L("ملف محلي", "Local file")))
+    put("lx.n1", f"{total:.1f}" if total else "–")
+    put("lx.n2", f"{sum(nh) / len(nh):.1f}" if nh else "–")
+    put("lx.n3", f"{max(nh):.1f}" if nh else "–")
+    put("lx.n4", f"{cache:.0f}%")
+    put("lx.n4s", v["ahead"])
+    for n in range(5):
+        put(f"lx.n.t{n}", f"{top * n / 4:g}")
+    if len(nh) >= 2 or len(_STATE["bhist"]) >= 2:
+        put("lx.n.chart", chart([(nh, (0x7C, 0xC4, 0xFF), 0.5, 2.5),
+                                 ([b * top / 100.0 for b in _STATE["bhist"]], (0x5C, 0xD6, 0xC8), 0, 2.0)],
+                                NET_W, NET_H, "luxn", lambda val: 6 + (NET_H - 12) * (1 - val / top)))
+
+    # the system (v5.10.676: back on the overview, under the network)
+    ct, gt, mem_p, rfps, vfps = v["ct"], v["gt"], v["mem_p"], v["rfps"], v["vfps"]
+    put("lx.y1", " · ".join(x for x in (f"{v['avg']:.0f}%", f"{ct:.0f} °C" if ct >= 0 else "") if x))
+    put("lx.y1.bar", step(v["avg"]))
+    put("lx.y2", f"{gt:.0f} °C" if gt >= 0 else "–")
+    put("lx.y2.bar", step(gt) if gt >= 0 else 0)
+    put("lx.y3", f"{mem_p:.0f}%")
+    put("lx.y3.bar", step(mem_p))
+    put("lx.y4", f"{rfps:.2f} fps" if rfps else "–")
+    put("lx.y4.bar", step(min(100.0, rfps / vfps * 100)) if rfps and vfps else 0)
+
+    # the sound
+    acodec, chs, atmos, dtsx = v["acodec"], v["chs"], v["atmos"], v["dtsx"]
+    put("lx.a.kick", " · ".join(x for x in (chs + (" + 4" if (atmos or dtsx) and chs else ""), "Atmos" if atmos else "DTS:X" if dtsx else "") if x))
+    put("lx.a.track", " · ".join(x for x in (alang, ABADGE.get(acodec, v["along"]) + (" Atmos" if atmos and "Atmos" not in ABADGE.get(acodec, "") else "")) if x))
+    put("lx.a.ch", (chs + L(" + 4 ارتفاع", " + 4 height") if (atmos or dtsx) and chs else chs) + (f" · {v['khz']}" if v["khz"] else ""))
+    adec = info("Player.Process(audiodecoder)")
+    put("lx.a.out", "Bitstream ✓" if adec.lower().startswith("pt-") else "PCM")
+    subs = tr.get("subtitles") or []
+    cs = tr.get("currentsubtitle") or {}
+    sidx = next((n for n, s_ in enumerate(subs, 1) if s_.get("index") == cs.get("index")), 0)
+    put("lx.a.sub", (" · ".join(x for x in (lang_word(cs.get("language")), L(f"{sidx} من {len(subs)}", f"{sidx} of {len(subs)}") if sidx else "") if x))
+        if tr.get("subtitleenabled") and cs else L("مطفية", "Off"))
+
+    # the video tab (v5.10.676): the picture's bitrate, its HDR metadata
+    vh = _STATE["vhist"]
+    put("lx.v.kick", v["vname"] + (" 10-bit" if v["ten"] else ""))
+    put("lx.v.avg", f"{sum(vh) / len(vh):.1f} Mb/s" if vh else "–")
+    put("lx.v.peak", f"{max(vh):.1f} Mb/s" if vh else "–")
+    vtop = max(10.0, math.ceil(max(vh + [0]) / 10.0) * 10) if vh else 40.0
+    for n in range(5):
+        put(f"lx.v.t{n}", f"{vtop * n / 4:g}")
+    put("lx.v.chart", chart([(vh, (0x7C, 0xC4, 0xFF), 0.5, 2.5)], NET_W, NET_H, "luxv",
+                            lambda val: 6 + (NET_H - 12) * (1 - val / vtop)) if len(vh) >= 2 else "")
+    if master:
+        put("lx.c.master", f"{_nits(master['min'])}–{_nits(master['max'])}")
+    elif frame and frame.get("src_max"):
+        put("lx.c.master", f"{_nits(frame['src_min'])}–{_nits(frame['src_max'])}")
+    else:
+        put("lx.c.master", "–")
+    hrows = []
+    fmt_word = {"dolbyvision": "Dolby Vision", "hdr10": "HDR10", "hdr10plus": "HDR10+", "hlg": "HLG"}.get(hdr, "SDR")
+    hrows.append((L("الصيغة", "Format"), fmt_word))
+    if master:
+        hrows.append((L("شاشة الماستر", "Mastering display"), f"{_nits(master['min'])} – {_nits(master['max'])} nits" + (f" · {master['gamut']}" if master.get("gamut") else "")))
+    if meta.get("cll"):
+        hrows.append(("MaxCLL · MaxFALL", f"{meta['cll']['maxcll']} · {meta['cll']['maxfall']} nits"))
+    if frame:
+        hrows.append((L("المشهد الحين", "Scene now"), L(f"أعلى {_nits(frame['max'])} · متوسط {_nits(frame['avg'])} nits",
+                                                        f"peak {_nits(frame['max'])} · average {_nits(frame['avg'])} nits")))
+        if frame.get("src_max"):
+            hrows.append((L("مدى المصدر", "Source range"), f"{_nits(frame['src_min'])} – {_nits(frame['src_max'])} nits"))
+    cm = info("Player.Process(videodvcmversion)")
+    if cm:
+        hrows.append((L("نسخة البيانات", "Metadata version"), cm))
+    put("lx.h.kick", ("Dolby Vision L1" if (frame or {}).get("kind") == "dv" else "HDR10+") if frame else "")
+    if len(hrows) == 1:
+        hrows.append(("", L("ما فيه بيانات HDR في هالصورة", "No HDR metadata in this picture")))
+    for n in range(1, 7):
+        key, val = hrows[n - 1] if n <= len(hrows) else ("", "")
+        put(f"lx.h.k{n}", key)
+        put(f"lx.h.v{n}", val)
+
+    # the audio tab's corners: what the room and the channels show, without their own names again
+    put("lx.a.roomk", HOME.getProperty(P + "a.roomlabel").split(" · ", 1)[-1] if " · " in HOME.getProperty(P + "a.roomlabel") else "")
+    put("lx.a.chk", HOME.getProperty(P + "a.chlabel").split(" · ", 1)[-1] if " · " in HOME.getProperty(P + "a.chlabel") else "")
+
+    # Dolby Vision and the processing
+    dv = hdr == "dolbyvision"
+    dovi = meta.get("dovi") or {}
+    rows = []
+    if dv:
+        prof = info("Player.Process(videodvprofile)") or (v["prof"].group(1) if v["prof"] else "")
+        level = info("Player.Process(videodvlevel)") or (str(dovi.get("level")) if dovi.get("level") else "")
+        rows.append((L("البروفايل", "Profile"), " · ".join(x for x in (prof, L(f"المستوى {level}", f"level {level}") if level else "") if x)))
+        # the layers: CB1 names them; Kodi 22 / CoreELEC name the enhancement layer; else the sidedata
+        el = (info("Player.Process(video.dovi.el.type)") or info("Player.Process(amlogic.dv.el)")).upper()
+        dual = meta.get("dual")
+        layers = info("Player.Process(videodvlayers)") or " ".join(x for x in (
+            "BL ✓", "RPU ✓", ("EL ✓ " + el).strip() if (el and el not in ("0", "NONE", "FALSE")) or dual or dovi.get("el") else "EL —") if x)
+        rows.append((L("الطبقات", "Layers"), layers))
+    if peak_ref:
+        low = (master or {}).get("min") or (frame or {}).get("src_min") or 0
+        rows.append((L("الماستر", "Master"), f"{_nits(low)} – {_nits(peak_ref)} nits"))
+    light = meta.get("cll")
+    if light:
+        rows.append(("MaxCLL/FALL", f"{light['maxcll']} · {light['maxfall']}"))
+    hw = xbmc.getCondVisibility("Player.Process(videohwdecoder)") or "vaapi" in info("Player.Process(videodecoder)")
+    rows.append((L("فك الترميز", "Decoder"), " · ".join(x for x in (info("Player.Process(videodecoder)"), L("عتادي ✓", "hardware ✓") if hw else L("برمجي", "software")) if x)))
+    mode = info("Player.Process(videoprocessingmode)")
+    vs10 = info("Player.Process(amlogic.vs10.mode)")          # CoreELEC: the Amlogic VS10 engine's mode
+    if mode:
+        rows.append((L("المعالجة", "Processing"), re.sub(r"^Dolby Vision\s+", "", mode)))
+    elif vs10:
+        rows.append((L("المعالجة", "Processing"), "VS10 · " + vs10))
+    out = (info("Player.Process(videooutputhdrtype)") or "").lower()
+    eotf = info("Player.Process(amlogic.eoft_gamut)")          # CoreELEC: what goes to the TV
+    if out:
+        rows.append((L("للتلفزيون", "To the TV"), " · ".join(x for x in (HDR_NAME.get(out, out.upper()), info("Player.Process(videooutputbits)")) if x)))
+    elif eotf:
+        rows.append((L("للتلفزيون", "To the TV"), eotf))
+    flags = [f for f in meta.get("flags") or [] if f]
+    if flags:
+        words = {"converted": L("محوّل", "converted"), "rpu-removed": L("RPU محذوف", "RPU removed"),
+                 "hdr10plus-removed": L("HDR10+ محذوف", "HDR10+ removed"), "l5-zeroed": L("L5 مصفّر", "L5 zeroed")}
+        rows.append((L("على الإطار", "On the frame"), " · ".join(words.get(f, f) for f in flags)))
+    put("lx.p.kick", platform())
+    put("lx.p.head", "Dolby Vision" if dv else L("المعالجة", "Processing"))
+    for n in range(1, 8):
+        key, val = rows[n - 1] if n <= len(rows) else ("", "")
+        put(f"lx.p.k{n}", key)
+        put(f"lx.p.v{n}", val)
 
 
 def kodi_settings(now):
@@ -602,6 +1085,65 @@ def video_tab(v):
     put("v.peak", t(f"peak {_STATE['peak']:.1f}", f"piek {_STATE['peak']:.1f}") if _STATE["peak"] else "")
     if len(_STATE["vhist"]) >= 2:
         put("v.spark", spark(_STATE["vhist"], 940, 120, "vspark"))
+    hdr_live(hdr)
+
+
+def _nits(value):
+    """0.0001, 0.05, 146, 1000 (PQ gives 1000.6 for a 1000-nit master)."""
+    if value < 0.01:
+        return f"{value:.1g}" if value > 0 else "0"
+    if value < 1:
+        return f"{value:.2f}".rstrip("0").rstrip(".")
+    if value >= 100 and abs(value - round(value, -1)) < 1.5:
+        value = round(value, -1)
+    return f"{value:.0f}"
+
+
+def hdr_live(hdr):
+    """v5.10.676: the picture's own HDR facts and its brightness now, from CB1's sidedata
+    (hdr_meta): the mastering display, MaxCLL / MaxFALL and a live graph of each frame's
+    peak (Dolby Vision L1 or HDR10+), the average under it. It holds while paused (CB1
+    keeps the paused frame's snapshot)."""
+    meta = {}
+    if hdr in ("dolbyvision", "hdr10", "hdr10plus", "hlg"):
+        try:
+            from .. import hdr_meta
+            meta = hdr_meta.read(info("Player.Process(video.sidedata)"))
+        except Exception as exc:  # noqa: BLE001
+            xbmc.log(f"[DexHub] ppi: hdr sidedata: {exc}", xbmc.LOGDEBUG)
+    if not meta:
+        put("v.lum.on", "")
+        return
+    put("v.lum.on", "1")
+    facts = []
+    master = meta.get("mastering")
+    if master:
+        facts.append(t("Mastered ", "Mastered ") + f"{_nits(master['min'])}–{_nits(master['max'])} nits"
+                     + (f" · {master['gamut']}" if master.get("gamut") else ""))
+    frame = meta.get("frame")
+    if not master and frame and frame.get("src_max"):
+        # Dolby Vision without the HDR10 records (profile 5, most of profile 8): its own source range
+        facts.append(t("Mastered ", "Mastered ") + f"{_nits(frame['src_min'])}–{_nits(frame['src_max'])} nits")
+    light = meta.get("cll")
+    if light:
+        facts.append(f"MaxCLL {light['maxcll']} · MaxFALL {light['maxfall']}")
+    dovi = meta.get("dovi")
+    if dovi and dovi.get("profile"):
+        facts.append(f"Dolby Vision {dovi['profile']}" + (f".{dovi['compat']}" if dovi.get("compat") else "")
+                     + (" · FEL/MEL" if dovi.get("el") else ""))
+    put("v.lum.facts", "   ·   ".join(facts))
+    if not frame:
+        put("v.lum.now", t("No per-frame brightness in this picture", "No per-frame brightness in this picture"))
+        put("v.lum.spark", "")
+        return
+    _STATE["lhist"] = (_STATE["lhist"] + [frame["max"]])[-40:]
+    _STATE["ahist"] = (_STATE["ahist"] + [frame["avg"]])[-40:]
+    where = "Dolby Vision L1" if frame["kind"] == "dv" else "HDR10+"
+    put("v.lum.now", "[COLOR FFFFFFFF][B]" + f"{_nits(frame['max'])} nits" + "[/B][/COLOR]   ·   "
+        + t("average ", "average ") + f"{_nits(frame['avg'])}   ·   " + t("peak so far ", "peak so far ")
+        + f"{_nits(max(_STATE['lhist']))}   ·   {where}")
+    if len(_STATE["lhist"]) >= 2:
+        put("v.lum.spark", spark(_STATE["lhist"], 876, 160, "lspark", (0xF2, 0xC1, 0x4E), 0.0, _STATE["ahist"]))
 
 
 # ------------------------------------------------------------ v5.10.675: tab 4, LibreELEC × CB1

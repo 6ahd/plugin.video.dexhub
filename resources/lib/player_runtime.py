@@ -5026,6 +5026,20 @@ def _stream_facts(row, provider_name, provider_origin=''):
         if _sd_type:
             source_type = _sd_type
     subtitles = row.get('subtitles') or []
+    # v5.10.676: Arabic sound and Arabic subtitles, each a fact of its own
+    try:
+        _pf = _sd.get('parsedFile') if isinstance(_sd.get('parsedFile'), dict) else {}
+        _ar = _sf.arabic_tracks(
+            texts=(display_name, row.get('name'), row.get('title'), row.get('description'),
+                   hints.get('filename') if isinstance(hints, dict) else ''),
+            languages=(list(_iter_stream_values(row.get('languages'))) + list(_iter_stream_values(_pf.get('languages')))
+                       + list(_iter_stream_values(_sd.get('languages')))),
+            subtitle_langs=[s.get('lang') for s in subtitles if isinstance(s, dict)],
+            formatter_lang=formatted.get('lang') or '', formatter_subs=formatted.get('subs') or '')
+        if _ar:
+            audio_bits = list(audio_bits) + [t for t in _ar if t not in audio_bits]
+    except Exception:
+        pass
     badges = _stream_badges(video_bits, audio_bits, subtitles)
     if formatted or (_sd and service_name):
         provider_badge = _SERVICE_BADGES.get(service_name.upper())

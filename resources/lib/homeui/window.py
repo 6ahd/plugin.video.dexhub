@@ -226,7 +226,7 @@ class _BaseWindow(xbmcgui.WindowXML):
     mode = ''           # v5.10.209: the Home sets its own (home, servers, library...)
 
     def __init__(self, *args, **kwargs):
-        super(_BaseWindow, self).__init__(*args)
+        xbmcgui.WindowXML.__init__(self, *args)       # (also the guide's preview, a dialog)
         self.app = kwargs.get('app')
         self.s = self.app.settings
         self.key = 'w%d' % id(self)

@@ -460,7 +460,8 @@ class CreditsPanel(xbmcgui.WindowXML):
 def show(kind, data, seconds=0):
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
-    window = CreditsPanel('dexhub_credits.xml', path, 'Default', '1080i', kind=kind, data=data, seconds=seconds)
+    from .homeui import ui_size
+    window = CreditsPanel(ui_size.look('dexhub_credits.xml'), path, 'Default', '1080i', kind=kind, data=data, seconds=seconds)
     # v5.10.221: show() and a wait, not doModal(): Kodi refuses a window
     # while a modal dialog is up (TheIntroDB's skip button), and a refused
     # doModal() never returned (the watcher stopped for good)

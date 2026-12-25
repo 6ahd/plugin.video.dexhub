@@ -1,0 +1,241 @@
+# -*- coding: utf-8 -*-
+"""Codec Logos (service.codec.logos, Frodo19) beside Dex Hub (v5.10.675).
+
+A service add-on of its own for LibreELEC x86 (the CB1 and Hades builds): while a video plays it
+draws the picture format (SDR, HDR10, HDR10+, HLG, Dolby Vision), the audio codec and Dolby
+Vision's layer (FEL, MEL) as logos in a corner, when playback starts and with the player's menu.
+It works over any skin: its logos are images added to the fullscreen video window.
+
+It stays its own add-on. Its code is AGPL-3.0-or-later and its logos are another author's, so
+nothing of it is copied into Dex Hub: this module only tells whether it is there, opens its
+settings from the control centre, and tells the rating card where its logos sit
+(player_capsule._place) so the two do not land on each other.
+
+v5.10.676: one of the looks of Dex Hub's format logos (format_panel, setting format_style). Its release 1.0.4 (the
+one with IMAX, Phenix007's version) comes inside Dex Hub as the whole untouched zip, its licence and notice in it.
+Picked on LibreELEC or CoreELEC without the add-on there, or with an older one, install() unpacks that zip beside
+the other add-ons and enables it: nothing is downloaded. follow() gives it
+Dex Hub's choices (whether, where, how large) while it is the look in use, and rests it while another is.
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import tempfile
+import zipfile
+
+import xbmc
+import xbmcgui
+
+ADDON_ID = 'service.codec.logos'
+PAGE = 'github.com/frodo19/service.codec.logos/releases'
+RELEASE = '1.0.4'
+ZIP = 'special://home/addons/plugin.video.dexhub/resources/bundled/service.codec.logos-1.0.4.zip'
+ZIP_SHA256 = '8d94edfc7b190e52afc0b505e2b60f2a04bea7ce45310b5bc6854cc1544c614e'
+
+
+def installed():
+    try:
+        return bool(xbmc.getCondVisibility('System.HasAddon(%s)' % ADDON_ID))
+    except Exception:
+        return False
+
+
+def enabled():
+    try:
+        return bool(xbmc.getCondVisibility('System.AddonIsEnabled(%s)' % ADDON_ID))
+    except Exception:
+        return False
+
+
+def _numbers(text):
+    return [int(n) for n in re.findall(r'\d+', str(text or ''))[:3]]
+
+
+def old():
+    """Not there, or older than the one in Dex Hub."""
+    if not installed():
+        return True
+    try:
+        have = xbmc.getInfoLabel('System.AddonVersion(%s)' % ADDON_ID)
+    except Exception:
+        have = ''
+    return bool(have) and _numbers(have) < _numbers(RELEASE)
+
+
+def state(tr=None):
+    tr = tr or (lambda s: s)
+    if enabled():
+        return tr('شغالة')
+    return tr('معطلة') if installed() else tr('غير مثبتة')
+
+
+def sides(when):
+    """Where its logos sit at the top of the picture: a set of 'left', 'center', 'right'.
+
+    Its settings: logos_start / logos_osd, and for each how far across and how far down, in
+    per cent (ls_x, ls_y at the start; lo_x, lo_y with the menu). The rating card is at the top,
+    so logos lower than the top third are no concern."""
+    out = set()
+    if not enabled():
+        return out
+    try:
+        import xbmcaddon
+        addon = xbmcaddon.Addon(ADDON_ID)
+        for mode, on, prefix in (('start', 'logos_start', 'ls'), ('osd', 'logos_osd', 'lo')):
+            if mode == 'osd' and when not in ('both', 'ok'):
+                continue
+            if mode == 'start' and when == 'ok':
+                continue
+            if str(addon.getSetting(on) or 'true').lower() != 'true':
+                continue
+            try:
+                across = float(addon.getSetting(prefix + '_x') or (0 if mode == 'start' else 100))
+                down = float(addon.getSetting(prefix + '_y') or (100 if mode == 'start' else 0))
+            except ValueError:
+                continue
+            if down < 34:
+                out.add('left' if across < 34 else ('right' if across > 66 else 'center'))
+    except Exception as exc:
+        xbmc.log('[DexHub] codec logos place: %s' % exc, xbmc.LOGDEBUG)
+    return out
+
+
+# format_place / format_size in its own terms: how far across and down (per cent), and its scale
+# (98 and 2: its frame inside the player's own margin, in line with the clock's edge)
+PLACES = {'clock': (98, 12), 'top_right': (98, 12), 'top_center': (50, 0), 'top_left': (2, 12), 'bottom_right': (98, 70)}
+# its look beside the player of Dex Hub: light glass and white logos, like the menu's round buttons, in place of its
+# near-black steel box. Put on once (dress), and only over what stands at its own first value: a choice of the user stays.
+DRESS = {'_bg_alpha': ('80', '30'), '_video_color': ('C6CED2', 'FFFFFF'), '_audio_color': ('C6CED2', 'FFFFFF'),
+         '_video_alpha': ('85', '95'), '_audio_alpha': ('85', '95')}
+SIZES = {'small': 80, 'normal': 100, 'large': 130}
+
+
+def _cl():
+    import xbmcaddon
+    return xbmcaddon.Addon(ADDON_ID)
+
+
+def follow():
+    """After a choice in Dex Hub: its own settings follow it (written only when they differ)."""
+    if not enabled():
+        return
+    from .ui_preferences import value
+    addon = _cl()
+    steel, where = value('format_style') == 'codec', value('format_show')
+    shown = steel and where in ('player', 'both')
+    menu = steel and where != 'off' and value('format_osd') == 'true'              # with the player's menu: only when asked for
+    want = {'logos_start': 'true' if shown else 'false', 'logos_osd': 'true' if menu else 'false'}
+    if shown or menu:
+        x, y = PLACES.get(value('format_place'), PLACES['top_right'])
+        want['logos_seconds'] = value('format_time')
+        want['ls_imax'] = want['lo_imax'] = value('format_imax')            # its titles list stays as its own settings have it
+        for mode in ('ls', 'lo'):
+            want[mode + '_x'], want[mode + '_y'] = str(x), str(y)
+            want[mode + '_scale'] = str(SIZES.get(value('format_size'), 100))
+    for key, val in want.items():
+        if (addon.getSetting(key) or '') != val:
+            addon.setSetting(key, val)
+    if shown or menu:
+        dress()
+
+
+def dress():
+    """Our look on its strip, once: with the first choice of it, or when Kodi starts after the update that brought it
+    (the strip reads its settings before a film's first picture)."""
+    import xbmcvfs
+    done = xbmcvfs.translatePath('special://profile/addon_data/plugin.video.dexhub/codec_logos_look')
+    if os.path.exists(done) or not enabled():
+        return
+    addon = _cl()
+    for mode in ('ls', 'lo'):
+        for key, (first, ours) in DRESS.items():
+            if (addon.getSetting(mode + key) or first).upper() == first:
+                addon.setSetting(mode + key, ours)
+        x = {'99': '98', '1': '2'}.get(addon.getSetting(mode + '_x'))        # where Dex Hub put it before
+        if x:
+            addon.setSetting(mode + '_x', x)
+    with open(done, 'w', encoding='utf-8') as handle:
+        handle.write('1')
+
+
+def open_settings(tr=None):
+    """From the control centre: its settings when it is there, else what it is and where it is."""
+    tr = tr or (lambda s: s)
+    if enabled():
+        xbmc.executebuiltin('Addon.OpenSettings(%s)' % ADDON_ID)
+        return True
+    if installed():
+        xbmc.executebuiltin('EnableAddon(%s)' % ADDON_ID)       # Kodi asks before it enables
+        return True
+    xbmcgui.Dialog().ok(
+        'Codec Logos',
+        tr('إضافة مستقلة من Frodo19 لـLibreELEC x86 (نسخ CB1 وHades): تعرض شعار الصورة والصوت وطبقة Dolby Vision عند بدء التشغيل ومع قائمة المشغل.')
+        + '\n\n' + tr('غير مثبتة على هذا الجهاز. نزّل ملفها من صفحة صاحبها وثبّتها من ملف zip:') + '\n[B]%s[/B]' % PAGE)
+    return True
+
+
+def _log(text):
+    xbmc.log('[DexHub] codec logos: %s' % text, xbmc.LOGINFO)
+
+
+def _elec():
+    """LibreELEC (CB1, Hades) or CoreELEC: the systems its add-on is for."""
+    try:
+        with open('/etc/os-release', encoding='utf-8') as handle:
+            text = handle.read().lower()
+    except OSError:
+        return False
+    return 'libreelec' in text or 'coreelec' in text
+
+
+def _rpc(method, params):
+    try:
+        return json.loads(xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params})))
+    except Exception:
+        return {}
+
+
+def install():
+    """The release in Dex Hub, checked, unpacked into the add-ons folder and enabled. True when it is there."""
+    import xbmcvfs
+    addons = xbmcvfs.translatePath('special://home/addons/')
+    work = tempfile.mkdtemp(prefix='dexhub-cl-', dir=xbmcvfs.translatePath('special://temp/'))
+    try:
+        zpath = xbmcvfs.translatePath(ZIP)
+        with open(zpath, 'rb') as handle:
+            got = hashlib.sha256(handle.read()).hexdigest()
+        if got != ZIP_SHA256:
+            _log('the zip in Dex Hub is not release %s (sha256 %s): not installed' % (RELEASE, got))
+            return False
+        with zipfile.ZipFile(zpath) as archive:
+            names = archive.namelist()
+            if not names or any(not n.startswith(ADDON_ID + '/') or '..' in n or n.startswith('/') for n in names):
+                _log('unexpected files in the zip: not installed')
+                return False
+            archive.extractall(work)
+        dest = os.path.join(addons, ADDON_ID)
+        staged = dest + '.new'
+        if os.path.exists(staged):
+            shutil.rmtree(staged, ignore_errors=True)
+        shutil.move(os.path.join(work, ADDON_ID), staged)
+        if enabled():                       # an older one at work: rested while its files change
+            _rpc('Addons.SetAddonEnabled', {'addonid': ADDON_ID, 'enabled': False})
+            xbmc.Monitor().waitForAbort(1)
+        if os.path.exists(dest):
+            shutil.rmtree(dest, ignore_errors=True)
+        os.replace(staged, dest)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    xbmc.executebuiltin('UpdateLocalAddons')
+    monitor = xbmc.Monitor()
+    for _ in range(30):
+        if installed() or monitor.waitForAbort(1):
+            break
+    if not installed():
+        _log('Kodi did not list it after unpacking')
+        return False
+    _rpc('Addons.SetAddonEnabled', {'addonid': ADDON_ID, 'enabled': True})
+    _log('release %s installed and enabled' % RELEASE)
+    return True

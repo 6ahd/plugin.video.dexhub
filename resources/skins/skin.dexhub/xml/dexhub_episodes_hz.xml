@@ -1,0 +1,434 @@
+<?xml version='1.0' encoding='utf-8'?>
+<!-- written by tools/hades/dress_addon.py from dexhub_episodes.xml -->
+<window>
+	<defaultcontrol always="false">300</defaultcontrol>
+	<animation effect="fade" start="0" end="100" time="240">WindowOpen</animation>
+	<animation effect="fade" start="100" end="0" time="180">WindowClose</animation>
+	<controls>
+		<control type="image">
+			<left>0</left>
+			<top>200</top>
+			<width>1920</width>
+			<height>880</height>
+			<texture colordiffuse="FF000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/grad_bottom.png</texture>
+		</control>
+		<control type="image">
+			<left>0</left>
+			<top>420</top>
+			<width>1920</width>
+			<height>660</height>
+			<texture colordiffuse="E6000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/grad_bottom.png</texture>
+		</control>
+		<control type="group">
+			<animation effect="slide" start="0,80" end="0,0" time="320" tween="cubic" easing="out">WindowOpen</animation>
+			<control type="label">
+				<left>96</left>
+				<top>380</top>
+				<width>1300</width>
+				<height>40</height>
+				<font>hzb_af3_font_mini_bold</font>
+				<textcolor>FFF7F6F2</textcolor>
+				<align>left</align>
+				<aligny>center</aligny>
+				<label>$INFO[Window.Property(ep.head)]</label>
+			</control>
+			<control type="label">
+				<left>96</left>
+				<top>418</top>
+				<width>1300</width>
+				<height>64</height>
+				<font>hzb_af3_font_midi_bold</font>
+				<textcolor>FFFFFFFF</textcolor>
+				<align>left</align>
+				<aligny>center</aligny>
+				<label>$INFO[Window.Property(ep.show)]</label>
+			</control>
+			<control type="list" id="200">
+				<left>96</left>
+				<top>494</top>
+				<width>1728</width>
+				<height>60</height>
+				<orientation>horizontal</orientation>
+				<onleft>200</onleft>
+				<onright>200</onright>
+				<onup>200</onup>
+				<ondown>300</ondown>
+				<scrolltime tween="cubic" easing="out">200</scrolltime>
+				<itemlayout width="250" height="60">
+					<control type="image">
+						<left>0</left>
+						<top>4</top>
+						<width>234</width>
+						<height>52</height>
+						<texture border="26" colordiffuse="26FFFFFF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/pill.png</texture>
+					</control>
+					<control type="label">
+						<left>16</left>
+						<top>4</top>
+						<width>202</width>
+						<height>52</height>
+						<font>hz_af3_font_mini_bold</font>
+						<textcolor>B3FFFFFF</textcolor>
+						<align>center</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+					</control>
+				</itemlayout>
+				<focusedlayout width="250" height="60">
+					<control type="image">
+						<left>0</left>
+						<top>4</top>
+						<width>234</width>
+						<height>52</height>
+						<texture border="26" colordiffuse="26FFFFFF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/pill.png</texture>
+						<visible>!Control.HasFocus(200)</visible>
+					</control>
+					<control type="label">
+						<left>16</left>
+						<top>4</top>
+						<width>202</width>
+						<height>52</height>
+						<font>hz_af3_font_mini_bold</font>
+						<textcolor>B3FFFFFF</textcolor>
+						<align>center</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<visible>!Control.HasFocus(200)</visible>
+					</control>
+					<control type="image">
+						<left>0</left>
+						<top>4</top>
+						<width>234</width>
+						<height>52</height>
+						<texture border="26" colordiffuse="FFFFFFFF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/pill.png</texture>
+						<visible>Control.HasFocus(200)</visible>
+					</control>
+					<control type="label">
+						<left>16</left>
+						<top>4</top>
+						<width>202</width>
+						<height>52</height>
+						<font>hzb_af3_font_mini_bold</font>
+						<textcolor>FF0E0E10</textcolor>
+						<align>center</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<scroll>true</scroll>
+						<visible>Control.HasFocus(200)</visible>
+					</control>
+				</focusedlayout>
+			</control>
+			<control type="list" id="300">
+				<left>82</left>
+				<top>566</top>
+				<width>1838</width>
+				<height>365</height>
+				<orientation>horizontal</orientation>
+				<onleft>300</onleft>
+				<onright>300</onright>
+				<onup>200</onup>
+				<ondown>300</ondown>
+				<scrolltime tween="cubic" easing="out">220</scrolltime>
+				<preloaditems>2</preloaditems>
+				<itemlayout width="428" height="365">
+					<control type="image">
+						<left>14</left>
+						<top>14</top>
+						<width>400</width>
+						<height>225</height>
+						<texture border="16" colordiffuse="FF1D1D1F">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/tile_bg.png</texture>
+					</control>
+					<control type="image">
+						<left>14</left>
+						<top>14</top>
+						<width>400</width>
+						<height>225</height>
+						<aspectratio>scale</aspectratio>
+						<texture background="true">$INFO[ListItem.Art(thumb)]</texture>
+						<fadetime>200</fadetime>
+					</control>
+					<control type="image">
+						<left>14</left>
+						<top>14</top>
+						<width>400</width>
+						<height>225</height>
+						<texture colordiffuse="8C000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/white.png</texture>
+						<visible>String.IsEqual(ListItem.Property(watched),1)</visible>
+					</control>
+					<control type="label">
+						<left>358</left>
+						<top>22</top>
+						<width>44</width>
+						<height>40</height>
+						<font>hz_af3_font_main_bold</font>
+						<textcolor>FFFFFFFF</textcolor>
+						<align>center</align>
+						<aligny>center</aligny>
+						<label>✓</label>
+						<visible>String.IsEqual(ListItem.Property(watched),1)</visible>
+					</control>
+					<control type="group">
+						<visible>!String.IsEmpty(ListItem.Property(badge))</visible>
+						<control type="image">
+							<left>26</left>
+							<top>26</top>
+							<width>170</width>
+							<height>40</height>
+							<texture border="20" colordiffuse="FFF7F6F2">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/pill.png</texture>
+							<visible>!String.IsEqual(ListItem.Property(now),1)</visible>
+						</control>
+						<control type="image">
+							<left>26</left>
+							<top>26</top>
+							<width>170</width>
+							<height>40</height>
+							<texture border="20" colordiffuse="E6000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/pill.png</texture>
+							<visible>String.IsEqual(ListItem.Property(now),1)</visible>
+						</control>
+						<control type="label">
+							<left>26</left>
+							<top>26</top>
+							<width>170</width>
+							<height>40</height>
+							<font>hzb_af3_font_tiny</font>
+							<textcolor>FF0B0B0D</textcolor>
+							<align>center</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Property(badge)]</label>
+							<visible>!String.IsEqual(ListItem.Property(now),1)</visible>
+						</control>
+						<control type="label">
+							<left>26</left>
+							<top>26</top>
+							<width>170</width>
+							<height>40</height>
+							<font>hzb_af3_font_tiny</font>
+							<textcolor>FFFFFFFF</textcolor>
+							<align>center</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Property(badge)]</label>
+							<visible>String.IsEqual(ListItem.Property(now),1)</visible>
+						</control>
+					</control>
+					<control type="progress">
+						<left>14</left>
+						<top>233</top>
+						<width>400</width>
+						<height>6</height>
+						<texturebg colordiffuse="40FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/white.png</texturebg>
+						<midtexture colordiffuse="FFF7F6F2">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/white.png</midtexture>
+						<info>ListItem.Property(percent)</info>
+						<visible>!String.IsEmpty(ListItem.Property(percent))</visible>
+					</control>
+					<control type="label">
+						<left>14</left>
+						<top>251</top>
+						<width>400</width>
+						<height>40</height>
+						<font>hz_af3_font_mini_bold</font>
+						<textcolor>D9FFFFFF</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+					</control>
+					<control type="label">
+						<left>14</left>
+						<top>291</top>
+						<width>400</width>
+						<height>32</height>
+						<font>hz_af3_font_tiny</font>
+						<textcolor>99FFFFFF</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label2]</label>
+					</control>
+				
+<control type="group"><left>26</left><top>189</top><visible>!String.IsEmpty(ListItem.Property(episode_code))</visible>
+      <control type="image"><width>116</width><height>37</height>
+        <texture border="12" colordiffuse="E1262628">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/halo/capsule40.png</texture>
+      </control>
+      <control type="image"><left>12</left><top>10</top><width>16</width><height>16</height>
+        <texture colordiffuse="FFE2F1FF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/menu/clapperboard.png</texture>
+      </control>
+      <control type="label"><left>36</left><width>70</width><height>37</height>
+        <font>hzb_af3_font_tiny_bold</font><align>left</align><aligny>center</aligny>
+        <textcolor>FFE2F1FF</textcolor><shadowcolor>CC161618</shadowcolor>
+        <label>$INFO[ListItem.Property(episode_code)]</label>
+      </control>
+    </control>
+</itemlayout>
+				<focusedlayout width="428" height="365">
+					<control type="image">
+						<left>6</left>
+						<top>6</top>
+						<width>416</width>
+						<height>241</height>
+						<texture border="16" colordiffuse="FFFFFFFF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/tile_bg.png</texture>
+						<visible>Control.HasFocus(300)</visible>
+					</control>
+					<control type="image">
+						<left>14</left>
+						<top>14</top>
+						<width>400</width>
+						<height>225</height>
+						<texture border="16" colordiffuse="FF1D1D1F">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/tile_bg.png</texture>
+					</control>
+					<control type="image">
+						<left>14</left>
+						<top>14</top>
+						<width>400</width>
+						<height>225</height>
+						<aspectratio>scale</aspectratio>
+						<texture background="true">$INFO[ListItem.Art(thumb)]</texture>
+						<fadetime>200</fadetime>
+					</control>
+					<control type="image">
+						<left>14</left>
+						<top>14</top>
+						<width>400</width>
+						<height>225</height>
+						<texture colordiffuse="8C000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/white.png</texture>
+						<visible>String.IsEqual(ListItem.Property(watched),1)</visible>
+					</control>
+					<control type="label">
+						<left>358</left>
+						<top>22</top>
+						<width>44</width>
+						<height>40</height>
+						<font>hz_af3_font_main_bold</font>
+						<textcolor>FFFFFFFF</textcolor>
+						<align>center</align>
+						<aligny>center</aligny>
+						<label>✓</label>
+						<visible>String.IsEqual(ListItem.Property(watched),1)</visible>
+					</control>
+					<control type="group">
+						<visible>!String.IsEmpty(ListItem.Property(badge))</visible>
+						<control type="image">
+							<left>26</left>
+							<top>26</top>
+							<width>170</width>
+							<height>40</height>
+							<texture border="20" colordiffuse="FFF7F6F2">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/pill.png</texture>
+							<visible>!String.IsEqual(ListItem.Property(now),1)</visible>
+						</control>
+						<control type="image">
+							<left>26</left>
+							<top>26</top>
+							<width>170</width>
+							<height>40</height>
+							<texture border="20" colordiffuse="E6000000">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/pill.png</texture>
+							<visible>String.IsEqual(ListItem.Property(now),1)</visible>
+						</control>
+						<control type="label">
+							<left>26</left>
+							<top>26</top>
+							<width>170</width>
+							<height>40</height>
+							<font>hzb_af3_font_tiny</font>
+							<textcolor>FF0B0B0D</textcolor>
+							<align>center</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Property(badge)]</label>
+							<visible>!String.IsEqual(ListItem.Property(now),1)</visible>
+						</control>
+						<control type="label">
+							<left>26</left>
+							<top>26</top>
+							<width>170</width>
+							<height>40</height>
+							<font>hzb_af3_font_tiny</font>
+							<textcolor>FFFFFFFF</textcolor>
+							<align>center</align>
+							<aligny>center</aligny>
+							<label>$INFO[ListItem.Property(badge)]</label>
+							<visible>String.IsEqual(ListItem.Property(now),1)</visible>
+						</control>
+					</control>
+					<control type="progress">
+						<left>14</left>
+						<top>233</top>
+						<width>400</width>
+						<height>6</height>
+						<texturebg colordiffuse="40FFFFFF">special://home/addons/plugin.video.dexhub/resources/media/white.png</texturebg>
+						<midtexture colordiffuse="FFF7F6F2">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/white.png</midtexture>
+						<info>ListItem.Property(percent)</info>
+						<visible>!String.IsEmpty(ListItem.Property(percent))</visible>
+					</control>
+					<control type="label">
+						<left>14</left>
+						<top>251</top>
+						<width>400</width>
+						<height>40</height>
+						<font>hz_af3_font_mini_bold</font>
+						<textcolor>FFFFFFFF</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label]</label>
+						<scroll>true</scroll>
+					</control>
+					<control type="label">
+						<left>14</left>
+						<top>291</top>
+						<width>400</width>
+						<height>32</height>
+						<font>hz_af3_font_tiny</font>
+						<textcolor>99FFFFFF</textcolor>
+						<align>left</align>
+						<aligny>center</aligny>
+						<label>$INFO[ListItem.Label2]</label>
+					</control>
+				
+<control type="group"><left>26</left><top>189</top><visible>!String.IsEmpty(ListItem.Property(episode_code))</visible>
+      <control type="image"><width>116</width><height>37</height>
+        <texture border="12" colordiffuse="E3463A24">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/halo/capsule40.png</texture>
+      </control>
+      <control type="image"><left>12</left><top>10</top><width>16</width><height>16</height>
+        <texture colordiffuse="FFFFD47E">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/menu/clapperboard.png</texture>
+      </control>
+      <control type="label"><left>36</left><width>70</width><height>37</height>
+        <font>hzb_af3_font_tiny_bold</font><align>left</align><aligny>center</aligny>
+        <textcolor>FFFFD47E</textcolor><shadowcolor>CC161618</shadowcolor>
+        <label>$INFO[ListItem.Property(episode_code)]</label>
+      </control>
+    </control>
+</focusedlayout>
+			</control>
+			<control type="label">
+				<left>96</left>
+				<top>600</top>
+				<width>1600</width>
+				<height>60</height>
+				<font>hz_af3_font_main</font>
+				<textcolor>FFA3A8B2</textcolor>
+				<align>left</align>
+				<aligny>center</aligny>
+				<label>$INFO[Window.Property(ep.empty)]</label>
+				<visible>String.IsEmpty(Window.Property(ep.loading))</visible>
+			</control>
+			<control type="label">
+				<left>96</left>
+				<top>600</top>
+				<width>1600</width>
+				<height>60</height>
+				<font>hz_af3_font_main</font>
+				<textcolor>FFA3A8B2</textcolor>
+				<align>left</align>
+				<aligny>center</aligny>
+				<label>…</label>
+				<visible>!String.IsEmpty(Window.Property(ep.loading))</visible>
+			</control>
+			<control type="textbox">
+				<left>96</left>
+				<top>950</top>
+				<width>1500</width>
+				<height>90</height>
+				<font>hz_af3_font_mini</font>
+				<textcolor>B3FFFFFF</textcolor>
+				<align>left</align>
+				<label>$INFO[Container(300).ListItem.Property(plot)]</label>
+				<visible>Control.HasFocus(300)</visible>
+			<autoscroll delay="2200" time="2600" repeat="6000">System.IdleTime(1)</autoscroll></control>
+		</control>
+	</controls>
+</window>

@@ -43,7 +43,33 @@ def xml(name):
         return name
     if suffix:
         name = name[:-4] + suffix + '.xml'
-    return rtl(name)
+    return look(rtl(name))
+
+
+def one_size(name):
+    """v5.10.676: a window drawn once (the mode chooser), in the mode's look."""
+    try:
+        from .. import skin_theme
+        skin_theme.ensure_theme()
+    except Exception:
+        pass
+    return look(name)
+
+
+def look(name):
+    """v5.10.676: the same window in the letters and colours of the Horizon mode
+    ('dexhub_search_hz.xml') while skin.dexhub is in it, when there is one
+    (tools/hades/dress_addon.py)."""
+    try:
+        import xbmc
+        if xbmc.getSkinDir() != 'skin.dexhub' or xbmc.getInfoLabel('Skin.String(dh.homelayout)') != 'horizon':
+            return name
+        dressed = name[:-4] + '_hz.xml'
+        path = os.path.join(xbmcaddon.Addon(ADDON_ID).getAddonInfo('path'),
+                            'resources', 'skins', 'skin.dexhub', 'xml', dressed)
+        return dressed if os.path.exists(path) else name
+    except Exception:
+        return name
 
 
 def rtl(name):

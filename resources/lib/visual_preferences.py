@@ -15,8 +15,10 @@ def edit(key):
     choices=PICKS['home_layout_mode'][1]
     current=value(key)
     folder=os.path.join(xbmcaddon.Addon().getAddonInfo('path'),'resources','media','homeui')
-    cards=[(tr(label),'current' if v==current else '',os.path.join(folder,'homelayout_%s.jpg'%v),'') for v,label in choices]
-    selected=choose(tr('وضع الواجهة'),cards,preselect=next((i for i,(v,_) in enumerate(choices) if v==current),0),layout='gallery')
+    from .quick_setup import LAYOUTS, layout_picture
+    lines={row[0]:row[3] for row in LAYOUTS}
+    cards=[(tr(label),'current' if v==current else '',layout_picture(folder,v),tr(lines.get(v,''))) for v,label in choices]
+    selected=choose(tr('وضع الواجهة'),cards,preselect=next((i for i,(v,_) in enumerate(choices) if v==current),0),layout='modes')
     if 0<=selected<len(choices):
         apply_entry('home_layout_mode',choices[selected][0])
     return True

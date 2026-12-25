@@ -14,6 +14,7 @@ import xbmc
 from . import common as C
 
 _FIRST, _LAST = 31800, 32160        # shared native settings labels (32152-32153: the glass, skin 3.28.141)
+_ALSO = frozenset((31561,))          # 'Details', on the Horizon Home's button
 _LANGS = {'arabic': 'resource.language.ar_sa', 'english': 'resource.language.en_gb'}
 _CTX = re.compile(r'^msgctxt\s+"#(\d+)"')
 _FIELD = re.compile(r'^(msgid|msgstr)\s+"(.*)"\s*$')
@@ -53,7 +54,7 @@ def read_po(path):
             current, fields = None, {}
             if match:
                 number = int(match.group(1))
-                current = number if _FIRST <= number <= _LAST else None
+                current = number if _FIRST <= number <= _LAST or number in _ALSO else None
             continue
         if current is None:
             continue

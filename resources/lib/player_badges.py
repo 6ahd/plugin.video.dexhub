@@ -29,7 +29,7 @@ import xbmcvfs
 
 from . import badge_shapes
 
-STYLES = ('colorful', 'minimal', 'compact', 'custom', 'folder', 'off')
+STYLES = ('colorful', 'minimal', 'compact', 'tinted', 'custom', 'folder', 'off')
 PRESETS = (
     # key, Arabic, English, the pack's JSON
     ('elite', 'رسمية · Elite', 'Official · Elite',
@@ -282,7 +282,7 @@ def style_label(current=None):
     if current == 'custom':
         return pack_name() or _tr('حزمة برابط', 'Pack from a link')
     return {'colorful': _tr('مؤطرة', 'Framed'), 'minimal': _tr('بسيطة', 'Minimal'),
-            'compact': _tr('مدمجة', 'Compact'), 'folder': _tr('من مجلدي', 'From my folder'),
+            'compact': _tr('مدمجة', 'Compact'), 'tinted': _tr('ملوّنة حسب الجودة', 'Tinted by quality'), 'folder': _tr('من مجلدي', 'From my folder'),
             'off': _tr('بدون رموز', 'No badges')}.get(current, current)
 
 
@@ -1007,6 +1007,33 @@ def _word(text):
             'color': 'ffffffff', 'pad': (0, 0)}
 
 
+# v5.10.676: the "tinted" style: each badge a filled word in its quality's
+# colour, so the best a copy has reads at a glance (gold the top, then blue,
+# green, orange, red; grey what says nothing of quality)
+TIERS = (
+    ('top', 'F2E3B65A', 'ff1a1408', ('res_8k', 'res_4k', 'hdr_dv', 'audio_atmos', 'audio_dtsx_imax', 'audio_dtsx',
+                                     'ch_714', 'ch_514', 'src_bluray_uhd')),
+    ('high', 'F24C86DE', 'ffffffff', ('hdr_10plus', 'hdr_10', 'hdr_hlg', 'hdr_generic', 'audio_truehd',
+                                      'audio_dtshd_ma', 'audio_dtshd_hra', 'src_bluray', 'codec_av1', 'ch_10', 'ch_8')),
+    ('good', 'F2369E66', 'ffffffff', ('res_1080', 'audio_ddplus', 'audio_flac', 'audio_pcm', 'codec_hevc',
+                                      'src_web_uhd', 'src_web', 'ch_7', 'ch_6')),
+    ('fair', 'F2D9822F', 'ffffffff', ('res_720', 'audio_dd', 'audio_dts', 'audio_aac', 'codec_h264', 'src_hdtv',
+                                      'ch_5', 'ch_4', 'ch_3', 'ch_2')),
+    ('low', 'F2C8423C', 'ffffffff', ('res_576', 'res_540', 'res_480', 'src_dvd', 'codec_mpeg2', 'codec_vc1',
+                                     'audio_mp3', 'audio_opus', 'audio_vorbis', 'ch_1')),
+)
+_TIER_OF = dict((key, (fill, ink)) for _name, fill, ink, keys in TIERS for key in keys)
+
+
+def tinted(key):
+    """A badge of the tinted style for a detect() key."""
+    fill, ink = _TIER_OF.get(key, ('E6505866', 'ffffffff'))
+    word = _WORDS.get(key, key)
+    if key == 'hdr_dv':
+        word = 'DV'
+    return {'text': word, 'look': 'fill', 'fill': fill, 'border': fill, 'color': ink, 'pad': (0, 0)}
+
+
 def hero_style():
     """The style of the hero's badges (My Library, My Servers): its own
     choice, else the player's (v5.10.162)."""
@@ -1021,6 +1048,13 @@ def hero_url():
     return _addon().getSetting('player_badges_json_url') or ''
 
 
+def hero_words(line, limit=4):
+    """The same facts as plain words (4K, Dolby Vision, TrueHD Atmos ...): the
+    Horizon Home outlines them itself."""
+    labels, _size = facts_labels(line)
+    return [_WORDS[key] for key in detect(labels) if key in _WORDS][:limit]
+
+
 def hero_badges(line, filename=''):
     """The badges of a server copy for the servers page (the player's style,
     or the Library's own since v5.10.162), its size last as a word."""
@@ -1032,6 +1066,8 @@ def hero_badges(line, filename=''):
         badges = matched_badges(_cached_rules(hero_url()), stream_blob(labels), limit=SLOTS - 1)
     elif current in ('colorful', 'folder'):
         badges = folder_badges(detect(labels), mine=current == 'folder')
+    elif current == 'tinted':
+        badges = [tinted(key) for key in detect(labels)]
     else:
         badges = [_word(_WORDS[key]) for key in detect(labels) if key in _WORDS]
     badges = badges[:SLOTS - 1]
@@ -1317,9 +1353,11 @@ def _write(win, prefix, badges):
 def current_badges():
     """The badges of what plays now, for the custom and folder styles."""
     current = style()
-    if current not in ('custom', 'folder') or not xbmc.Player().isPlayingVideo():
+    if current not in ('custom', 'folder', 'tinted') or not xbmc.Player().isPlayingVideo():
         return []
     labels = {key: xbmc.getInfoLabel(key) or '' for key in _LABELS}
+    if current == 'tinted':
+        return [tinted(key) for key in detect(labels, bool(xbmc.getCondVisibility('VideoPlayer.IsStereoscopic')))]
     if current == 'custom':
         return matched_badges(_cached_rules(_addon().getSetting('player_badges_json_url') or ''),
                               stream_blob(labels))
@@ -1553,7 +1591,9 @@ def show(txt=None):
         labels += [_tr('حزم من السورس (Kometa و jmxd وغيرها)', 'Packs from the repository (Kometa, jmxd and more)'),
                    _tr('من مجلدي (تبديل يدوي)', 'From my folder (replace by hand)'),
                    _tr('بسيطة (كلمات)', 'Minimal (words)'), _tr('مدمجة (سطر)', 'Compact (one line)'),
-                   _tr('حزمة برابط JSON', 'Pack from a JSON link'), _tr('بدون رموز', 'No badges')]
+                   _tr('حزمة برابط JSON', 'Pack from a JSON link'), _tr('بدون رموز', 'No badges'),
+                   _tr('ملوّنة حسب الجودة (ذهبي للأعلى ثم أزرق وأخضر وبرتقالي وأحمر)',
+                       'Tinted by quality (gold the best, then blue, green, orange, red)')]
         pick = xbmcgui.Dialog().select(_tr('رموز المشغّل', 'Player badges'), labels)
         if pick < 0:
             return True
@@ -1577,6 +1617,8 @@ def show(txt=None):
         if rest == 5:
             choose_pack()
             return True
+        if rest == 7:
+            return select_style('tinted')
         return select_style('off')
 
 

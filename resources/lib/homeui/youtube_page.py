@@ -218,6 +218,13 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
             xbmc.log('[DexHub] youtube engine:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
         Y.quiet_setup()
         self._account()
+        monitor = xbmc.Monitor()
+        while getattr(self, 'bar_resting', False) and not self._closing:
+            # v5.10.676: only passed by on the Home's bar (bar_preview.py): nothing is asked until one goes in
+            if monitor.waitForAbort(0.3):
+                return
+        if self._closing:
+            return
         if Y.addon_ready(install=False) and not Y.linked():
             home = xbmcgui.Window(10000)
             if not home.getProperty('dexhub.youtube.asked'):
@@ -278,6 +285,8 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
     def _pv_schedule(self, item):
         """The video plays inside its card when the remote rests on it (TizenTube's preview):
         after 3 s, 40 s at most, with sound; moving on stops it."""
+        if getattr(self, 'bar_resting', False):
+            return
         pv = self._pv
         if pv['timer'] is not None:
             pv['timer'].cancel()

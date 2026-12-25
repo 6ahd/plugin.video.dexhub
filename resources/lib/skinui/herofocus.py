@@ -422,23 +422,27 @@ class HeroFocus(threading.Thread):
         drawn in the player's badge style, the size last (v5.10.144)."""
         from ..ui_preferences import enabled
         facts_key, facts = getattr(self, '_facts', ('', ''))
-        badges = []
+        badges, words = [], []
         if facts and facts_key == key and enabled('badges_home'):
             try:
                 from .. import player_badges
                 badges = player_badges.hero_badges(facts)
+                if C.prop('dhs.home.layout') == 'horizon':
+                    words = player_badges.hero_words(facts)
             except Exception as exc:
                 C.log('hero badges: %s' % exc, xbmc.LOGDEBUG)
         # v5.10.151: the same badges as last time (mostly none: catalog
         # titles have no server facts) write nothing: _write asks Kodi for
         # every slot's properties, each a call into the GUI
-        signature = repr(badges)
+        signature = repr((badges, words))
         if signature == getattr(self, '_badge_signature', None):
             return
         self._badge_signature = signature
         try:
             from .. import player_badges
             player_badges._write(C.home(), PREFIX + 'badge', badges)
+            for index in range(1, 5):
+                C.set_prop('%stag.%d' % (PREFIX, index), words[index - 1] if index <= len(words) else '')
         except Exception:
             pass
 

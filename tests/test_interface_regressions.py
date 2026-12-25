@@ -193,7 +193,7 @@ class InterfaceRegressions(unittest.TestCase):
             spec=importlib.util.spec_from_file_location('_dexqa.ui_preferences',LIB/'ui_preferences.py')
             m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)
         self.assertIn('30',m.OPTIONS['player_capsule_time'][1])
-        labels=functions('player_controls.py',['label'],text=lambda ar,en:en)
+        labels=functions('player_controls.py',['label'],text=lambda ar,en:en,FORMAT_VALUES={})
         self.assertEqual(labels.label('30'),'30 s')
 
 if __name__ == '__main__': unittest.main()

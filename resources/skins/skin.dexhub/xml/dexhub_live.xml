@@ -4,7 +4,7 @@
 	<animation effect="fade" start="0" end="100" time="240">WindowOpen</animation>
 	<animation effect="fade" start="100" end="0" time="180">WindowClose</animation>
 	<backgroundcolor>FF0A0F16</backgroundcolor>
-	<controls>
+	<controls><!--DHUNDER1--><control type="group"><animation effect="slide" start="0,0" end="0,112" time="260" tween="cubic" easing="out" condition="!String.IsEmpty(Window(Home).Property(dhs.under))">Conditional</animation>
 		<control type="image">
 			<left>0</left>
 			<top>0</top>
@@ -18,7 +18,7 @@
 			<width>1344</width>
 			<height>1188</height>
 			<texture colordiffuse="$INFO[Window(Home).Property(dexhub.tvos.theme.glow)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/glow.png</texture>
-		</control>
+		<animation effect="fade" start="100" end="0" time="260" tween="cubic" easing="out" condition="!String.IsEmpty(Window(Home).Property(dhs.under))">Conditional</animation></control>
 		<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture colordiffuse="$INFO[Window(Home).Property(dexhub.tvos.theme.glow)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/guide_aurora.png</texture></control>
 		<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/guide_vignette.png</texture></control>
 		<control type="image"><left>0</left><top>0</top><width>1920</width><height>1080</height><texture>$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/live_bloom.png</texture></control>
@@ -26,7 +26,7 @@
 			<left>128</left>
 			<top>0</top>
 			<animation effect="slide" start="0,0" end="488,0" time="220" tween="cubic" easing="out" condition="!String.IsEmpty(Window.Property(g.panel))">Conditional</animation>
-			<control type="group" id="810">
+			<!--DHUNDERSOFT--><control type="image"><left>0</left><top>0</top><width>1600</width><height>250</height><texture flipy="true" colordiffuse="$INFO[Window(Home).Property(dhs.underbg)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/dh_fade_bottom.png</texture><animation effect="fade" start="0" end="100" time="0">Visible</animation><animation effect="fade" start="100" end="0" time="260">Hidden</animation><visible>!String.IsEmpty(Window(Home).Property(dhs.under))</visible></control><control type="group" id="810">
 				<visible>String.IsEmpty(Window.Property(g.vod))</visible>
 				<animation effect="fade" start="100" end="0" time="160" condition="!String.IsEmpty(Window.Property(g.full))">Conditional</animation>
 				<control type="image">
@@ -5732,5 +5732,5 @@
 				<texture colordiffuse="59FFFFFF" background="true">$INFO[Window.Property(dh.backdrop)]</texture>
 			</control>
 		</control>
-	</controls>
+	</control><control type="button" id="9990"><left>-60</left><top>-60</top><width>10</width><height>10</height><label></label><texturefocus></texturefocus><texturenofocus></texturenofocus><onup>noop</onup><ondown>noop</ondown><onleft>noop</onleft><onright>noop</onright></control></controls>
 </window>

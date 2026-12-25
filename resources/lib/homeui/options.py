@@ -103,7 +103,12 @@ def choose(title, options, preselect=-1, subtitle='', layout='list'):
         path = xbmcaddon.Addon(ADDON_ID).getAddonInfo('path')
         from . import ui_size
         name = {'menu': 'dexhub_menu.xml', 'gallery': 'dexhub_gallery.xml'}.get(layout, 'dexhub_options.xml')
-        dialog = OptionsDialog(ui_size.xml(name), path, 'Default', '1080i', title=title,
+        if layout == 'modes':
+            # v5.10.676: the Home modes, one size, the same in both directions
+            window = ui_size.one_size('dexhub_modes.xml')
+        else:
+            window = ui_size.xml(name)
+        dialog = OptionsDialog(window, path, 'Default', '1080i', title=title,
                                subtitle=subtitle, options=options, preselect=preselect)
         dialog.doModal()
         choice = dialog.choice

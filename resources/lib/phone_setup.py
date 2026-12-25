@@ -65,7 +65,7 @@ TOGGLES = {
 }
 # v5.10.410: the phone's badge styles (player_badges' styles and ready packs)
 BADGE_CHOICES = ('colorful', 'elite', 'gold', 'white', 'sterzeck', 'betterformatter', 'nosv_transparent',
-                 'nosv_mono', 'nosv_solid', 'nosv_classic', 'minimal', 'compact', 'off')
+                 'nosv_mono', 'nosv_solid', 'nosv_classic', 'minimal', 'compact', 'tinted', 'off')
 
 LABELS = (
     ('homeui_show_row_source', ('true', 'false')),
@@ -79,7 +79,7 @@ LABELS = (
     ('player_badges_brightness', ('solid', 'soft')),
 
     # v5.10.649: Dex Hub TV first (the default)
-    ('homeui_layout_mode', ('dexhub_tv', 'cinematic', 'two_rows', 'spotlight_posters', 'cinema', 'netflix', 'shelf', 'legacy')),
+    ('homeui_layout_mode', ('dexhub_tv', 'horizon', 'cinema')),
     ('homeui_nav_position', ('top', 'side')),
     ('ui_language', ('Arabic', 'English')),
     ('homeui_size', ('Normal', 'Large', 'Extra large')),

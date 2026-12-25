@@ -301,6 +301,12 @@ def _publish_badge_props():
         player_capsule.leftovers()
     except Exception as exc:
         xbmc.log('[DexHub] TinyPPI leftovers: %s' % exc, xbmc.LOGWARNING)
+    try:
+        from resources.lib import codec_logos, ui_preferences      # v5.10.676: our look on its strip, once
+        if ui_preferences.value('format_style') == 'codec' and ui_preferences.value('format_show') != 'off':
+            codec_logos.dress()
+    except Exception as exc:
+        xbmc.log('[DexHub] codec logos look: %s' % exc, xbmc.LOGWARNING)
 
 
 def _publish_core_props(last_sync=''):

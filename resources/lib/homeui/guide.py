@@ -127,7 +127,7 @@ class GuideWindow(_BaseWindow):
     WINDOW = WINDOW     # the timeline's length in seconds (a page drawn its own way may show less)
 
     def __init__(self, *args, **kwargs):
-        super(GuideWindow, self).__init__(*args, **kwargs)
+        _BaseWindow.__init__(self, *args, **kwargs)
         self.mode = 'live'
         self.L = GL.for_size(ui_size.current())
         # the guide is the page itself: no immersive view over it
@@ -271,7 +271,7 @@ class GuideWindow(_BaseWindow):
 
     def on_close(self):
         self.app.scheduler.cancel_prefix(self.key)
-        super(GuideWindow, self).on_close()
+        _BaseWindow.on_close(self)
 
     # -------------------------------------------------------------- colours
     def _colors(self):
@@ -1793,7 +1793,7 @@ class GuideWindow(_BaseWindow):
         self.app.pages.submit(self._load_sources, priority=0, key=('guide-sources', self.key))
 
     def channel_watched(self, tile):
-        super(GuideWindow, self).channel_watched(tile)
+        _BaseWindow.channel_watched(self, tile)
         recent = self._cat('recent')
         if recent is None or self.source is None:
             return
@@ -1989,3 +1989,12 @@ def search_source_channels(app, source, query, limit=SEARCH_LIMIT, loaded=None):
         if take(tiles):
             break
     return found
+
+
+def preview_class():
+    """v5.10.676: the guide as a dialog, so that the Home's bar stays above it while the bar's
+    cursor rests on its tab (bar_preview.py). It only shows: Down opens the guide itself."""
+    ours = {}
+    for cls in (_BaseWindow, GuideWindow):
+        ours.update((k, v) for k, v in vars(cls).items() if k not in ('__dict__', '__weakref__', '__doc__'))
+    return type('GuidePreview', (xbmcgui.WindowXMLDialog,), ours)

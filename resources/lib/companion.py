@@ -1224,12 +1224,17 @@ class CompanionPlayer(xbmc.Player):
         # where the folder has none)
         try:
             if (xbmc.getSkinDir() == 'skin.dexhub' and
-                    xbmcgui.Window(10000).getProperty('dhs.osd.badge.style') in ('custom', 'folder')):
+                    xbmcgui.Window(10000).getProperty('dhs.osd.badge.style') in ('custom', 'folder', 'tinted')):
                 from . import player_badges
                 player_badges.publish()
         except Exception:
             pass
 
+        try:
+            from . import format_panel       # v5.10.676: the format logos
+            format_panel.start()
+        except Exception:
+            pass
         if not self._foreign_active:
             try:
                 from . import player_capsule     # v5.10.417: once per file (a new source too)
@@ -2498,6 +2503,11 @@ class CompanionPlayer(xbmc.Player):
         except Exception:
             pass
         try:
+            from . import format_panel
+            format_panel.stopped()
+        except Exception:
+            pass
+        try:
             from . import line_speed       # v5.10.612
             line_speed.measure_after_stop()
         except Exception:
@@ -2656,6 +2666,11 @@ class CompanionPlayer(xbmc.Player):
         try:
             from . import player_capsule
             player_capsule.stopped()
+        except Exception:
+            pass
+        try:
+            from . import format_panel
+            format_panel.stopped()
         except Exception:
             pass
         try:

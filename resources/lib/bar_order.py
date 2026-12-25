@@ -256,7 +256,8 @@ def edit(order=None):
     user left it in. Nothing is saved here."""
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
-    window = OrderWindow('dexhub_order.xml', path, 'Default', '1080i', order=order)
+    from .homeui import ui_size
+    window = OrderWindow(ui_size.look('dexhub_order.xml'), path, 'Default', '1080i', order=order)
     try:
         window.doModal()
         return list(window.order)

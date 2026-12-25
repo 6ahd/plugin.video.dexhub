@@ -152,7 +152,8 @@ def choose(rows, current):
             avatars[n] = url
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
-    window = ProfilePicker('dexhub_profiles.xml', path, 'Default', '1080i',
+    from . import ui_size
+    window = ProfilePicker(ui_size.look('dexhub_profiles.xml'), path, 'Default', '1080i',
                            rows=rows, avatars=avatars, current=current)
     window.doModal()
     picked = window.picked

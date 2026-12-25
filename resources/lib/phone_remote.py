@@ -21,7 +21,19 @@ Routes, all under /<token>/:
                                   menu / info / osd / playpause / stop / rew / ff /
                                   volup / voldown / mute
   POST text        {text, done}
+The page is phone_remote_page.py; with it came:
+  GET  art         the artwork of what plays (the TV reads it: no address or token reaches the phone)
+  POST seek        {percent}
+  POST volume      {level}
+  POST track       {kind: subtitle / audio, index}   (subtitle -1: off)
+v5.10.676, the library and the page's own letters (phone_library.py):
+  GET  library     {rows: [{t, p, items: [{i, t, s, p, art}]}]}, the Home rows as the TV last drew them
+  GET  pic?i=      an item's picture, read by the TV; only the marks handed out by library
+  GET  font?w=     the skin's Arabic letters (400 / 600 / 700)
+  POST open        {i}      opens it on the TV, as OK on its card does
+  POST search      {q}      Dex Hub's search on the TV, with these words
 """
+import hashlib
 import ipaddress
 import json
 import os
@@ -29,6 +41,7 @@ import secrets
 import socket
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl
 
 import xbmc
 import xbmcaddon
@@ -41,8 +54,10 @@ KEYS = {'up': 'Action(Up)', 'down': 'Action(Down)', 'left': 'Action(Left)', 'rig
         'menu': 'Action(ContextMenu)', 'info': 'Action(Info)', 'osd': 'Action(ShowOSD)',
         'playpause': 'Action(PlayPause)', 'stop': 'Action(Stop)', 'rew': 'Action(StepBack)',
         'ff': 'Action(StepForward)', 'volup': 'Action(VolumeUp)', 'voldown': 'Action(VolumeDown)',
-        'mute': 'Action(Mute)'}
+        'mute': 'Action(Mute)', 'subminus': 'Action(SubtitleDelayMinus)', 'subplus': 'Action(SubtitleDelayPlus)',
+        'audminus': 'Action(AudioDelayMinus)', 'audplus': 'Action(AudioDelayPlus)'}
 KEYBOARD = 'Window.IsActive(virtualkeyboard) | Window.IsActive(numericinput)'
+ART_MAX = 12 * 1024 * 1024
 _state = {'server': None, 'url': ''}
 
 
@@ -92,21 +107,126 @@ def _rpc(method, params=None):
     return xbmc.executeJSONRPC(json.dumps({'jsonrpc': '2.0', 'id': 1, 'method': method, 'params': params or {}}))
 
 
-def _status():
-    player = xbmc.Player()
-    playing, at, total = '', 0, 0
+def _call(method, params=None):
     try:
-        if player.isPlaying():
-            playing = xbmc.getInfoLabel('VideoPlayer.TVShowTitle') or xbmc.getInfoLabel('Player.Title') or ''
-            episode = xbmc.getInfoLabel('VideoPlayer.Episode')
-            if episode and xbmc.getInfoLabel('VideoPlayer.Season'):
-                playing += '  S%s:E%s' % (xbmc.getInfoLabel('VideoPlayer.Season'), episode)
-            at, total = int(player.getTime()), int(player.getTotalTime())
+        return json.loads(_rpc(method, params)).get('result')
     except Exception:
-        pass
-    return {'kb': bool(xbmc.getCondVisibility(KEYBOARD)),
-            'heading': xbmc.getInfoLabel('Control.GetLabel(311)') or '',
-            'playing': playing, 'time': at, 'total': total, 'lang': 'ar' if _arabic() else 'en'}
+        return None
+
+
+def _video_player():
+    for row in _call('Player.GetActivePlayers') or []:
+        if isinstance(row, dict) and row.get('type') == 'video':
+            return row.get('playerid')
+    return None
+
+
+def _seconds(value):
+    value = value if isinstance(value, dict) else {}
+    return int(value.get('hours') or 0) * 3600 + int(value.get('minutes') or 0) * 60 + int(value.get('seconds') or 0)
+
+
+def _tracks(rows):
+    return [{'index': row.get('index'), 'name': str(row.get('name') or '')[:90], 'language': str(row.get('language') or '')[:12]}
+            for row in rows or [] if isinstance(row, dict) and isinstance(row.get('index'), int)]
+
+
+def _art():
+    """The playing title's own picture, as Kodi names it."""
+    for name in ('Player.Art(fanart)', 'Player.Art(tvshow.fanart)', 'Player.Art(landscape)', 'Player.Art(poster)', 'Player.Art(thumb)'):
+        path = xbmc.getInfoLabel(name) or ''
+        if path and not path.startswith('Default'):
+            return path
+    return ''
+
+
+def _art_bytes():
+    return _picture(_art())
+
+
+def _picture(path):
+    """A picture's bytes and kind, read by the TV; anything that is not a picture is nothing."""
+    if not path:
+        return None, ''
+    handle = xbmcvfs.File(path)
+    try:
+        data = bytes(handle.readBytes(ART_MAX + 1))
+    finally:
+        handle.close()
+    if len(data) > ART_MAX:
+        return None, ''
+    for magic, kind in ((b'\xff\xd8\xff', 'image/jpeg'), (b'\x89PNG', 'image/png'), (b'GIF8', 'image/gif')):
+        if data.startswith(magic):
+            return data, kind
+    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
+        return data, 'image/webp'
+    return None, ''
+
+
+def _name():
+    """The device's name; Kodi's own default is 'Kodi (<host>)'."""
+    name = (xbmc.getInfoLabel('System.FriendlyName') or '').strip()
+    if name.lower().startswith('kodi'):
+        name = name[4:].strip(' ()')
+    return (name[:-6] if name.endswith('.local') else name)[:40]
+
+
+def _status():
+    app = _call('Application.GetProperties', {'properties': ['volume', 'muted']}) or {}
+    out = {'kb': bool(xbmc.getCondVisibility(KEYBOARD)), 'heading': xbmc.getInfoLabel('Control.GetLabel(311)') or '',
+           'playing': '', 'sub': '', 'time': 0, 'total': 0, 'paused': False, 'art': '', 'delay': '',
+           'subs': [], 'audio': [], 'subon': False, 'subi': None, 'audi': None,
+           'volume': int(app.get('volume') or 0), 'muted': bool(app.get('muted')), 'lang': 'ar' if _arabic() else 'en',
+           'name': _name(), 'adelay': ''}
+    player = _video_player()
+    if player is None:
+        return out
+    now = _call('Player.GetProperties', {'playerid': player, 'properties': [
+        'time', 'totaltime', 'speed', 'audiostreams', 'currentaudiostream', 'subtitles', 'currentsubtitle', 'subtitleenabled']}) or {}
+    show, title = xbmc.getInfoLabel('VideoPlayer.TVShowTitle'), xbmc.getInfoLabel('Player.Title')
+    season, episode = xbmc.getInfoLabel('VideoPlayer.Season'), xbmc.getInfoLabel('VideoPlayer.Episode')
+    out['playing'] = show or title or 'Dex Hub'
+    if show:
+        out['sub'] = ' · '.join(x for x in ('S%s:E%s' % (season, episode) if season and episode else '', title if title != show else '') if x)
+    else:
+        out['sub'] = xbmc.getInfoLabel('VideoPlayer.Year') or ''
+    art = _art()
+    out.update({
+        'time': _seconds(now.get('time')), 'total': _seconds(now.get('totaltime')), 'paused': now.get('speed') == 0,
+        # a mark that changes with the picture, never its address (it can hold a server's token)
+        'art': hashlib.sha256(art.encode('utf-8')).hexdigest()[:12] if art else '',
+        'delay': xbmc.getInfoLabel('Player.SubtitleDelay') or '', 'adelay': xbmc.getInfoLabel('Player.AudioDelay') or '',
+        'subs': _tracks(now.get('subtitles')), 'audio': _tracks(now.get('audiostreams')), 'subon': bool(now.get('subtitleenabled')),
+        'subi': (now.get('currentsubtitle') or {}).get('index'), 'audi': (now.get('currentaudiostream') or {}).get('index')})
+    return out
+
+
+def _number(value, low, high):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
+        return None
+    return min(high, max(low, value))
+
+
+def _do(route, body):
+    """seek, volume, track: True when Kodi took it."""
+    if route == 'volume':
+        level = _number(body.get('level'), 0, 100)
+        return level is not None and _call('Application.SetVolume', {'volume': int(level)}) is not None
+    player = _video_player()
+    if player is None:
+        return False
+    if route == 'seek':
+        percent = _number(body.get('percent'), 0, 100)
+        return percent is not None and _call('Player.Seek', {'playerid': player, 'value': {'percentage': float(percent)}}) is not None
+    kind, index = body.get('kind'), body.get('index')
+    if isinstance(index, bool) or not isinstance(index, int):
+        return False
+    if kind == 'audio' and index >= 0:
+        return _call('Player.SetAudioStream', {'playerid': player, 'stream': index}) == 'OK'
+    if kind == 'subtitle':
+        params = {'playerid': player, 'subtitle': index, 'enable': True} if index >= 0 else {'playerid': player, 'subtitle': 'off'}
+        return _call('Player.SetSubtitle', params) == 'OK'
+    return False
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -115,11 +235,11 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def _ok(self, body, kind='application/json; charset=utf-8'):
+    def _ok(self, body, kind='application/json; charset=utf-8', keep=0):
         data = body if isinstance(body, bytes) else body.encode('utf-8')
         self.send_response(200)
         self.send_header('Content-Type', kind)
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cache-Control', 'private, max-age=%d' % keep if keep else 'no-store')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
@@ -142,7 +262,31 @@ class _Handler(BaseHTTPRequestHandler):
         if route is None:
             return
         if route == '':
+            from .phone_remote_page import PAGE
             return self._ok(PAGE, 'text/html; charset=utf-8')
+        if route == 'art':
+            try:
+                data, kind = _art_bytes()
+            except Exception as exc:
+                _log('art: %s' % exc, xbmc.LOGDEBUG)
+                data, kind = None, ''
+            return self._ok(data, kind) if data else self.send_error(404)
+        if route in ('library', 'pic', 'font'):
+            from . import phone_library as library
+            query = dict(parse_qsl(self.path.partition('?')[2]))
+            try:
+                if route == 'library':
+                    return self._ok(json.dumps({'rows': library.rows()}))
+                if route == 'font':
+                    data, kind = library.font(query.get('w'))
+                else:
+                    data, kind = _picture(library.picture(query.get('i')))
+            except Exception as exc:
+                _log('%s: %s' % (route, exc), xbmc.LOGDEBUG)
+                data, kind = None, ''
+            if route == 'library':
+                return self._ok(json.dumps({'rows': []}))
+            return self._ok(data, kind, keep=86400) if data else self.send_error(404)
         if route == 'state':
             return self._ok(json.dumps(_status()))
         # v5.10.675: the outside commentator's page (commentary_phone.py)
@@ -163,6 +307,16 @@ class _Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b'{}')
         except Exception:
             body = {}
+        if not isinstance(body, dict):
+            body = {}
+        if route in ('seek', 'volume', 'track'):
+            return self._ok(json.dumps({'ok': bool(_do(route, body))}))
+        if route in ('open', 'search'):
+            from . import phone_library as library
+            builtin = library.builtin(body.get('i')) if route == 'open' else library.search(body.get('q'))
+            if builtin:
+                xbmc.executebuiltin(builtin)
+            return self._ok(json.dumps({'ok': bool(builtin)}))
         if route == 'key':
             builtin = KEYS.get(str(body.get('k') or ''))
             if builtin:
@@ -255,62 +409,3 @@ def show_qr(tr=None, page=''):
     except Exception as exc:
         _log('show: %s' % exc, xbmc.LOGWARNING)
     return False
-
-
-PAGE = r'''<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0b0d12">
-<title>Dex Hub Remote</title>
-<style>
-:root{--bg:#0b0d12;--card:#161a22;--line:#ffffff14;--text:#f2f2f2;--muted:#a0a6b4;--accent:#8b5cf6}
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:radial-gradient(120% 60% at 50% 0%,#1d1630 0%,var(--bg) 60%);color:var(--text);
-font:16px/1.4 -apple-system,system-ui,"Segoe UI",Tahoma,sans-serif;min-height:100vh;padding:18px 16px 32px}
-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
-h1{font-size:20px;margin:0;font-weight:800;letter-spacing:.3px}.dot{width:10px;height:10px;border-radius:50%;background:#34c759;box-shadow:0 0 10px #34c759}
-.now{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:16px;min-height:52px}
-.now b{display:block}.now small{color:var(--muted)}
-.bar{height:5px;border-radius:3px;background:#ffffff1f;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--accent);width:0}
-.type{display:flex;gap:8px;margin-bottom:18px}.type input{flex:1;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--text);padding:14px;font-size:17px}
-.type button{border:0;border-radius:14px;background:var(--accent);color:#fff;font-weight:700;padding:0 18px;font-size:16px}
-.kb{display:none;color:#ffd60a;font-size:14px;margin:-8px 0 12px}.kb.on{display:block}
-.pad{position:relative;width:min(78vw,300px);height:min(78vw,300px);margin:6px auto 22px;border-radius:50%;
-background:linear-gradient(160deg,#20252f,#12151c);border:1px solid var(--line);box-shadow:0 18px 40px #0008}
-.pad button{position:absolute;border:0;background:none;color:var(--text);font-size:28px;width:33%;height:33%}
-.pad .u{top:0;left:33.5%}.pad .d{bottom:0;left:33.5%}.pad .l{left:0;top:33.5%}.pad .r{right:0;top:33.5%}
-.pad .ok{left:33.5%;top:33.5%;border-radius:50%;background:#ffffff12;border:1px solid var(--line);font-size:18px;font-weight:800}
-.row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:10px}
-.row button{border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:16px;padding:14px 4px;font-size:14px}
-.row button span{display:block;font-size:22px;line-height:1.1}
-.row button i{font-style:normal}
-.ltr{direction:ltr}
-button:active{transform:scale(.96);filter:brightness(1.3)}
-</style></head><body>
-<header><h1>Dex Hub</h1><div class="dot" id="dot"></div></header>
-<div class="now" id="now"><b id="np">—</b><small id="nt"></small><div class="bar"><i id="nb"></i></div></div>
-<div class="kb" id="kb"></div>
-<div class="type"><input id="t" autocomplete="off" autocorrect="off" enterkeyhint="send"><button id="send"></button></div>
-<div class="pad"><button class="u" data-k="up">&#9650;</button><button class="l" data-k="left">&#9664;</button>
-<button class="ok" data-k="select">OK</button><button class="r" data-k="right">&#9654;</button><button class="d" data-k="down">&#9660;</button></div>
-<div class="row"><button data-k="back"><span>&#8617;</span><i data-l="back"></i></button><button data-k="home"><span>&#8962;</span><i data-l="home"></i></button>
-<button data-k="menu"><span>&#9776;</span><i data-l="menu"></i></button><button data-k="info"><span>&#9432;</span><i data-l="info"></i></button></div>
-<div class="row ltr"><button data-k="rew"><span>&#9194;</span></button><button data-k="playpause"><span>&#9199;</span></button>
-<button data-k="stop"><span>&#9209;</span></button><button data-k="ff"><span>&#9193;</span></button></div>
-<div class="row ltr"><button data-k="voldown"><span>&#128265;</span></button><button data-k="mute"><span>&#128263;</span></button>
-<button data-k="volup"><span>&#128266;</span></button><button data-k="osd"><span>&#9881;</span></button></div>
-<script>
-const W={ar:{back:'رجوع',home:'الرئيسية',menu:'القائمة',info:'معلومات',send:'إرسال',ph:'اكتب هنا…',kb:'التلفزيون ينتظر الكتابة: ',idle:'ما فيه شي شغال'},
-en:{back:'Back',home:'Home',menu:'Menu',info:'Info',send:'Send',ph:'Type here…',kb:'The TV waits for typing: ',idle:'Nothing playing'}};
-let L=W.ar;const $=i=>document.getElementById(i);
-function post(p,b){return fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json()).catch(()=>({}))}
-document.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>{if(navigator.vibrate)navigator.vibrate(8);post('key',{k:b.dataset.k})}));
-let timer=null;$('t').addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(()=>post('text',{text:$('t').value,done:false}),250)});
-function send(){post('text',{text:$('t').value,done:true}).then(r=>{if(r.ok)$('t').value=''})}
-$('send').addEventListener('click',send);$('t').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();send()}});
-function fmt(s){s=Math.max(0,s|0);const h=s/3600|0,m=(s%3600)/60|0,x=s%60;return (h?h+':':'')+String(m).padStart(h?2:1,'0')+':'+String(x).padStart(2,'0')}
-function lang(l){L=W[l]||W.ar;document.documentElement.dir=l==='ar'?'rtl':'ltr';document.querySelectorAll('[data-l]').forEach(e=>e.textContent=L[e.dataset.l]);$('send').textContent=L.send;$('t').placeholder=L.ph}
-function tick(){fetch('state').then(r=>r.json()).then(s=>{lang(s.lang);$('dot').style.background='#34c759';
-$('np').textContent=s.playing||L.idle;$('nt').textContent=s.total?fmt(s.time)+' / '+fmt(s.total):'';$('nb').style.width=s.total?(100*s.time/s.total)+'%':'0';
-$('kb').className='kb'+(s.kb?' on':'');$('kb').textContent=s.kb?L.kb+(s.heading||''):''}).catch(()=>{$('dot').style.background='#ff453a'})}
-lang('ar');tick();setInterval(tick,1500);
-</script></body></html>'''

@@ -28,7 +28,7 @@ class SimklWatched(unittest.TestCase):
             if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id in ('_ID_COLUMNS','_UPSERT_SQL','WATCHED_SQL')for t in n.targets):
                 constants[n.targets[0].id]=ast.literal_eval(n.value)
         self.m=functions('dexhub/playback_store.py',['_ensure_db','_upsert_params','show_id','mark_remote_watched','list_finished_items','list_recent_items'],
-            _connect=lambda:sqlite3.connect(self.db),DB_PATH=self.db,_DB_READY=set(),_DB_LOCK=threading.RLock(),
+            _home_art=lambda rows:None,_connect=lambda:sqlite3.connect(self.db),DB_PATH=self.db,_DB_READY=set(),_DB_LOCK=threading.RLock(),
             os=__import__('os'),time=time,_SHOW_IN_VIDEO=re.compile(r'^(tt\d{5,12}):\d+:\d+$'),**constants)
         self.m.mark_remote_watched.__globals__['__package__']='_dexqa.dexhub'
         self.m._ensure_db();self.changed.reset_mock()

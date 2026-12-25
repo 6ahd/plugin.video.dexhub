@@ -551,7 +551,7 @@ class Wizard(xbmcgui.WindowXMLDialog):
             rows = [(self.t(ar, en), 'current' if value == now else '', Q.picture('layout', value), self.t(dar, den))
                     for value, ar, en, dar, den in Q.LAYOUTS]
             pick = choose(self.t('شكل الرئيسية', 'The Home'), rows,
-                          preselect=next((i for i, row in enumerate(Q.LAYOUTS) if row[0] == now), 0), layout='gallery')
+                          preselect=next((i for i, row in enumerate(Q.LAYOUTS) if row[0] == now), 0), layout='modes')
             if pick >= 0:
                 self._answer('layout:' + Q.LAYOUTS[pick][0])
             return

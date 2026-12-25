@@ -31,18 +31,14 @@ PLAYBACK = (
     ('choose', 'أختار المصدر بنفسي', 'I choose the source', 'تطلع لك المصادر وتختار منها', 'The sources show and you pick one'),
     ('best', 'أفضل جودة على طول', 'Best quality at once', 'يشغّل أفضل نتيجة بدون قائمة', 'Plays the best result, no list'),
 )
-# the Home's layouts offered (skin.dexhub; the rest stay in the Control centre)
+# the Home's modes (skin.dexhub): every chooser of them reads these three
+LAYOUTS_REV = 3         # goes up with new pictures
 LAYOUTS = (
-    ('dexhub_tv', 'مثل تطبيق Dex Hub TV', 'Like the Dex Hub TV app', 'شريط فوق وبوسترات مثل التطبيق', 'A top bar and posters, as in the app'),
-    ('cinematic', 'هيرو وصفوف', 'Hero and rows', 'عمل بارز وتحته الصفوف', 'A featured title with the rows below'),
-    ('cinema', 'سينمائي ملء الشاشة', 'Full screen', 'الخلفية بملء الشاشة والصفوف تحتها', 'Full screen artwork, the rows below'),
-    ('netflix', 'هيرو وصف واحد', 'Hero and one row', 'عمل بارز كبير وتحته صف واحد', 'A big featured title and one row'),
-    ('two_rows', 'هيرو مختصر وصفين', 'Compact hero, two rows', 'شريط بارز صغير وصفين كاملين', 'A small featured strip and two rows'),
-    ('shelf', 'رف بطاقات عريضة', 'Wide card shelf', 'بدون هيرو: بطاقات عريضة ثم الصفوف', 'No hero: wide cards, then the rows'),
-    ('legacy', 'ليقسي', 'Legacy', 'شعار العمل فوق والصفوف تحته', 'The title on top, the rows below'),
-    ('spotlight_posters', 'Spotlight وبوسترات', 'Spotlight and posters', 'Spotlight بارز وصف بوسترات', 'A Spotlight panel and posters'),
+    ('horizon', 'Horizon', 'Horizon', 'خلفية بملء الشاشة وعنوان كبير وصف واحد من البطاقات', 'Full screen artwork, a large title and one row of cards'),
+    ('cinema', 'Cinematic', 'Cinematic', 'العمل يملأ الشاشة، والصفوف تطلع لما تنزل', 'The title fills the screen, the rows come up below'),
+    ('dexhub_tv', 'Dex Hub', 'Dex Hub', 'شريط أيقونات فوق وصفوف بوسترات، مثل تطبيق التلفزيون', 'An icon bar and poster rows, as in the TV app'),
 )
-OFFERED_LAYOUTS = ('dexhub_tv', 'cinematic', 'cinema')
+OFFERED_LAYOUTS = tuple(row[0] for row in LAYOUTS)
 TITLES = (
     ('cinematic', 'سينمائي', 'Cinematic', 'الخلفية بالشاشة كلها وأزرار على زجاج', 'Full screen artwork, glass buttons'),
     ('classic', 'كلاسيكي', 'Classic', 'البوستر والتفاصيل والمصادر', 'The poster, the details and the sources'),
@@ -90,6 +86,12 @@ def _media(*parts):
     return os.path.join(_addon().getAddonInfo('path'), 'resources', 'media', *parts)
 
 
+def layout_picture(folder, value):
+    """A Home mode's picture. Kodi keeps the pictures it has drawn by their name: a new one has a new name."""
+    path = os.path.join(folder, 'homelayout_%s_%d.jpg' % (value, LAYOUTS_REV))
+    return path if os.path.exists(path) else os.path.join(folder, 'homelayout_%s.jpg' % value)
+
+
 def _settled():
     try:
         from . import settings_cache
@@ -119,13 +121,8 @@ def recommended_speed():
 
 
 def layouts():
-    """The three offered, with the one in force kept in the third place."""
-    now = current('layout')
-    keys = list(OFFERED_LAYOUTS)
-    if now and now not in keys:
-        keys[-1] = now
-    by = dict((row[0], row) for row in LAYOUTS)
-    return tuple(by[k] for k in keys if k in by)
+    """The Home's modes: all three are offered."""
+    return LAYOUTS
 
 
 def answers(key):
@@ -136,7 +133,7 @@ def answers(key):
 def picture(key, value):
     """The drawing of a look answer ('' when there is none)."""
     if key == 'layout':
-        path = _media('homeui', 'homelayout_%s.jpg' % value)
+        path = layout_picture(_media('homeui'), value)
     elif key == 'title':
         from .homeui.control import LOOKS_REV
         path = _media('looks', 'title_layout_%s_%d.jpg' % (value, LOOKS_REV))

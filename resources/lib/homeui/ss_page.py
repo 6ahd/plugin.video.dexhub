@@ -446,7 +446,8 @@ def pick_yourlist():
 
 def open_page():
     path = _addon_path()
-    page = Page('dexhub_watchsources.xml', path, 'Default', '1080i')
+    from . import ui_size
+    page = Page(ui_size.look('dexhub_watchsources.xml'), path, 'Default', '1080i')
     try:
         page.doModal()
     finally:

@@ -1505,8 +1505,8 @@ msgstr "الإشعارات"
 
 # v5.10.286: the new Home layouts
 msgctxt "#32921"
-msgid "Cinematic full screen"
-msgstr "سينمائي ملء الشاشة"
+msgid "Cinematic"
+msgstr "Cinematic"
 
 msgctxt "#32923"
 msgid "Wide card shelf"
@@ -1534,8 +1534,8 @@ msgid "Legacy"
 msgstr "ليقسي"
 
 msgctxt "#32940"
-msgid "Like the Dex Hub TV app"
-msgstr "مثل تطبيق Dex Hub TV"
+msgid "Dex Hub"
+msgstr "Dex Hub"
 
 # v5.10.326: Trailer place
 msgctxt "#32928"
@@ -1775,3 +1775,7 @@ msgstr "مجلدات"
 msgctxt "#33970"
 msgid "Quick setup"
 msgstr "الإعداد السريع"
+
+msgctxt "#33971"
+msgid "Horizon"
+msgstr "Horizon"

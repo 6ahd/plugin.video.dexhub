@@ -2,7 +2,10 @@
 # v5.10.286: cinema (full screen) and netflix (hero and one row) join; the
 # first stays the fallback default
 # v5.10.649: Dex Hub TV first, the default of a new install
-MODES = ('dexhub_tv', 'cinematic', 'two_rows', 'spotlight_posters', 'cinema', 'netflix', 'shelf', 'legacy')
+# v5.10.676: three only (the user's choice), each with its own Home
+MODES = ('dexhub_tv', 'horizon', 'cinema')
+# the modes of before: a device left on one of them goes to Cinematic
+OLD_MODES = ('cinematic', 'two_rows', 'spotlight_posters', 'netflix', 'shelf', 'legacy')
 # v5.10.626: Dex Hub TV (the Android app) is a Home mode of its own beside the
 # others: skin.dexhub's look (Skin.String(dh.tvlook)) on the full-screen
 # Home, with the app's smaller posters (its tvcard rows are drawn for this)
@@ -10,6 +13,9 @@ TV_MODE = 'dexhub_tv'
 TV_BASE = 'cinema'
 TV_POSTERS = 0.91
 NAV_POSITIONS = ('top', 'side')
+# v5.10.676: a Home of its own in the skin (Includes_DexHorizon.xml), with its
+# own bar at the top; a skin that has no such file shows the full-screen Home
+HORIZON = 'horizon'
 
 
 def publish():
@@ -47,6 +53,7 @@ def publish():
     # Two complete rows must fit; keep the user's larger preference for the
     # cinematic/Spotlight layouts and restore it when they switch back.
     _tv_mode_once(addon)
+    _old_mode(addon)
     mode = addon.getSetting('homeui_layout_mode')
     if mode == 'two_rows':
         scale = min(scale, 100)
@@ -63,6 +70,14 @@ def publish():
         pass
     layout, nav = effective(addon)
     home.setProperty('dhs.home.layout', layout)
+    try:
+        # v5.10.676: the mode's own name for the skin's settings page (it knew three of the nine)
+        from . import quick_setup
+        from .i18n import is_english
+        names = {row[0]: row[2 if is_english() else 1] for row in quick_setup.LAYOUTS}
+        home.setProperty('dhs.home.layout.name', names.get(addon.getSetting('homeui_layout_mode') or layout, ''))
+    except Exception:
+        pass
     home.setProperty('dhs.home.nav', nav)
     skin_strings(layout, nav)
 
@@ -74,19 +89,35 @@ def effective(addon):
         value = addon.getSetting(key)
         value = value if value in choices else choices[0]
         out.append(value)
+    if (addon.getSetting('homeui_layout_mode') or '') in OLD_MODES:
+        out[0] = 'cinema'
     layout, nav = out
     if layout == TV_MODE:
         # the skin draws the look on its full-screen Home; v5.10.627: the
         # app's bar is at the top (the side bar is the other modes')
         layout, nav = TV_BASE, 'top'
+    elif layout == HORIZON:
+        layout, nav = (HORIZON if _has_horizon() else TV_BASE), 'top'
     return layout, nav
+
+
+def _has_horizon():
+    import xbmcvfs
+    try:
+        return bool(xbmcvfs.exists('special://skin/xml/Includes_DexHorizon.xml'))
+    except Exception:
+        return False
 
 
 # v5.10.639: skin.dexhub (3.28.253+) builds only the Home mode, nav and look
 # in use, read when the skin loads from these two strings (and dh.tvlook);
 # the Home's load says what it built (Window(Home).Property(dhs.mode.loaded.*),
 # "all" when the strings were empty: every mode, as before)
-_MODE_STRINGS = (('DexHub.HomeLayout', 'layout'), ('DexHub.HomeNav', 'nav'))
+# v5.10.676: small letters only. Kodi kept 'DexHub.HomeLayout' twice in the
+# skin's settings, as written and in small letters: it wrote one and could
+# read the other at the next load, so a new mode did not always come. The
+# old names stay for a skin older than 3.28.277.
+_MODE_STRINGS = (('dh.homelayout', 0), ('dh.homenav', 1), ('DexHub.HomeLayout', 0), ('DexHub.HomeNav', 1))
 
 
 def skin_strings(layout, nav):
@@ -96,13 +127,35 @@ def skin_strings(layout, nav):
         if xbmc.getSkinDir() != 'skin.dexhub':
             return False
         changed = False
-        for (string, _k), value in zip(_MODE_STRINGS, (layout, nav)):
+        for string, which in _MODE_STRINGS:
+            value = (layout, nav)[which]
             if value and xbmc.getInfoLabel('Skin.String(%s)' % string) != value:
                 xbmc.executebuiltin('Skin.SetString(%s,%s)' % (string, value), True)
                 changed = True
+        if changed:
+            import time
+            import xbmcgui
+            xbmcgui.Window(10000).setProperty('dhs.mode.string_at', str(time.time()))
         return changed
     except Exception:
         return False
+
+
+def _reload(home):
+    """Load the skin again once Kodi has written the mode's strings down.
+
+    v5.10.676: it writes them half a second after they are set, and the skin
+    reads the file as it loads: a reload at once built the old mode again."""
+    import time
+    import xbmc
+    try:
+        left = 1.5 - (time.time() - float(home.getProperty('dhs.mode.string_at') or 0))
+    except ValueError:
+        left = 0
+    if 0 < left <= 1.5:
+        xbmc.sleep(int(left * 1000))
+    home.setProperty('dhs.scale.reload_at', str(time.time()))
+    xbmc.executebuiltin('ReloadSkin()')
 
 
 def mode_reload_due(home=None):
@@ -111,8 +164,10 @@ def mode_reload_due(home=None):
     import xbmcgui
     home = home or xbmcgui.Window(10000)
     loaded = [home.getProperty('dhs.mode.loaded.%s' % k) for k in ('layout', 'nav', 'tv')]
-    if not loaded[0] or 'all' in loaded[:2] or not loaded[1]:
-        return False                # an older skin, or every mode built
+    if not loaded[0] or not loaded[1]:
+        return False                # an older skin
+    if 'all' in loaded[:2] and home.getProperty('dhs.home.layout') != HORIZON:
+        return False                # every mode built (Horizon only when it is the one)
     want = (home.getProperty('dhs.home.layout'), home.getProperty('dhs.home.nav'))
     if not all(want) or xbmc.getSkinDir() != 'skin.dexhub':
         return False
@@ -152,6 +207,16 @@ def _tv_mode_once(addon):
         pass
 
 
+def _old_mode(addon):
+    """v5.10.676: a mode that is no longer offered is saved as Cinematic, once."""
+    if (addon.getSetting('homeui_layout_mode') or '') in OLD_MODES:
+        try:
+            from .trailer_preferences import write_setting as save
+            save('homeui_layout_mode', 'cinema')
+        except Exception:
+            pass
+
+
 def write_setting(key, value):
     from .trailer_preferences import write_setting as save
     choices = {'homeui_layout_mode': MODES, 'homeui_nav_position': NAV_POSITIONS}
@@ -188,8 +253,7 @@ def write_setting(key, value):
             if xbmc.getCondVisibility('System.HasActiveModalDialog'):
                 home.setProperty('dhs.mode.reload', '1')
             else:
-                home.setProperty('dhs.scale.reload_at', str(time.time()))
-                xbmc.executebuiltin('ReloadSkin()')
+                _reload(home)
         except Exception:
             pass
     if key == 'homeui_layout_mode':
@@ -206,8 +270,7 @@ def write_setting(key, value):
                 # left it on a dead window
                 home.setProperty('dhs.mode.reload', '1')
             elif reload_skin:
-                home.setProperty('dhs.scale.reload_at', str(time.time()))
-                xbmc.executebuiltin('ReloadSkin()')
+                _reload(home)
         except Exception:
             pass
         # v5.10.286: the rows are published again (the Wide card shelf opens on big cards)
@@ -329,9 +392,7 @@ def apply_pending_scale():
                 and not xbmc.getCondVisibility('System.HasActiveModalDialog')
                 and not xbmc.getCondVisibility('Player.HasVideo + String.IsEmpty(Window(Home).Property(dexhub.trailer.active))')):
             home.clearProperty('dhs.mode.reload')
-            import time as _time
-            home.setProperty('dhs.scale.reload_at', str(_time.time()))
-            xbmc.executebuiltin('ReloadSkin()')
+            _reload(home)
             return True
         return False
     if mode_reload_due(home) and profile_scope.is_current():
@@ -353,8 +414,7 @@ def apply_pending_scale():
                 return False
             skin_strings(home.getProperty('dhs.home.layout'), home.getProperty('dhs.home.nav'))
             home.setProperty('dhs.mode.reloaded', want)
-            home.setProperty('dhs.scale.reload_at', str(_time.time()))
-            xbmc.executebuiltin('ReloadSkin()')
+            _reload(home)
             return True
     if not loaded or desired == loaded or not profile_scope.is_current():
         return False

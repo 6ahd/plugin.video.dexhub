@@ -1587,7 +1587,8 @@ def open_editor(select='', row_key=''):
     ``row_key`` on the row the viewer was on there (v5.10.577: new rows go above it)."""
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
-    window = BarEditor('dexhub_bars.xml', path, 'Default', '1080i', addon_path=path, select=select, row_key=row_key)
+    from . import ui_size
+    window = BarEditor(ui_size.look('dexhub_bars.xml'), path, 'Default', '1080i', addon_path=path, select=select, row_key=row_key)
     try:
         window.doModal()
         window.flush_styles()
