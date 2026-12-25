@@ -15,6 +15,7 @@ import threading
 
 import xbmc
 import xbmcgui
+from .rtl_lists import RtlWindow
 
 SEEN, KNOWN, MOVIES, TV, DIRECTED, TIMELINE = 300, 301, 302, 303, 304, 305
 SOON = 306                          # v5.10.662: Coming soon (after Seen in)
@@ -166,7 +167,7 @@ def shape(data):
             'years': (years[0], years[-1]) if years else None, 'backdrop': backdrop}
 
 
-class PersonWindow(xbmcgui.WindowXMLDialog):
+class PersonWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(PersonWindow, self).__init__(*args)
         self.app = kwargs.get('app')

@@ -20,6 +20,7 @@ import threading
 
 import xbmc
 import xbmcgui
+from .rtl_lists import RtlWindow
 
 from .. import watch_sources as W
 
@@ -56,7 +57,7 @@ def _age(seconds):
     return _t('قُرئت قبل %d س', 'Refreshed %d h ago') % (minutes // 60)
 
 
-class Page(xbmcgui.WindowXMLDialog):
+class Page(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(Page, self).__init__(*args)
         self.col = 0
@@ -195,7 +196,7 @@ class Page(xbmcgui.WindowXMLDialog):
 
     # ------------------------------------------------------------ keys
     def onAction(self, action):
-        aid = action.getId()
+        aid = self.way(action.getId())
         if self.getFocusId() == SOURCE_LIST and aid in (A_LEFT, A_RIGHT):
             row = self._row()
             last = 2 if row and row['alerts_ok'] else 1
@@ -447,7 +448,7 @@ def pick_yourlist():
 def open_page():
     path = _addon_path()
     from . import ui_size
-    page = Page(ui_size.look('dexhub_watchsources.xml'), path, 'Default', '1080i')
+    page = Page(ui_size.one_size('dexhub_watchsources.xml'), path, 'Default', '1080i')
     try:
         page.doModal()
     finally:

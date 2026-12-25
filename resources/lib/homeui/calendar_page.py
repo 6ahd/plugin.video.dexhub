@@ -22,6 +22,7 @@ import xbmcgui
 
 from .. import calendar_feed as F
 from .. import lazy_tb as traceback
+from .rtl_lists import RtlWindow
 
 VIEWS = {101: 'week', 102: 'list', 103: 'month'}
 KINDS = {121: 'all', 122: 'ep', 123: 'movie'}
@@ -75,7 +76,7 @@ def is_out(ev, now=None):
     return not ev.get('time') or ev['time'] <= now.strftime('%H:%M')
 
 
-class CalendarWindow(xbmcgui.WindowXMLDialog):
+class CalendarWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(CalendarWindow, self).__init__(*args)
         self.app = kwargs.get('app')
@@ -339,7 +340,7 @@ class CalendarWindow(xbmcgui.WindowXMLDialog):
                 self.kind = KINDS[focus]
                 self._show_view(self.view, focus=False)
             elif focus == DAYS and aid in (A_LEFT, A_RIGHT):
-                self._days_moved(aid)
+                self._days_moved(self.way(aid))
             elif focus == GRID:
                 pos = self.getControl(GRID).getSelectedPosition()
                 if 0 <= pos < len(self._grid):

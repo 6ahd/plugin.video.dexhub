@@ -14,7 +14,8 @@ here and in serve.row:
     row shorter than the screen to the right, so it ends at the right edge
 
 The direction: Skin.String(dh.direction) '' (Dex Hub's language), 'rtl' or
-'ltr' (Control Centre > the look), with Dex Hub TV's look only."""
+'ltr' (Control Centre > the look), in every Home mode (v5.10.678; it was
+Dex Hub TV's look only)."""
 import threading
 import time
 
@@ -40,12 +41,13 @@ WIDTHS = {
 }
 
 
+BAR_TABS = tuple(range(9010, 9076))     # the bar's sections (DhOrdTop_*, HzTab_*)
+
+
 def active():
     """skin.dexhub drawn right to left (the skin's dhs_rtl)."""
     try:
         if xbmc.getSkinDir() != 'skin.dexhub':
-            return False
-        if (xbmc.getInfoLabel('Skin.String(dh.tvlook)') or '').strip().lower() == 'off':
             return False
         way = (xbmc.getInfoLabel('Skin.String(dh.direction)') or '').strip().lower()
         if way in ('rtl', 'ltr'):
@@ -55,8 +57,37 @@ def active():
         return False
 
 
+TITLE_ROWS = (8200, 8300, 8380, 8390, 8400, 8450, 8460, 8500, 8600, 8700)
+TITLE_RATINGS = 8395      # a grid of four, its places filled right to left (homeui/ratings._slots)      # the title page's (tools/rtl_kodi.py)
+TITLE_PAGE = 12003
+
+
+def mirrored(items):
+    """A title page row's items: last first, right to left (v5.10.678)."""
+    return list(reversed(items)) if active() else items
+
+
+def mirror_index(index, count):
+    return max(0, count - 1 - index) if count and active() else index
+
+
 def count_prop(tab, row_id):
     return 'dhs.rtl.n.%s.%s' % (tab, row_id)
+
+
+# v5.10.678: with the trailer in the card (dhs.trailer.mode 'card') the skin draws these as posters
+# (DhStyle_* + !dhs_cardmode); their own widths put the row off the screen
+CARD_AS_POSTER = ('tvcard', 'tile', 'pill', 'poster_large', 'circle')
+
+
+def drawn(shape):
+    """The shape the skin draws for a row's saved shape."""
+    shape = shape or 'poster'
+    if shape in CARD_AS_POSTER and C.prop('dhs.trailer.mode') == 'card':
+        return 'poster'
+    if shape == 'tvcard' and (xbmc.getInfoLabel('Skin.String(dh.tvlook)') or '').strip().lower() == 'off':
+        return 'tile'           # the same card, 336 px without Dex Hub TV's look
+    return shape
 
 
 def widths(shape):
@@ -142,6 +173,10 @@ class RtlRows(threading.Thread):
         self.ghosts = {}        # list id -> what its card off the left edge shows (art, mask, x)
         self.cur = {}           # list id -> its selected item when last looked at
         self.fpos = {}          # list id -> its fixedlist focus slot
+        self._title_end = {}    # ... and whether the viewer left it at its far end
+        self._title = {}        # the title page's list id -> what was placed there
+        self._strips = set()    # the strips put at their first item since the Home was built
+        self._bar_first = False # the cursor's first place in the bar was looked at
 
     def stop(self):
         self._halt.set()
@@ -165,6 +200,8 @@ class RtlRows(threading.Thread):
                 break
 
     def forget(self):
+        self._bar_first = False
+        self._strips.clear()
         self.clear_ghosts()
         self.cur.clear()
         self.fpos.clear()
@@ -287,8 +324,81 @@ class RtlRows(threading.Thread):
         xbmc.executebuiltin('ReloadSkin()')
         return True
 
+    @staticmethod
+    def _skin_here():
+        """As _skin_stays, with a dialog open (the title page is one)."""
+        try:
+            from . import switch
+            return C.skin_active() and not switch.changing()
+        except Exception:
+            return False
+
+    def title_page(self):
+        """v5.10.678: the title page's rows begin at their first item, the last of the list. True while it is open."""
+        if not xbmc.getCondVisibility('Window.IsVisible(movieinformation)'):
+            self._title.clear()
+            self._title_end.clear()
+            return False
+        try:
+            asked = float(C.prop('dhs.scale.reload_at') or 0)
+        except ValueError:
+            asked = 0.0
+        if time.monotonic() - self._bar_reload < 6.0 or time.time() - asked < 8.0 or not self._skin_here():
+            return False            # the skin is loading again: its controls are not to be touched
+        if not active():
+            return False
+        info = xbmc.getInfoLabel
+        rows = TITLE_ROWS + (TITLE_RATINGS,)
+        labels = ['Container(%d).NumItems' % cid for cid in rows]
+        page, window = C.prop('dhs.tp.id'), None
+        for cid, label in zip(rows, labels):
+            try:
+                n = int(info(label) or 0)
+            except ValueError:
+                n = 0
+            if n < 2:
+                if not n:
+                    self._title.pop(cid, None)
+                continue
+            season = info('Container(8300).ListItem.Property(season)') if cid == 8300 else ''
+            owner = info('Container(%d).ListItem.Property(dhs.tp.owner)' % cid)
+            now, was = (page, owner, season, n), self._title.get(cid)
+            at_end = info('Container(%d).CurrentItem' % cid) == '1'
+            if xbmc.getCondVisibility('Control.HasFocus(%d)' % cid):
+                if cid == TITLE_RATINGS and not info('Container(%d).ListItem.Label' % cid):
+                    cur = int(info('Container(%d).CurrentItem' % cid) or 0)     # an empty place: on to the line's last card
+                    while 0 < cur < n and not info('Container(%d).ListItemAbsolute(%d).Label' % (cid, cur - 1)):
+                        cur += 1
+                    xbmcgui.Window(TITLE_PAGE).getControl(cid).selectItem(max(0, cur - 1))
+                self._title_end[cid] = at_end       # the viewer's own place in it
+                if was and was[:3] == now[:3]:
+                    self._title[cid] = now
+                    continue            # the same row read again under the cursor: it stays where the viewer is
+            # a row read again starts at its first item, the far end here: placed again, unless the viewer left it there
+            if now == was and (not at_end or self._title_end.get(cid)):
+                continue
+            if now != was:
+                self._title_end.pop(cid, None)
+            self._title[cid] = now
+            at = n - 1
+            if cid == TITLE_RATINGS:
+                at = min(n, 4) - 1
+            if cid == 8200:
+                try:
+                    at = int(C.prop('dhs.tp.season_idx') or at)
+                except ValueError:
+                    pass
+            try:
+                window = window or xbmcgui.Window(TITLE_PAGE)
+                window.getControl(cid).selectItem(min(max(0, at), n - 1))
+            except Exception as exc:
+                C.log('right to left title row %d: %s' % (cid, exc), xbmc.LOGDEBUG)
+        return True
+
     def tick(self, only_focused=False):
         """True while it has work: the Home shown right to left."""
+        if self.title_page():
+            return True
         if guistate.active() != guistate.HOME:
             return False
         if self.bar_order() or time.monotonic() - self._bar_reload < 6.0:
@@ -310,8 +420,6 @@ class RtlRows(threading.Thread):
                 self.restore()
             return False
         tab = C.prop('dhs.tab') or 'all'
-        if tab not in C.TABS:
-            return True
         # another layout or card size: each row back to its own place, read again
         shape_key = (C.prop('dhs.home.layout'), C.prop('dhs.home.poster_scale'))
         if shape_key != self.shape_key:
@@ -325,21 +433,37 @@ class RtlRows(threading.Thread):
             focus = int(info('System.CurrentControlId') or 0)
         except ValueError:
             focus = 0
+        # v5.10.678: a Home just built gives the cursor to the first button it finds in the bar, which is its
+        # last section now: it goes to the Home's own, once
+        if not self._bar_first:
+            self._bar_first = True
+            if tab == 'all' and focus in BAR_TABS and focus not in (9010, 9020):
+                for home in (9010, 9020):
+                    if xbmc.getCondVisibility('Control.IsVisible(%d)' % home):
+                        xbmc.executebuiltin('SetFocus(%d)' % home)
+                        break
         # the spotlight's buttons (Play, More info, Trailer) are right to left too: Play is the last
-        spot_buttons = 4010
-        if focus != spot_buttons:
+        # and so are the servers' and the add-ons' strips and rows
+        for strip in (4010, 4900, 4901, 5101, 5102, 9001):
+            if focus == strip and strip in self._strips:
+                continue                # the viewer's own place in it
             try:
-                n = int(info('Container(%d).NumItems' % spot_buttons) or 0)
+                n = int(info('Container(%d).NumItems' % strip) or 0)
             except ValueError:
                 n = 0
-            if n > 1 and info('Container(%d).CurrentItem' % spot_buttons) == '1':
-                try:
-                    window.getControl(spot_buttons).selectItem(n - 1)
-                except Exception:
-                    pass
+            if n > 1:
+                if info('Container(%d).CurrentItem' % strip) == '1':
+                    try:
+                        window.getControl(strip).selectItem(n - 1)
+                    except Exception:
+                        pass
+                self._strips.add(strip)
+        if tab not in C.TABS:
+            return True
         # v5.10.652: skin.dexhub's Home rows are fixedlists (DHROWFIXED1): the skin
         # places them; here only their first title is selected
         fixed = C.prop('dhs.rows.fixed') == '1'
+        horizon = C.prop('dhs.home.layout') == 'horizon'
         for slot in range(1, C.ROWS + 1):
             if only_focused and layout.row_list(slot, tab) != focus:
                 continue
@@ -361,7 +485,7 @@ class RtlRows(threading.Thread):
                 self.base[cid] = (ctrl.getX(), ctrl.getY(), ctrl.getWidth())
             x, y, width = self.base[cid]
             count = int(n)
-            shape = C.prop('dhs.%s.%d.shape' % (tab, slot)) or 'poster'
+            shape = drawn(C.prop('dhs.%s.%d.shape' % (tab, slot)))
             if fixed:
                 # v5.10.652: a fixedlist (DHROWFIXED1): its focus slot ends at the right
                 # margin; the slot is Kodi's own (Container.Position while the first
@@ -375,6 +499,8 @@ class RtlRows(threading.Thread):
                     self.fpos[cid] = pos_now
                 card, grown = widths(shape)
                 slot = self.fpos.get(cid)
+                if horizon:
+                    slot = None         # Horizon's rows are built in place (tools/rtl_modes.py): only the title is chosen
                 want = int(x) if slot is None else FIXED_RIGHT - (slot * card + (grown if cid == focus else card))
                 # at the row's far (left) end the focus walks on past its slot
                 # (startmovement): the row comes right so the focused card, the

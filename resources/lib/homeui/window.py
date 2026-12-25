@@ -35,6 +35,7 @@ import xbmcaddon
 import xbmcgui
 
 from . import rows as R
+from .rtl_lists import RtlWindow
 
 NAV, HERO_BTNS, DOTS, HERO_PROGRESS, SINK, NP = 90, 200, 210, 220, 9990, 95
 NAV_ICONS = 91   # Search and Menu as icon tabs, right of the text tabs (v5.10.103)
@@ -221,7 +222,7 @@ def plot_in_other_language(text, language):
     foreign = sum(1 for ch in letters if pattern.match(ch))
     return bool(letters) and foreign * 2 > len(letters)
 
-class _BaseWindow(xbmcgui.WindowXML):
+class _BaseWindow(RtlWindow, xbmcgui.WindowXML):
     """Hero, trailer, immersive view and activation handling shared by both pages."""
     mode = ''           # v5.10.209: the Home sets its own (home, servers, library...)
 
@@ -338,6 +339,9 @@ class _BaseWindow(xbmcgui.WindowXML):
             return xbmcgui.getCurrentWindowDialogId() not in (9999, 0)
         except Exception:
             return False
+
+    def _rtl_gone(self):
+        return _SKIN['unloading'] or self._ctrls_gen != _SKIN['gen'] or getattr(self, '_stale', False)
 
     def focus_id(self):
         try:
@@ -6556,7 +6560,7 @@ class BrowseWindow(_BaseWindow):
         self.open_path(tile)
 
     def onAction(self, action):
-        aid = action.getId()
+        aid = self.way(action.getId())
         if aid in A_IGNORE:
             return
         if self._back_bounce(aid):
@@ -6798,7 +6802,7 @@ class GridWindow(_BaseWindow):
         self.prop('dh.kenburns', '1' if self.s.flag('homeui_kenburns', True) else '')
         self.prop('dh.page.title', self.title)
         self.prop('dh.sheet.title', self.tr('ترتيب وفلترة'))
-        self.prop('dh.sheet.hint', self.tr('يمين أو رجوع: العودة للعناوين'))
+        self.prop('dh.sheet.hint', self.tr('يسار أو رجوع: العودة للعناوين') if self.rtl_on else self.tr('يمين أو رجوع: العودة للعناوين'))
         self.prop('dh.brand.fanart', os.path.join(self.app.addon_path, 'resources', 'media', 'fanart.jpg'))
         self._setup_filters()
         if self.page_hero:
@@ -7664,7 +7668,7 @@ class GridWindow(_BaseWindow):
         self.open_path(tile)
 
     def onAction(self, action):
-        aid = action.getId()
+        aid = self.way(action.getId())
         if aid in A_IGNORE:
             return
         if self._back_bounce(aid):

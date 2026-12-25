@@ -308,7 +308,7 @@
 					<onright>300</onright>
 					<onup>100</onup>
 					<ondown>200</ondown>
-					<scrolltime tween="cubic" easing="out">180</scrolltime>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
 					<itemlayout width="300" height="66">
 						<control type="image">
 							<left>0</left>
@@ -668,7 +668,7 @@
 					<onright>300</onright>
 					<onup>700</onup>
 					<ondown>300</ondown>
-					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<scrolltime tween="cubic" easing="out">320</scrolltime>
 					<preloaditems>2</preloaditems>
 					<itemlayout width="343" height="272">
 						<control type="group">
@@ -1154,7 +1154,7 @@
 					<onright>400</onright>
 					<onup>500</onup>
 					<ondown>400</ondown>
-					<scrolltime tween="cubic" easing="out">220</scrolltime>
+					<scrolltime tween="cubic" easing="out">320</scrolltime>
 					<itemlayout width="1389" height="288">
 						<control type="label">
 							<left>24</left>

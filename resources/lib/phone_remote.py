@@ -51,7 +51,7 @@ import xbmcvfs
 PORTS = range(8770, 8780)
 KEYS = {'up': 'Action(Up)', 'down': 'Action(Down)', 'left': 'Action(Left)', 'right': 'Action(Right)',
         'select': 'Action(Select)', 'back': 'Action(Back)', 'home': 'ActivateWindow(Home)',
-        'menu': 'Action(ContextMenu)', 'info': 'Action(Info)', 'osd': 'Action(ShowOSD)',
+        'menu': 'Action(ContextMenu)', 'info': 'Action(Info)', 'osd': 'Action(OSD)',
         'playpause': 'Action(PlayPause)', 'stop': 'Action(Stop)', 'rew': 'Action(StepBack)',
         'ff': 'Action(StepForward)', 'volup': 'Action(VolumeUp)', 'voldown': 'Action(VolumeDown)',
         'mute': 'Action(Mute)', 'subminus': 'Action(SubtitleDelayMinus)', 'subplus': 'Action(SubtitleDelayPlus)',

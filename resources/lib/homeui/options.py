@@ -13,6 +13,7 @@ window cannot open (a skin without the file), Kodi's own dialog is used.
 import xbmc
 import xbmcaddon
 import xbmcgui
+from .rtl_lists import RtlWindow
 
 ADDON_ID = 'plugin.video.dexhub'
 LIST = 100
@@ -20,7 +21,7 @@ A_BACK = {9, 10, 92, 216, 247, 257, 275, 61448, 61467}
 A_CONTEXT = {117, 101}
 
 
-class OptionsDialog(xbmcgui.WindowXMLDialog):
+class OptionsDialog(RtlWindow, xbmcgui.WindowXMLDialog):
     def __new__(cls, xml_file, addon_path, skin='Default', res='1080i', **kwargs):
         # Keep title/options out of Kodi's native XML constructor parser.
         return super(OptionsDialog, cls).__new__(cls, xml_file, addon_path, skin, res)

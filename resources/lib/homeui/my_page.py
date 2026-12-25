@@ -29,7 +29,8 @@ import xbmcgui
 
 from .. import lazy_tb as traceback
 from .. import my_feed as F
-from .sport_page import take_focus
+from .sport_page import stay_in_view, take_focus
+from .rtl_lists import RtlWindow
 
 A_LEFT, A_RIGHT, A_UP, A_DOWN = 1, 2, 3, 4
 A_CONTEXT, A_MENU = 117, 163
@@ -109,7 +110,7 @@ def _save_up(rows):
         pass
 
 
-class MyWindow(xbmcgui.WindowXMLDialog):
+class MyWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(MyWindow, self).__init__(*args)
         self.app = kwargs.get('app')
@@ -511,6 +512,8 @@ class MyWindow(xbmcgui.WindowXMLDialog):
             self._describe(406)
         elif lost:
             take_focus(self, 451)
+        elif rows and not self._closing:
+            stay_in_view(self)
         if not F.linked():
             # no Trakt: the counts and the month come from the others
             self._fill_lists()
@@ -555,6 +558,8 @@ class MyWindow(xbmcgui.WindowXMLDialog):
                 control.addItems(items)
                 self.setProperty('my.s%d.off' % n, '' if items else '1')
             self._wire()
+        if not self._closing:
+            stay_in_view(self)
 
     def _count(self, key):
         return sum(1 for r in self.up_all if key == 'all' or key in (r.get('srcs') or ()))

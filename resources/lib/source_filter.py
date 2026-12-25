@@ -27,6 +27,7 @@ import xbmcgui
 import xbmcvfs
 
 from .bar_sections import _t
+from .homeui.rtl_lists import RtlWindow
 
 GROUPS = ('ok', 'tier', 'res', 'pic', 'rel', 'aud', 'size', 'rate', 'type', 'addon', 'sort')
 FILTERS = GROUPS[:-1]
@@ -382,7 +383,7 @@ def remember(chosen):
 
 # ------------------------------------------------------------ the panel
 
-class FilterWindow(xbmcgui.WindowXMLDialog):
+class FilterWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(FilterWindow, self).__init__(*args)
         self.model = Model(kwargs.get('rows') or [], kwargs.get('minutes') or 0, kwargs.get('chosen'),
@@ -522,7 +523,7 @@ class FilterWindow(xbmcgui.WindowXMLDialog):
         self.setProperty('sf.of', _t('من %d مصدر', 'of %d sources') % everything if filtered else _t('مصدر', 'sources'))
         # the line under the title names what is on; each section's heading names its own
         self.setProperty('sf.hint', summary(model.chosen, model.names) if filtered
-                         else _t('رتّب مصادرك · يمين يقفل', 'Refine your streams · Right closes'))
+                         else self.side(_t('رتّب مصادرك · يمين يقفل', 'Refine your streams · Right closes')))
         self.setProperty('sf.on', '1' if filtered else '')
         for _cid, groups, _columns in PANELS:
             groups = groups if isinstance(groups, tuple) else (groups,)
@@ -543,8 +544,11 @@ class FilterWindow(xbmcgui.WindowXMLDialog):
             width = int(round(room * counts.get(key, 0) / float(total or 1)))
             try:
                 control = self.getControl(MIX + index)
-                control.setPosition(left, MIX_TOP)
-                control.setWidth(max(0, width))
+                if self.rtl_on:         # v5.10.678
+                    self.bar((MIX, MIX + index), max(0, width), left - MIX_LEFT)
+                else:
+                    control.setPosition(left, MIX_TOP)
+                    control.setWidth(max(0, width))
                 control.setVisible(width > 0)
             except Exception:
                 return
@@ -626,7 +630,8 @@ def run(rows, minutes, chosen, sort, sorts, keep, on_change=None, edge=False, an
             skin_file = 'dexhub_filter_aura.xml'
     except Exception:
         pass
-    window = FilterWindow(skin_file, path, 'Default', '1080i', rows=rows, minutes=minutes,
+    from .homeui.ui_size import rtl      # v5.10.678
+    window = FilterWindow(rtl(skin_file), path, 'Default', '1080i', rows=rows, minutes=minutes,
                           chosen=chosen, sort=sort, sorts=sorts, keep=keep, on_change=on_change, anime=anime)
     try:
         window.doModal()

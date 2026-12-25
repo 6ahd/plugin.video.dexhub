@@ -196,4 +196,27 @@ class InterfaceRegressions(unittest.TestCase):
         labels=functions('player_controls.py',['label'],text=lambda ar,en:en,FORMAT_VALUES={})
         self.assertEqual(labels.label('30'),'30 s')
 
+    def test_mirrored_window_leaves_its_class_alone(self):
+        """Kodi 22 RC2 on LibreELEC refuses any change to a window's class (5.10.678: every page failed to load there)."""
+        class Locked(type):
+            def __setattr__(cls, name, value):
+                raise AttributeError('cannot modify read-only attribute')
+        Window = Locked('Window', (), {'__new__': lambda cls, *a, **k: object.__new__(cls)})
+        with patch.dict(sys.modules, {'xbmc': NS(log=Mock(), LOGDEBUG=0, LOGWARNING=1), 'xbmcgui': NS(WindowXMLDialog=Window)}):
+            spec = importlib.util.spec_from_file_location('_dexqa.rtl_lists', LIB / 'homeui/rtl_lists.py')
+            m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        for on in (True, False):
+            m.mirrored = lambda name: on
+            seen = []
+
+            class Page(m.RtlWindow, Window):
+                def _rtl_settle(self):
+                    seen.append('settle')
+
+                def onAction(self, action):
+                    seen.append(action)
+            page = Page('x_rtl.xml')
+            page.onAction(7)
+            self.assertEqual(seen, ['settle', 7] if on else [7])
+
 if __name__ == '__main__': unittest.main()

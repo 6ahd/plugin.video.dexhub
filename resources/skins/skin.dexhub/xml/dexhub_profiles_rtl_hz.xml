@@ -32,7 +32,7 @@
 				<orientation>horizontal</orientation>
 				<onup>noop</onup>
 				<ondown>noop</ondown>
-				<scrolltime tween="cubic" easing="out">220</scrolltime>
+				<scrolltime tween="cubic" easing="out">260</scrolltime>
 				<itemlayout width="300" height="360">
 					<control type="image">
 						<left>70</left><top>40</top><width>160</width><height>160</height>

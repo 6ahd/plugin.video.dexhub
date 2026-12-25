@@ -308,7 +308,7 @@
 					<onleft>300</onleft>
 					<onup>100</onup>
 					<ondown>200</ondown>
-					<scrolltime tween="cubic" easing="out">180</scrolltime>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
 					<itemlayout width="300" height="66">
 						<control type="image">
 							<left>0</left>
@@ -668,10 +668,10 @@
 					<onleft>300</onleft>
 					<onup>700</onup>
 					<ondown>300</ondown>
-					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<scrolltime tween="cubic" easing="out">320</scrolltime>
 					<preloaditems>2</preloaditems>
 					<itemlayout width="343" height="272">
-						<control type="group">
+						<control type="group"><left>0</left><top>0</top><width>343</width><height>272</height><visible>!String.IsEqual(ListItem.Property(dh.pad),1)</visible><control type="group">
 							<left>14</left>
 							<top>8</top>
 							<width>321</width>
@@ -819,9 +819,9 @@
 								<visible>!String.IsEmpty(ListItem.Property(added))</visible>
 							</control>
 						</control>
-					</itemlayout>
+					</control></itemlayout>
 					<focusedlayout width="343" height="272">
-						<control type="group">
+						<control type="group"><left>0</left><top>0</top><width>343</width><height>272</height><visible>!String.IsEqual(ListItem.Property(dh.pad),1)</visible><control type="group">
 							<left>14</left>
 							<top>8</top>
 							<width>321</width>
@@ -979,7 +979,7 @@
 								<visible>Control.HasFocus(300)</visible>
 							</control>
 						</control>
-					</focusedlayout>
+					</control></focusedlayout>
 				</control>
 				<control type="label">
 					<left>-1421</left>
@@ -1154,7 +1154,7 @@
 					<onleft>400</onleft>
 					<onup>500</onup>
 					<ondown>400</ondown>
-					<scrolltime tween="cubic" easing="out">220</scrolltime>
+					<scrolltime tween="cubic" easing="out">320</scrolltime>
 					<itemlayout width="1389" height="288">
 						<control type="label">
 							<left>496</left>

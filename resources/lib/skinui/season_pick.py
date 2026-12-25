@@ -23,8 +23,10 @@ def run(params=None):
         count = 0
     if count <= 0:
         return None
+    from .rtl_rows import mirrored
     items, art = [], False
-    for i in range(count):
+    order = mirrored(list(range(count)))        # right to left the row runs last season first
+    for i in order:
         label = xbmc.getInfoLabel('Container(%d).ListItemAbsolute(%d).Label' % (LIST, i))
         poster = (xbmc.getInfoLabel('Container(%d).ListItemAbsolute(%d).Art(poster)' % (LIST, i))
                   or xbmc.getInfoLabel('Container(%d).ListItemAbsolute(%d).Art(thumb)' % (LIST, i)))
@@ -37,9 +39,10 @@ def run(params=None):
         current = max(0, int(xbmc.getInfoLabel('Container(%d).CurrentItem' % LIST) or 1) - 1)
     except ValueError:
         current = 0
-    pick = xbmcgui.Dialog().select(_tr('كل المواسم'), items, preselect=current, useDetails=art)
+    pick = xbmcgui.Dialog().select(_tr('كل المواسم'), items, preselect=order.index(current) if current in order else 0, useDetails=art)
     if pick is None or pick < 0:
         return None
+    pick = order[pick]
     if pick == current:
         # v5.10.414: the season the cursor is on: its episodes (it moved the
         # focus onto the same season again)

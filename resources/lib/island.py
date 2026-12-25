@@ -25,9 +25,11 @@ from urllib.parse import urlencode
 
 import xbmc
 import xbmcgui
+from .homeui.rtl_lists import RtlWindow
 
 RESUME_SECONDS = 15 * 60
 TOAST_SECONDS = 7.0
+MATCH_PARTS = ('headline', 'league', 'home', 'away', 'homelogo', 'awaylogo', 'homescore', 'awayscore', 'minute')
 LIST, BUTTONS = 300, 100
 # v5.10.235: bumped by whatever changes what the notices are made of (in any
 # interpreter); the service's every-second refresh reads this one property
@@ -361,6 +363,10 @@ def refresh(force=False):
         home.setProperty('dhs.island.toast.poster', item.get('poster') or '')
         # v5.10.234: skin.dexhub 3.28.9 draws the title's backdrop behind the banner
         home.setProperty('dhs.island.toast.fanart', item.get('fanart') or '')
+        # skin.dexhub 3.28.278: a game's notice has both badges and the score (the app's match card)
+        game = item.get('match') or {}
+        for name in MATCH_PARTS:
+            home.setProperty('dhs.island.toast.' + name, str(game.get(name) or ''))
         until = now + TOAST_SECONDS
         home.setProperty('dhs.island.toast.until', '%.1f' % until)
         home.setProperty('dhs.island.toast', '1')
@@ -371,7 +377,7 @@ def refresh(force=False):
 
 
 # ------------------------------------------------------------------ the inbox
-class Inbox(xbmcgui.WindowXMLDialog):
+class Inbox(RtlWindow, xbmcgui.WindowXMLDialog):
     """v5.10.473 (dexhub_inbox.xml by tools/s471/make_inbox.py): the notices
     in four tabs, and a fifth, Settings, with a switch for each kind of alert."""
 
@@ -542,7 +548,8 @@ def inbox(settings=False):
     _home().clearProperty('dhs.island.toast')
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
-    window = Inbox('dexhub_inbox.xml', path, 'Default', '1080i', items=items, extra=playing, settings=settings)
+    from .homeui import ui_size
+    window = Inbox(ui_size.one_size('dexhub_inbox.xml'), path, 'Default', '1080i', items=items, extra=playing, settings=settings)
     window.doModal()
     chosen = window.chosen
     del window

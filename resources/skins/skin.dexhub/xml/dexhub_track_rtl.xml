@@ -60,7 +60,7 @@
 				<ondown>200</ondown>
 				<scrolltime>0</scrolltime>
 				<itemlayout width="286" height="84">
-					<control type="image">
+					<control type="group"><left>0</left><top>0</top><width>286</width><height>84</height><visible>!String.IsEqual(ListItem.Property(dh.pad),1)</visible><control type="image">
 						<left>12</left><top>0</top><width>274</width><height>72</height>
 						<texture border="16" colordiffuse="12FFFFFF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/track/round.png</texture>
 						<visible>String.IsEmpty(ListItem.Property(on))</visible>
@@ -84,9 +84,9 @@
 						<texture colordiffuse="FFFFFFFF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/track/check.png</texture>
 						<visible>!String.IsEmpty(ListItem.Property(on))</visible>
 					</control>
-				</itemlayout>
+				</control></itemlayout>
 				<focusedlayout width="286" height="84">
-					<control type="image">
+					<control type="group"><left>0</left><top>0</top><width>286</width><height>84</height><visible>!String.IsEqual(ListItem.Property(dh.pad),1)</visible><control type="image">
 						<left>12</left><top>0</top><width>274</width><height>72</height>
 						<texture border="16" colordiffuse="FFF3F5F9">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/track/round.png</texture>
 						<visible>Control.HasFocus(100)</visible>
@@ -133,7 +133,7 @@
 						<texture colordiffuse="FFFFFFFF">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/track/check.png</texture>
 						<visible>!String.IsEmpty(ListItem.Property(on)) + !Control.HasFocus(100)</visible>
 					</control>
-				</focusedlayout>
+				</control></focusedlayout>
 			</control>
 
 			<control type="label">
@@ -222,7 +222,7 @@
 				<ondown>noop</ondown>
 				<onright>noop</onright>
 				<onleft>noop</onleft>
-				<scrolltime tween="cubic" easing="out">160</scrolltime>
+				<scrolltime tween="cubic" easing="out">200</scrolltime>
 				<itemlayout width="600" height="60">
 					<control type="image">
 						<left>556</left><top>16</top><width>28</width><height>28</height>

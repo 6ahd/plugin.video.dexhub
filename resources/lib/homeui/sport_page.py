@@ -22,6 +22,7 @@ import xbmcgui
 
 from .. import sport_feed as F
 from .. import lazy_tb as traceback
+from .rtl_lists import RtlWindow
 
 VIEWS = {101: 'today', 102: 'mine', 103: 'tables', 104: 'follow'}
 DAYS, LEAGUES, GAMES, TABLE, TEAMS = 110, 120, 130, 400, 500
@@ -79,7 +80,19 @@ def take_focus(window, target):
             return
 
 
-class SportWindow(xbmcgui.WindowXMLDialog):
+def stay_in_view(window, frames=3):
+    """A section came in above the cursor's: Kodi's list of sections keeps its place, and the row the
+    cursor is on slides off the screen. The cursor put again where it is scrolls the page to it."""
+    try:
+        xbmc.sleep(20 * frames)             # its group shows first
+        cid = window.getFocusId()
+        if cid:
+            window.setFocusId(cid)
+    except Exception:
+        pass                                # no focus yet, or the page is closing
+
+
+class SportWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(SportWindow, self).__init__(*args)
         self.app = kwargs.get('app')

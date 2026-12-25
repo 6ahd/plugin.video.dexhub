@@ -27,6 +27,7 @@ from .. import dexworld as D
 from .. import lazy_tb as traceback
 from .discover_page import A_BACK, A_LEFT, A_RIGHT, A_UP, A_DOWN, A_CONTEXT, A_MENU, A_PLAY, _item
 from .sport_page import take_focus
+from .rtl_lists import RtlWindow
 
 SLOTS = 28
 CHIPS = 120
@@ -53,7 +54,7 @@ def _title_row(entry):
             'rating': entry.get('rating') or '', 'rank': entry.get('rank')}
 
 
-class DexWorldWindow(xbmcgui.WindowXMLDialog):
+class DexWorldWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(DexWorldWindow, self).__init__(*args)
         self.app = kwargs.get('app')

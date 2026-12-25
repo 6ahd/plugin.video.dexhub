@@ -5,7 +5,7 @@
 	<animation effect="fade" start="0" end="100" time="240">WindowOpen</animation>
 	<animation effect="fade" start="100" end="0" time="180">WindowClose</animation>
 	<backgroundcolor>FF08080A</backgroundcolor>
-	<controls><!--DHUNDER1--><control type="group"><animation effect="slide" start="0,0" end="0,112" time="260" tween="cubic" easing="out" condition="!String.IsEmpty(Window(Home).Property(dhs.under))">Conditional</animation>
+	<controls><control type="group"><animation effect="slide" start="0,0" end="0,112" time="260" tween="cubic" easing="out" condition="!String.IsEmpty(Window(Home).Property(dhs.under))">Conditional</animation>
 		<control type="image">
 			<left>0</left>
 			<top>0</top>
@@ -27,7 +27,7 @@
 			<left>128</left>
 			<top>0</top>
 			<animation effect="slide" start="0,0" end="488,0" time="220" tween="cubic" easing="out" condition="!String.IsEmpty(Window.Property(g.panel))">Conditional</animation>
-			<!--DHUNDERSOFT--><control type="image"><left>0</left><top>0</top><width>1600</width><height>250</height><texture flipy="true" colordiffuse="$INFO[Window(Home).Property(dhs.underbg)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/dh_fade_bottom.png</texture><animation effect="fade" start="0" end="100" time="0">Visible</animation><animation effect="fade" start="100" end="0" time="260">Hidden</animation><visible>!String.IsEmpty(Window(Home).Property(dhs.under))</visible></control><control type="group" id="810">
+			<control type="image"><left>0</left><top>0</top><width>1600</width><height>250</height><texture flipy="true" colordiffuse="$INFO[Window(Home).Property(dhs.underbg)]">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/homeui/dh_fade_bottom.png</texture><animation effect="fade" start="0" end="100" time="0">Visible</animation><animation effect="fade" start="100" end="0" time="260">Hidden</animation><visible>!String.IsEmpty(Window(Home).Property(dhs.under))</visible></control><control type="group" id="810">
 				<visible>String.IsEmpty(Window.Property(g.vod))</visible>
 				<animation effect="fade" start="100" end="0" time="160" condition="!String.IsEmpty(Window.Property(g.full))">Conditional</animation>
 				<control type="image">
@@ -4972,7 +4972,7 @@
 					<width>1752</width>
 					<height>696</height>
 					<orientation>vertical</orientation>
-					<scrolltime tween="cubic" easing="out">240</scrolltime>
+					<scrolltime tween="cubic" easing="out">320</scrolltime>
 					<preloaditems>2</preloaditems>
 					<onleft>320</onleft>
 					<onright>noop</onright>
@@ -5246,7 +5246,7 @@
 				<onright condition="!String.IsEmpty(Window.Property(g.vod))">450</onright>
 				<onup>310</onup>
 				<ondown>320</ondown>
-				<scrolltime tween="cubic" easing="out">180</scrolltime>
+				<scrolltime tween="cubic" easing="out">200</scrolltime>
 				<itemlayout width="448" height="62">
 					<control type="image">
 						<left>8</left>
@@ -5649,7 +5649,7 @@
 			<onleft>300</onleft>
 			<onup>300</onup>
 			<ondown>300</ondown>
-			<scrolltime tween="cubic" easing="out">180</scrolltime>
+			<scrolltime tween="cubic" easing="out">200</scrolltime>
 			<itemlayout width="104" height="84">
 				<control type="image">
 					<left>0</left>
@@ -5732,5 +5732,5 @@
 				<texture colordiffuse="59FFFFFF" background="true">$INFO[Window.Property(dh.backdrop)]</texture>
 			</control>
 		</control>
-	</control><control type="button" id="9990"><left>-60</left><top>-60</top><width>10</width><height>10</height><label></label><texturefocus></texturefocus><texturenofocus></texturenofocus><onup>noop</onup><ondown>noop</ondown><onleft>noop</onleft><onright>noop</onright></control></controls>
+	</control><control type="button" id="9990"><left>-60</left><top>-60</top><width>10</width><height>10</height><label /><texturefocus /><texturenofocus /><onup>noop</onup><ondown>noop</ondown><onleft>noop</onleft><onright>noop</onright></control></controls>
 </window>

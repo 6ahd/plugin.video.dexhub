@@ -310,7 +310,7 @@
             <control type="list" id="2300">
                 <left>440</left><top>390</top><width>1290</width><height>46</height>
                 <onup>2200</onup><ondown>2000</ondown>
-                <scrolltime tween="sine">80</scrolltime>
+                <scrolltime tween="cubic" easing="out">260</scrolltime>
                 <orientation>Horizontal</orientation>
                 <itemlayout height="46" width="262">
                     <control type="image"><left>0</left><top>0</top><width>250</width><height>42</height><texture border="21" colordiffuse="DE141A26">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/halo/capsule42.png</texture></control>
@@ -376,7 +376,7 @@
             <control type="list" id="2000">
                 <left>440</left><top>452</top><width>1440</width><height>610</height>
                 <onup>2300</onup><ondown>2000</ondown><onleft>2000</onleft><onright>2000</onright>
-                <scrolltime tween="cubic" easing="out">55</scrolltime>
+                <scrolltime tween="cubic" easing="out">320</scrolltime>
                 <orientation>Vertical</orientation>
                 <itemlayout height="236" width="1440" condition="String.IsEqual(Window(Home).Property(dhs.pref.sources_row_style),full)">
                     <!-- v5.10.301: Nuvio's rows: the add-on's own lines, all of them -->
@@ -465,7 +465,7 @@
                 <control type="list" id="2100">
                     <left>20</left><top>190</top><width>320</width><height>780</height>
                     <onup>2100</onup><ondown>2100</ondown><onleft>2100</onleft><onright>2000</onright>
-                    <scrolltime tween="sine">80</scrolltime>
+                    <scrolltime tween="cubic" easing="out">200</scrolltime>
                     <orientation>Vertical</orientation>
                     <itemlayout height="64" width="320">
                         <control type="label">

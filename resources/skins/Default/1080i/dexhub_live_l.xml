@@ -4576,7 +4576,7 @@
 						<width>1432</width>
 						<height>582</height>
 						<orientation>vertical</orientation>
-						<scrolltime tween="cubic" easing="out">240</scrolltime>
+						<scrolltime tween="cubic" easing="out">320</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onleft>320</onleft>
 						<onright>noop</onright>
@@ -4850,7 +4850,7 @@
 					<onright condition="!String.IsEmpty(Window.Property(g.vod))">450</onright>
 					<onup>310</onup>
 					<ondown>320</ondown>
-					<scrolltime tween="cubic" easing="out">180</scrolltime>
+					<scrolltime tween="cubic" easing="out">200</scrolltime>
 					<itemlayout width="368" height="62">
 						<control type="image">
 							<left>8</left>
@@ -5253,7 +5253,7 @@
 				<onleft>300</onleft>
 				<onup>300</onup>
 				<ondown>300</ondown>
-				<scrolltime tween="cubic" easing="out">180</scrolltime>
+				<scrolltime tween="cubic" easing="out">200</scrolltime>
 				<itemlayout width="104" height="84">
 					<control type="image">
 						<left>0</left>

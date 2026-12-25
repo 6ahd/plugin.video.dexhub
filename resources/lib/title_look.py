@@ -8,6 +8,7 @@ it at once, Back closes. The plain list in skinui/actions.title_look stays as th
 """
 import xbmc
 import xbmcgui
+from .homeui.rtl_lists import RtlWindow
 
 from .bar_sections import _t
 
@@ -44,7 +45,7 @@ def apply(key):
         CT.set_skin_string('dh.titletabs', 'on' if key == 'tabs' else '')
 
 
-class LookWindow(xbmcgui.WindowXMLDialog):
+class LookWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(LookWindow, self).__init__(*args)
         self._inited = False
@@ -104,7 +105,8 @@ class LookWindow(xbmcgui.WindowXMLDialog):
 def run():
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
-    window = LookWindow('dexhub_look.xml', path, 'Default', '1080i')
+    from .homeui import ui_size
+    window = LookWindow(ui_size.one_size('dexhub_look.xml'), path, 'Default', '1080i')
     try:
         window.doModal()
     finally:

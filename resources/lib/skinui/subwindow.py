@@ -1723,7 +1723,10 @@ def open_window(params):
     xbmc.executebuiltin('Dialog.Close(1146,true)')
     xbmc.executebuiltin('Dialog.Close(1147,true)')
     addon = xbmcaddon.Addon(C.ADDON_ID)
-    window = SubtitleWindow('dexhub_subtitles.xml', addon.getAddonInfo('path'), 'Default', '1080i',
+    from . import rtl_rows
+    # v5.10.678: the power menu is not the player's: right to left it opens from the left, as its button is there
+    turned = params.get('kind') == 'power' and rtl_rows.active()
+    window = SubtitleWindow('dexhub_subtitles_rtl.xml' if turned else 'dexhub_subtitles.xml', addon.getAddonInfo('path'), 'Default', '1080i',
                             section=params.get('section') or '',
                             kind=params.get('kind') if params.get('kind') in ('audio', 'power') else 'subtitles')
     window.doModal()

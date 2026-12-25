@@ -24,6 +24,7 @@ import os
 
 import xbmc
 import xbmcgui
+from .rtl_lists import RtlWindow
 
 from .. import bar_sections as B
 
@@ -53,7 +54,7 @@ def _icon_name(path):
     return os.path.splitext(os.path.basename(str(path)))[0].replace('-', ' ')
 
 
-class BarEditor(xbmcgui.WindowXMLDialog):
+class BarEditor(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(BarEditor, self).__init__(*args)
         self.addon_path = kwargs.get('addon_path') or ''
@@ -578,7 +579,7 @@ class BarEditor(xbmcgui.WindowXMLDialog):
 
     # ---------------------------------------------------------- input
     def onAction(self, action):
-        aid = action.getId()
+        aid = self.way(action.getId())
         focus = self.getFocusId()
         if self.moving and focus == SECTIONS and aid in A_BACK:
             self.stop_moving()
@@ -1588,7 +1589,7 @@ def open_editor(select='', row_key=''):
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
     from . import ui_size
-    window = BarEditor(ui_size.look('dexhub_bars.xml'), path, 'Default', '1080i', addon_path=path, select=select, row_key=row_key)
+    window = BarEditor(ui_size.one_size('dexhub_bars.xml'), path, 'Default', '1080i', addon_path=path, select=select, row_key=row_key)
     try:
         window.doModal()
         window.flush_styles()

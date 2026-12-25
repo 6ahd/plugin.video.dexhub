@@ -23,6 +23,7 @@ import time
 
 import xbmc
 import xbmcgui
+from .homeui.rtl_lists import RtlWindow
 
 SETTING = 'after_play_screen'
 SERVICES = {'TraktReporter': 'Trakt', 'SimklReporter': 'Simkl', 'NuvioReporter': 'Nuvio',
@@ -233,7 +234,7 @@ def _show(last):
         xbmc.executebuiltin('RunPlugin("%s")' % nxt['path'].replace('"', '%22'))
 
 
-class AfterPlay(xbmcgui.WindowXMLDialog):
+class AfterPlay(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(AfterPlay, self).__init__(*args)
         self.last = kwargs.get('last') or {}

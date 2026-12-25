@@ -924,7 +924,7 @@ def _video_tag(li):
         pass
 
 
-def addons_row():
+def addons_row(right_to_left=False):
     """v5.10.146: the skin's Add-ons tab, Videos row: Kodi's video add-ons,
     then Dex Hub's Stremio sources, then a + tile to add one."""
     handle = _handle()
@@ -980,6 +980,8 @@ def addons_row():
     _video_tag(plus)
     plus.setProperty('IsPlayable', 'false')
     items.append((_url(action='add_provider'), plus, False))
+    if right_to_left:
+        items.reverse()         # v5.10.678: the row's first at its right end (skinui/rtl_rows.py)
     if handle >= 0:
         xbmcplugin.addDirectoryItems(handle, items, len(items))
     return _end(content='addons', cache=False)
@@ -2385,7 +2387,7 @@ def dispatch():
         from resources.lib import player_badges
         return player_badges.select_style(str(params.get('style') or ''))
     if action == 'addons_row':
-        return addons_row()
+        return addons_row(params.get('rtl') == '1')
     if action == 'badge_option':
         # v5.10.145: a Badges switch from the skin's section, in force at once
         from resources.lib import player_badges

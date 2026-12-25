@@ -180,7 +180,7 @@
         <width>1300</width>
         <height>250</height>
         <orientation>horizontal</orientation>
-        <scrolltime>200</scrolltime>
+        <scrolltime tween="cubic" easing="out">260</scrolltime>
         <onleft>50</onleft>
         <ondown>210</ondown>
         <onup>noop</onup>
@@ -334,7 +334,7 @@
         <width>1300</width>
         <height>340</height>
         <orientation>vertical</orientation>
-        <scrolltime>200</scrolltime>
+        <scrolltime tween="cubic" easing="out">200</scrolltime>
         <onup>210</onup>
         <ondown>300</ondown>
         <onleft>noop</onleft>
@@ -728,7 +728,7 @@
         <width>1300</width>
         <height>86</height>
         <orientation>horizontal</orientation>
-        <scrolltime>200</scrolltime>
+        <scrolltime tween="cubic" easing="out">260</scrolltime>
         <onup>200</onup>
         <onleft>50</onleft>
         <ondown>noop</ondown>

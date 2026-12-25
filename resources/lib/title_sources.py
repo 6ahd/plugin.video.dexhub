@@ -218,7 +218,8 @@ def listing(params, handle):
                               'src.best': 'true' if card.get('best') else '',
                               'src.cached': 'true' if card.get('cached') else '',
                               'src.fel': card.get('fel') or ''}})
-    I.directory(handle, out, content='videos')
+    from .skinui.rtl_rows import mirrored
+    I.directory(handle, mirrored(out), content='videos')
     return None
 
 

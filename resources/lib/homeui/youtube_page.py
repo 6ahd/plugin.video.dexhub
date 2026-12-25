@@ -38,9 +38,11 @@ from .sport_page import take_focus
 from . import quiet_stop
 from . import long_back
 from .long_back import ACTIVE, LEAVE
+from .rtl_lists import RtlWindow
 
 SLOTS = 28
 CHIPS = 120                # 5.10.564: the side rail (youtube_feed.rail()), as the YouTube TV app's
+MINI, MINI_CLOSE = 9700, 9701      # v5.10.678: the mini player itself and its cross (tools/yt_mini_xml.py)
 SEARCH = 130               # (gone in 5.10.564: Search is on the rail)
 WIDE = 700
 ROUND = 800
@@ -94,7 +96,7 @@ def _card(item, in_channel=False):
     return li
 
 
-class YouTubeWindow(xbmcgui.WindowXMLDialog):
+class YouTubeWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(YouTubeWindow, self).__init__(*args)
         self.app = kwargs.get('app')
@@ -112,6 +114,9 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
         self._inited = False
         self._closing = False
         self._focused = False
+        self._mini_wait = bool(self.state.get('mini'))    # v5.10.678: the mini player takes the focus, not the shelves
+        self._pv_quiet = False
+        self._past_mini = False      # Back went on from the mini player: the next one does not return to it
         self._logo = ''
         self._root = ''
         self._move_timer = None
@@ -168,16 +173,26 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
     # ---------------------------------------------------------- 5.10.675: the mini player
     def _mini_show(self):
         """Back from a video left it playing in a corner of the page (tools/yt_mini_xml.py), as the
-        YouTube app does: Back here brings it full screen again, Stop closes it."""
+        YouTube app does. v5.10.678 (the user, 25 Dec 2026): it comes focused: OK brings it full screen,
+        its cross closes it; from the page, Back goes to it."""
         mini = self.state.get('mini')
         if not mini:
             return
         if not xbmc.Player().isPlayingVideo():
             self.state.pop('mini', None)
+            self._mini_wait = False
             return
+        self.state['opened'] = True
         self.setProperty('yt.mini.title', mini.get('title') or '')
-        self.setProperty('yt.mini.hint', _t('رجوع: ملء الشاشة   ·   ■ إيقاف', 'Back: full screen   ·   ■ Stop'))
+        self.setProperty('yt.mini.full', _t('أوك: ملء الشاشة', 'OK: full screen'))
+        self.setProperty('yt.mini.close', _t('أوك: إغلاق الفيديو', 'OK: close the video'))
+        self.setProperty('yt.mini.hint', _t('رجوع: للمشغل المصغر', 'Back: to the mini player'))
         self.setProperty('yt.mini', '1')
+
+        def take():
+            take_focus(self, MINI)
+            self._mini_wait = False
+        self._later(take)
 
         def watch():
             monitor = xbmc.Monitor()
@@ -187,14 +202,34 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
                 except RuntimeError:
                     playing = False
                 if not playing:
-                    self.clearProperty('yt.mini')
-                    self.state.pop('mini', None)
+                    self._mini_gone()
                     return
                 monitor.waitForAbort(0.5)
         self._later(watch)
 
+    def _mini_gone(self):
+        """No mini player any more: the focus goes to the shelves when it was on it."""
+        on_it = self.getFocusId() in (0, MINI, MINI_CLOSE)
+        self.state.pop('mini', None)
+        self._past_mini = False
+        if on_it:
+            self._to_shelves()
+            if self.getFocusId() in (0, MINI, MINI_CLOSE):
+                take_focus(self, CHIPS)
+        self.clearProperty('yt.mini')
+
+    def _mini_close(self):
+        """OK on the cross: the video stops, the page stays."""
+        self._pv_quiet = True
+        try:
+            if self.state.get('mini') and xbmc.Player().isPlayingVideo():
+                quiet_stop.stop()
+        except RuntimeError:
+            pass
+        self._mini_gone()
+
     def _mini_full(self):
-        """Back on the page while the mini player plays: the video full screen again."""
+        """OK on the mini player: the video full screen again."""
         if not self.getProperty('yt.mini') or not self.state.get('mini'):
             return False
         try:
@@ -296,6 +331,8 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
         if vid and vid == pv['id']:
             return
         self._pv_stop()
+        if self._pv_quiet:
+            return                      # the mini player was just closed: no video by itself until the remote moves
         if not vid or not self._xcfg.get('previews', True) or not Y.addon_ready(install=False):
             return
         if xbmc.Player().isPlaying():
@@ -591,6 +628,8 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
     def _rtl(self):
         """5.10.675: Arabic reads right to left: a row starts on the right, as YouTube's
         Arabic app (its items handed to Kodi in reverse, the focus on the last)."""
+        if self.rtl_on:
+            return False        # v5.10.678: the window is mirrored: rtl_lists.RtlWindow turns its rows
         return bool(self._xcfg.get('rtl', True)) and Y.R.language() == 'ar'
 
     def _reading(self, n, pos):
@@ -626,7 +665,7 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
             self.setProperty('dw.s%d.src' % n, '')
             self.setProperty('dw.s%d.off' % n, '' if items else '1')
             self._wire()
-            first = not self._focused and items and self.getFocusId() in (0, CHIPS) and n == min(
+            first = not self._focused and not self._mini_wait and items and self.getFocusId() in (0, CHIPS) and n == min(
                 k for k, v in self.sections.items() if v[1])
         # the page as the app opens: the shelves with the focus, the rail closed;
         # a page picked on the rail keeps the focus there
@@ -684,6 +723,15 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
         if aid in A_BACK and long_back.held(action):
             long_back.leave()            # v5.10.675: Back held: the watcher closes the page, YouTube is left
             return
+        if aid not in A_BACK:
+            self._past_mini = False
+            if aid in (A_LEFT, A_RIGHT, A_UP, A_DOWN) and not self.getProperty('yt.mini'):
+                self._pv_quiet = False
+        elif self.getProperty('yt.mini') and self.state.get('mini') and not self._past_mini:
+            if focus not in (MINI, MINI_CLOSE):
+                take_focus(self, MINI)
+                return
+            self._past_mini = True
         if aid in A_BACK:
             if len(self.state['stack']) > 1:
                 self.state['stack'].pop()
@@ -691,7 +739,7 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
                 take_focus(self, CHIPS)
             elif focus != CHIPS:
                 take_focus(self, CHIPS)          # as the app: Back opens the rail first
-            elif not self._mini_full():
+            else:
                 self.close_window()
             return
         if focus == CHIPS and aid in (A_UP, A_DOWN):
@@ -761,6 +809,9 @@ class YouTubeWindow(xbmcgui.WindowXMLDialog):
             take_focus(self, chain[0])
 
     def onClick(self, cid):
+        if cid in (MINI, MINI_CLOSE):
+            self._mini_full() if cid == MINI else self._mini_close()
+            return
         if cid == SEARCH:
             self._search()
             return

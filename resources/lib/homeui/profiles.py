@@ -15,6 +15,7 @@ import os
 import time
 
 import xbmcgui
+from .rtl_lists import RtlWindow
 
 from ..i18n import is_english
 
@@ -83,7 +84,7 @@ def _index(row, fallback):
         return fallback
 
 
-class ProfilePicker(xbmcgui.WindowXMLDialog):
+class ProfilePicker(RtlWindow, xbmcgui.WindowXMLDialog):
     ITEM = 300
 
     def __init__(self, *args, **kwargs):
@@ -153,7 +154,7 @@ def choose(rows, current):
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
     from . import ui_size
-    window = ProfilePicker(ui_size.look('dexhub_profiles.xml'), path, 'Default', '1080i',
+    window = ProfilePicker(ui_size.one_size('dexhub_profiles.xml'), path, 'Default', '1080i',
                            rows=rows, avatars=avatars, current=current)
     window.doModal()
     picked = window.picked

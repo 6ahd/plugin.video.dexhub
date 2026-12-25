@@ -29,7 +29,8 @@ import xbmcgui
 
 from .. import discover_feed as F
 from .. import lazy_tb as traceback
-from .sport_page import take_focus
+from .sport_page import stay_in_view, take_focus
+from .rtl_lists import RtlWindow
 
 KINDS = {101: 'all', 102: 'movie', 103: 'series'}
 SECTIONS = ((1, 'trending', 'tall'), (2, 'foryou', 'feature'), (3, 'top10', 'ranked'), (4, 'weekend', 'days'),
@@ -91,7 +92,7 @@ def _meta(row, with_kind=True):
     return '  ·  '.join(part for part in parts if part)
 
 
-class DiscoverWindow(xbmcgui.WindowXMLDialog):
+class DiscoverWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(DiscoverWindow, self).__init__(*args)
         self.app = kwargs.get('app')
@@ -271,6 +272,7 @@ class DiscoverWindow(xbmcgui.WindowXMLDialog):
             control.addItems(items)
             if 0 <= pos < len(items):
                 control.selectItem(pos)
+            came = bool(rows) and bool(self.getProperty('dw.s%d.off' % n))
             self.setProperty('dw.s%d.off' % n, '' if rows else '1')
             self.setProperty('dw.s%d.src' % n, (_t('من %s', 'from %s') % src) if src and rows else '')
             self._wire()
@@ -287,6 +289,8 @@ class DiscoverWindow(xbmcgui.WindowXMLDialog):
             # the page opens on its first section once it has titles
             take_focus(self, 400 + n)
             self._describe(400 + n)
+        elif came and not self._closing:
+            stay_in_view(self)
 
     def _row_item(self, key, row, index):
         day = None

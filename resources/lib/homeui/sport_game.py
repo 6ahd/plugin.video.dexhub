@@ -19,6 +19,7 @@ import xbmcgui
 from .. import lazy_tb as traceback
 from .. import sport_feed as F
 from .discover_page import A_BACK, A_LEFT, A_RIGHT, _item
+from .rtl_lists import RtlWindow
 
 TABS, STATS, EVENTS, HOME_XI, AWAY_XI, TABLE = 100, 200, 210, 220, 230, 240
 VIEWS = ('stats', 'lineups', 'events', 'table')
@@ -82,29 +83,20 @@ def _club(side):
     return short if len(short) > 4 and not short.isupper() else name
 
 
-def _rtl():
-    try:
-        from ..skinui import rtl_rows
-        return rtl_rows.active()
-    except Exception:
-        return False
-
-
 def _word(kind):
     return {'goal': _t('هدف', 'Goal'), 'penalty': _t('ركلة جزاء', 'Penalty'), 'own': _t('هدف عكسي', 'Own goal'),
             'yellow': _t('بطاقة صفراء', 'Yellow card'), 'red': _t('بطاقة حمراء', 'Red card'),
             'sub': _t('تبديل', 'Substitution')}.get(kind, '')
 
 
-class GameWindow(xbmcgui.WindowXMLDialog):
+class GameWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(GameWindow, self).__init__(*args)
         self.game = kwargs.get('game') or {}
         self.tab = 'stats'
         self.data = {}
         self.table_rows = None
-        # a sideways list runs from the left in a right to left window too: the tabs reversed there
-        self.order = tuple(reversed(VIEWS)) if _rtl() else VIEWS
+        self.order = VIEWS      # right to left: rtl_lists.RtlWindow turns the tabs
         self.closing = False
         self._inited = False
         self._threads = []

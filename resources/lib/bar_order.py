@@ -13,6 +13,7 @@ strings and each bar shows its old order again.
 """
 import xbmc
 import xbmcgui
+from .homeui.rtl_lists import RtlWindow
 
 from .bar_sections import ICON_PATH, _t
 
@@ -140,7 +141,7 @@ def _hidden(key):
     return bool(xbmc.getInfoLabel('Window(Home).Property(dhs.bar.off.%s)' % key))
 
 
-class OrderWindow(xbmcgui.WindowXMLDialog):
+class OrderWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     """v5.10.556: the bar's entries in one window; OK lifts one, Up/Down carries it."""
 
     def __init__(self, *args, **kwargs):
@@ -203,7 +204,8 @@ class OrderWindow(xbmcgui.WindowXMLDialog):
         if self.lifted:
             text = _t('فوق وتحت: انقل الأيقونة    OK: حطها هنا', 'Up/Down: carry the icon    OK: put it here')
         elif self.getFocusId() == LIST:
-            text = _t('OK: ارفع الأيقونة    يمين: تم    رجوع: حفظ وإغلاق', 'OK: lift the icon    Right: Done    Back: save and close')
+            text = _t('OK: ارفع الأيقونة    %s: تم    رجوع: حفظ وإغلاق', 'OK: lift the icon    %s: Done    Back: save and close') % (
+                _t('يسار', 'Left') if self.rtl_on else _t('يمين', 'Right'))
         else:
             text = _t('رجوع: حفظ وإغلاق', 'Back: save and close')
         self.setProperty('bo.hint', text)
@@ -257,7 +259,7 @@ def edit(order=None):
     import xbmcaddon
     path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
     from .homeui import ui_size
-    window = OrderWindow(ui_size.look('dexhub_order.xml'), path, 'Default', '1080i', order=order)
+    window = OrderWindow(ui_size.one_size('dexhub_order.xml'), path, 'Default', '1080i', order=order)
     try:
         window.doModal()
         return list(window.order)

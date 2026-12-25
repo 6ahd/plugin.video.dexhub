@@ -464,8 +464,35 @@ def section(ratings, title_id, tr=None):
     else:
         out[P + 'count'] = tr('بس تقييم MDBList المجمّع وصل، ما فيه شي نقارنه',
                               'Only the MDBList aggregate came; nothing to compare')
+    try:
+        from ..skinui import rtl_rows
+        if rtl_rows.active():
+            out.update(_slots(out, shown))
+    except Exception:
+        pass
     out[P + 'id'] = title_id
     return out
+
+
+SLOTS, SLOT_COLS = 12, 4
+SLOT_PARTS = ('', '.name', '.logo', '.fill', '.color', '.glow', '.diff', '.tone', '.mark')
+
+
+def _slots(out, shown):
+    """v5.10.678: right to left the skin's cards are places (dhs.tp.rv.s0, s1…; tools/rtl_kodi.py), each line's
+    first card at its right end; a second line's empty places come first."""
+    P = SECTION_PREFIX
+    places = []
+    for at in range(0, len(shown), SLOT_COLS):
+        line = shown[at:at + SLOT_COLS][::-1]
+        places += ([None] * (SLOT_COLS - len(line)) if at else []) + line
+    slots = {}
+    for n in range(SLOTS):
+        key = places[n] if n < len(places) else None
+        for part in SLOT_PARTS:
+            slots['%ss%d%s' % (P, n, part)] = out.get(P + key + part, '') if key else ''
+        slots['%ss%d.on' % (P, n)] = '1' if n < len(places) else ''
+    return slots
 
 
 def section_keys():

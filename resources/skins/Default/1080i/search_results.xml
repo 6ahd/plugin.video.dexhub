@@ -42,7 +42,7 @@
 
         <!-- Five-column poster panel. -->
         <control type="panel" id="3000">
-            <left>596</left><top>180</top><width>1282</width><height>858</height><scrolltime tween="quadratic" easing="out">85</scrolltime><preloaditems>2</preloaditems>
+            <left>596</left><top>180</top><width>1282</width><height>858</height><scrolltime tween="cubic" easing="out">320</scrolltime><preloaditems>2</preloaditems>
             <onup>3101</onup><ondown>3000</ondown><onleft>3000</onleft><onright>3000</onright>
             <itemlayout width="254" height="422">
                 <control type="image"><left>10</left><top>8</top><width>234</width><height>350</height><texture border="17" colordiffuse="E10B111B">$INFO[Window(Home).Property(dexhub.assetroot)]/resources/media/circle.png</texture></control>

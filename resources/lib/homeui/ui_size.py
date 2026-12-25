@@ -8,6 +8,7 @@ homeui_size picks the file a window opens with: dexhub_browse.xml,
 dexhub_browse_l.xml or dexhub_browse_xl.xml.
 """
 import os
+import re
 
 import xbmcaddon
 
@@ -47,27 +48,30 @@ def xml(name):
 
 
 def one_size(name):
-    """v5.10.676: a window drawn once (the mode chooser), in the mode's look."""
+    """v5.10.676: a window drawn once (the mode chooser), in the mode's look (v5.10.678: and mirrored,
+    when it has a mirrored copy and the skin is right to left)."""
     try:
         from .. import skin_theme
         skin_theme.ensure_theme()
     except Exception:
         pass
-    return look(name)
+    return look(rtl(name))
 
 
 def look(name):
-    """v5.10.676: the same window in the letters and colours of the Horizon mode
-    ('dexhub_search_hz.xml') while skin.dexhub is in it, when there is one
-    (tools/hades/dress_addon.py)."""
+    """v5.10.676: the same window in Horizon's letters and colours ('dexhub_search_hz.xml'), when there
+    is one (tools/hades/dress_addon.py). v5.10.678: in every Home mode: Horizon is the base, the modes
+    differ by their Home alone; Skin.String(dh.kodiwin)=classic brings the older look back."""
     try:
         import xbmc
-        if xbmc.getSkinDir() != 'skin.dexhub' or xbmc.getInfoLabel('Skin.String(dh.homelayout)') != 'horizon':
+        if xbmc.getSkinDir() != 'skin.dexhub' or (xbmc.getInfoLabel('Skin.String(dh.kodiwin)') or '').lower() == 'classic':
             return name
-        dressed = name[:-4] + '_hz.xml'
-        path = os.path.join(xbmcaddon.Addon(ADDON_ID).getAddonInfo('path'),
-                            'resources', 'skins', 'skin.dexhub', 'xml', dressed)
-        return dressed if os.path.exists(path) else name
+        folder = os.path.join(xbmcaddon.Addon(ADDON_ID).getAddonInfo('path'), 'resources', 'skins', 'skin.dexhub', 'xml')
+        # a large size without a dressed copy of its own is drawn as the normal one: that one's copy
+        for one in (name[:-4], re.sub(r'_x?l(?=_rtl$|$)', '', name[:-4])):
+            if os.path.exists(os.path.join(folder, one + '_hz.xml')):
+                return one + '_hz.xml'
+        return name
     except Exception:
         return name
 

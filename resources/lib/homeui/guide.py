@@ -28,6 +28,7 @@ import xbmc
 import xbmcgui
 
 from . import guide_layout as GL
+from .rtl_lists import RtlWindow
 from . import ui_size
 from .window import (_BaseWindow, A_BACK, A_CONTEXT, A_DOWN, A_IGNORE, A_INFO, A_LEFT, A_MENU,
                      A_PGDN, A_PGUP, A_PLAY, A_RIGHT, A_UP, _now)
@@ -334,8 +335,12 @@ class GuideWindow(_BaseWindow):
         on = bool(on)
         self._send(cid, 'vis', on, lambda c: c.setVisible(on))
 
-    def _pos(self, cid, x, y):
+    def _pos(self, cid, x, y, width=0, inside=0):
+        """x from the reading side: right to left it counts from the right edge of the group it is
+        in (``inside`` wide, 0: a group without a width) to the control's own right edge."""
         x, y = int(x), int(y)
+        if self.rtl_on:
+            x = int(inside) - x - max(0, int(width))
         self._send(cid, 'pos', (x, y), lambda c: c.setPosition(x, y))
 
     def _width(self, cid, width):
@@ -1131,7 +1136,7 @@ class GuideWindow(_BaseWindow):
                 self._vis(rid, False)
                 self._rows.pop(slot, None)
                 continue
-            self._pos(rid, 0, (index - self.first) * L.ROW_H)
+            self._pos(rid, 0, (index - self.first) * L.ROW_H, L.CONTENT_W)
             self._draw_row(slot, index)
             self._vis(rid, True)
         self._now_line()
@@ -1234,8 +1239,10 @@ class GuideWindow(_BaseWindow):
             self._vis(bid, False)
             return
         pad = 16 if width > 90 else 8
-        self._pos(bid, x, 0)
+        self._pos(bid, x, 0, self.L.PROG_W, self.L.CONTENT_W)
         self._width(bid + GL.B_BG, width)
+        if self.rtl_on:
+            self._pos(bid + GL.B_BG, 0, 0, width, self.L.PROG_W)
         past = not lit and not airing and not prog.get('_empty') and prog['end'] <= time.time()
         self._diffuse(bid + GL.B_BG, self.c_lit if lit else (self.c_airing if airing else
                                                              (self.c_past if past else self.c_card)))
@@ -1243,8 +1250,9 @@ class GuideWindow(_BaseWindow):
         on = self.c_on_lit
         self._width(bid + GL.B_TITLE, inner)
         self._width(bid + GL.B_SMALL, inner)
-        self._pos(bid + GL.B_TITLE, pad, self._title_y if small else max(0, (self.L.TILE_H - 36) // 2))
-        self._pos(bid + GL.B_SMALL, pad, self._small_y)
+        self._pos(bid + GL.B_TITLE, pad, self._title_y if small else max(0, (self.L.TILE_H - 36) // 2),
+                  inner, self.L.PROG_W)
+        self._pos(bid + GL.B_SMALL, pad, self._small_y, inner, self.L.PROG_W)
         if lit and title:
             title = '[COLOR %s]%s[/COLOR]' % (on, title)
         elif past and title:
@@ -1255,8 +1263,9 @@ class GuideWindow(_BaseWindow):
         self._vis(bid + GL.B_SMALL, width >= 120)
         if airing and not prog.get('_empty') and width > 40:
             done = (time.time() - prog['start']) / float(max(1, prog['end'] - prog['start']))
-            self._width(bid + GL.B_BAR, max(2, (width - 24) * max(0.0, min(1.0, done))))
-            self._pos(bid + GL.B_BAR, 12, self._bar_y)
+            bar = int(max(2, (width - 24) * max(0.0, min(1.0, done))))
+            self._width(bid + GL.B_BAR, bar)
+            self._pos(bid + GL.B_BAR, 12, self._bar_y, bar, self.L.PROG_W)
             self._diffuse(bid + GL.B_BAR, self.c_on_lit if lit else self.c_accent)
             self._vis(bid + GL.B_BAR, True)
         else:
@@ -1326,9 +1335,9 @@ class GuideWindow(_BaseWindow):
         now = time.time()
         if self.channels and self.t0 <= now < self.t0 + self.WINDOW:
             x = int(round(L.PROG_X + (now - self.t0) / 60.0 * L.px_per_min()))
-            self._pos(GL.NOW_LINE, x - 1, -10)
+            self._pos(GL.NOW_LINE, x - 1, -10, 2)
             # v5.10.193: a chip with the clock on the timeline's line
-            self._pos(GL.NOW_DOT, x - 38, L.HEADER_H - 12)
+            self._pos(GL.NOW_DOT, x - 38, L.HEADER_H - 12, 76)
             self.prop('g.now', _clock(now))
             self._vis(GL.NOW_LINE, True)
             self._vis(GL.NOW_DOT, True)
@@ -1856,7 +1865,7 @@ class GuideWindow(_BaseWindow):
             self._tool_click()
 
     def onAction(self, action):
-        aid = action.getId()
+        aid = self.way(action.getId())
         if aid in A_IGNORE:
             return
         if self._back_bounce(aid):
@@ -1997,4 +2006,4 @@ def preview_class():
     ours = {}
     for cls in (_BaseWindow, GuideWindow):
         ours.update((k, v) for k, v in vars(cls).items() if k not in ('__dict__', '__weakref__', '__doc__'))
-    return type('GuidePreview', (xbmcgui.WindowXMLDialog,), ours)
+    return type('GuidePreview', (RtlWindow, xbmcgui.WindowXMLDialog), ours)

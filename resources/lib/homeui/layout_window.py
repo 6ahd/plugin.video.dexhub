@@ -18,6 +18,7 @@ the two items in place instead of resetting the list, so nothing jumps.
 """
 import xbmc
 import xbmcgui
+from .rtl_lists import RtlWindow
 
 from . import layout as L
 
@@ -31,7 +32,7 @@ ACTION_ITEMS = (('add', 'إضافة صف', 'lay_add.png'),
                 ('done', 'تم', 'lay_done.png'))
 
 
-class LayoutWindow(xbmcgui.WindowXMLDialog):
+class LayoutWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(LayoutWindow, self).__init__(*args)
         self.app = kwargs.get('app')
@@ -215,7 +216,8 @@ class LayoutWindow(xbmcgui.WindowXMLDialog):
         if self.moving >= 0:
             text = self.tr('أعلى وأسفل: حرّك الصف   •   OK أو رجوع: ثبّته هنا')
         else:
-            text = self.tr('OK: خيارات الصف   •   يمين: إظهار أو إخفاء   •   رجوع: حفظ وخروج')
+            text = (self.tr('OK: خيارات الصف   •   يسار: إظهار أو إخفاء   •   رجوع: حفظ وخروج') if self.rtl_on else
+                    self.tr('OK: خيارات الصف   •   يمين: إظهار أو إخفاء   •   رجوع: حفظ وخروج'))
         self.setProperty('dl.hint', text)
 
     def _selected(self, control_id=ROWS):
@@ -550,7 +552,7 @@ class LayoutWindow(xbmcgui.WindowXMLDialog):
                 self.close()
 
     def onAction(self, action):
-        aid = action.getId()
+        aid = self.way(action.getId())
         focus = self.getFocusId()
         if self.moving >= 0:
             if aid in (A_UP, A_DOWN, A_PGUP, A_PGDN):

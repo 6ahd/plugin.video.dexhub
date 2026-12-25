@@ -681,6 +681,10 @@ class HeadlessTitle(object):
                     if _int(row.get('episode')) == _int(target[1]):
                         ep_idx = index
                         break
+            from .rtl_rows import mirror_index
+            # v5.10.678: right to left the page's rows come last first
+            season_idx = mirror_index(season_idx, len(numbers))
+            ep_idx = mirror_index(ep_idx, len(self.episodes.get(_int(season)) or []))
         props.update({'dhs.tp.season': season, 'dhs.tp.season_idx': str(season_idx), 'dhs.tp.ep_idx': str(ep_idx)})
         from ..homeui import ratings as RB
         from ..ui_preferences import enabled
@@ -1207,7 +1211,8 @@ def listing(action, params, handle):
             C.set_prop(key, '')
     for item in out:
         item.setdefault('props', {})['dhs.tp.owner'] = title.title_id
-    I.directory(handle, out, content=content)
+    from .rtl_rows import mirrored
+    I.directory(handle, mirrored(out), content=content)
     if has_service and primary and title.series:
         title.queue_progress()
     return None

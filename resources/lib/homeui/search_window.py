@@ -23,6 +23,7 @@ import time
 
 import xbmc
 import xbmcgui
+from .rtl_lists import RtlWindow
 
 KEYS, MODES, RECENT, FILTERS, SORT, TOP, GRID, ROWS = 100, 101, 110, 200, 210, 300, 400, 9000
 FIELD = 150         # v5.10.598: a real text field over the box: a computer's keyboard types in it
@@ -116,7 +117,7 @@ def _arabic(text):
     return any(u'؀' <= ch <= u'ۿ' for ch in text or '')
 
 
-class SearchWindow(xbmcgui.WindowXMLDialog):
+class SearchWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(SearchWindow, self).__init__(*args)
         self.app = kwargs.get('app')
@@ -509,7 +510,7 @@ class SearchWindow(xbmcgui.WindowXMLDialog):
         self.setProperty('status', '')
         self.setProperty('art', 'empty_search.png')
         self.setProperty('msg', self.tr('ابحث في كل مصادرك'))
-        self.setProperty('msg2', self.tr('TMDb وإضافاتك وسيرفراتك واشتراك IPTV وقنواته معاً، والنتائج تطلع وأنت تكتب.'))
+        self.setProperty('msg2', self.tr('يبحث في TMDb وإضافاتك وسيرفراتك واشتراك IPTV وقنواته معاً، والنتائج تطلع وأنت تكتب.'))
         self._fill_filters()
 
     def _search_now(self):

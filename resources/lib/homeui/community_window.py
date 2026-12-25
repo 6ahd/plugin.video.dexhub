@@ -23,6 +23,7 @@ import xbmc
 import xbmcgui
 
 from . import community as CM
+from .rtl_lists import RtlWindow
 
 SECTIONS, GROUPS, FOLDERS, CATALOGS, DBUTTONS, HBUTTONS, PICKS = 100, 200, 300, 400, 500, 600, 700
 A_LEFT, A_RIGHT, A_UP, A_DOWN, A_PGUP, A_PGDN = 1, 2, 3, 4, 5, 6
@@ -38,7 +39,7 @@ GROUP_AR = {'Spotlight': 'المختارات', 'Discover': 'اكتشف', 'Genres
             'Streaming Services': 'منصات البث', 'Networks': 'الشبكات'}
 
 
-class CommunityWindow(xbmcgui.WindowXMLDialog):
+class CommunityWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(CommunityWindow, self).__init__(*args)
         self.app = kwargs.get('app')

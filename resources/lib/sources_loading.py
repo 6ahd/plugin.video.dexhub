@@ -30,6 +30,7 @@ import xbmc
 import xbmcgui
 import xbmcaddon
 
+from .homeui.rtl_lists import RtlWindow
 from .i18n import tr
 
 # --- dexhub-401-patch ---
@@ -163,7 +164,7 @@ def results_shown():
         shown.set()
 
 
-class _LoadingWindow(xbmcgui.WindowXMLDialog):
+class _LoadingWindow(RtlWindow, xbmcgui.WindowXMLDialog):
 
     def close(self):
         try:
@@ -295,7 +296,7 @@ class _LoadingWindow(xbmcgui.WindowXMLDialog):
             except Exception as _silent_exc:
                 log.silent('LOADING_DLG', _silent_exc)
     def onAction(self, action):
-        action_id = action.getId()
+        action_id = self.way(action.getId())      # v5.10.678: Left and Right as the page means them
         # Remote/keyboard support: explicitly cycle the three actions because
         # a few CoreELEC/Kodi 22 builds do not honour WindowXML navigation on a
         # modal dialog consistently.
@@ -449,7 +450,8 @@ class SourcesLoadingDialog(object):
             return self
         try:
             _file = _skin_file()
-            self._win = _LoadingWindow(_file, _addon_path(), _SKIN_RES, _SKIN_DIMS)
+            from .homeui.ui_size import rtl      # v5.10.678
+            self._win = _LoadingWindow(rtl(_file), _addon_path(), _SKIN_RES, _SKIN_DIMS)
             self._win._prism_backdrop = _file == 'sources_loading_prism.xml'
             if self._win._prism_backdrop:
                 from .image_policy import cap_url
@@ -604,8 +606,7 @@ class SourcesLoadingDialog(object):
         except Exception:
             pct = 0
         try:
-            self._win.getControl(5110).setWidth(
-                max(10, int(self._BAR_WIDTH * pct / 100.0)))
+            self._win.bar(5110, max(10, int(self._BAR_WIDTH * pct / 100.0)))
         except Exception:
             pass
 

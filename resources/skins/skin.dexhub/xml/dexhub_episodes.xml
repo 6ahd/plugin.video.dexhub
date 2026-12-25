@@ -53,7 +53,7 @@
 				<onright>200</onright>
 				<onup>200</onup>
 				<ondown>300</ondown>
-				<scrolltime tween="cubic" easing="out">200</scrolltime>
+				<scrolltime tween="cubic" easing="out">260</scrolltime>
 				<itemlayout width="250" height="60">
 					<control type="image">
 						<left>0</left>
@@ -128,7 +128,7 @@
 				<onright>300</onright>
 				<onup>200</onup>
 				<ondown>300</ondown>
-				<scrolltime tween="cubic" easing="out">220</scrolltime>
+				<scrolltime tween="cubic" easing="out">260</scrolltime>
 				<preloaditems>2</preloaditems>
 				<itemlayout width="428" height="365">
 					<control type="image">

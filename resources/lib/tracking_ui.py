@@ -17,6 +17,7 @@ import time
 import xbmc
 import xbmcaddon
 import xbmcgui
+from .homeui.rtl_lists import RtlWindow
 
 from . import floppy_api
 from . import tracking
@@ -43,7 +44,7 @@ def _joined(names):
     return u' · '.join(names)
 
 
-class TrackPanel(xbmcgui.WindowXMLDialog):
+class TrackPanel(RtlWindow, xbmcgui.WindowXMLDialog):
 
     def __init__(self, *args, **kwargs):
         super(TrackPanel, self).__init__(*args)
@@ -297,7 +298,8 @@ class TrackPanel(xbmcgui.WindowXMLDialog):
 def open_panel(work):
     if not work or not work.canonical:
         return False
-    panel = TrackPanel('dexhub_track.xml', _path(), 'Default', '1080i', work=work)
+    from .homeui import ui_size
+    panel = TrackPanel(ui_size.one_size('dexhub_track.xml'), _path(), 'Default', '1080i', work=work)
     panel.doModal()
     changed = panel.changed
     del panel
@@ -305,7 +307,7 @@ def open_panel(work):
 
 
 # ---------------------------------------------------------------- rating prompt
-class RatePrompt(xbmcgui.WindowXMLDialog):
+class RatePrompt(RtlWindow, xbmcgui.WindowXMLDialog):
     SECONDS = 12.0
 
     def __init__(self, *args, **kwargs):
@@ -397,7 +399,8 @@ def maybe_rate(ctx, finale=False):
         if monitor.waitForAbort(1.6) or xbmc.Player().isPlaying():
             return
         done = _t('تسجّل كمشاهد في %s', 'Marked watched on %s') % _joined(services)
-        prompt = RatePrompt('dexhub_rate.xml', _path(), 'Default', '1080i', work=work, done_text=done)
+        from .homeui import ui_size
+        prompt = RatePrompt(ui_size.one_size('dexhub_rate.xml'), _path(), 'Default', '1080i', work=work, done_text=done)
         prompt.doModal()
         picked = prompt.picked
         del prompt

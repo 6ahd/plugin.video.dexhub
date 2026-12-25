@@ -1838,6 +1838,21 @@ def _local_list(video_id, url):
     return youtube_lists.address(video_id) or None
 
 
+def _kept_list(video_id, entry):
+    """v5.10.678: the address of the copy made after this look-up, or None. Copying it again asks the YouTube
+    add-on's server, which waits on Kodi's screen while that screen waits for this answer: 3 s and more of no
+    remote (seen when a card's preview started right after the mini player was closed)."""
+    import xbmcvfs
+    try:
+        path = os.path.join(xbmcvfs.translatePath(LOCAL_LISTS), '%s.mpd' % video_id)
+        if os.path.getmtime(path) < float(entry.get('at') or 0) - 30:
+            return None
+    except (OSError, TypeError, ValueError):
+        return None
+    from . import youtube_lists
+    return youtube_lists.address(video_id) or None
+
+
 def _isa_item(video_id, entry, local=None):
     """The player's ListItem for a looked-up video ({'url', 'title', 'thumb', 'subtitles', 'headers'})."""
     import xbmcgui
@@ -1919,8 +1934,8 @@ def prepared_item(video_id, title='', notice=True):
     entry = prepared_entry(video_id)
     if entry is None:
         return None
-    # the add-on's server still hands out the kept video list (its file can go): copied now
-    local = _local_list(video_id, entry['url'])
+    # the add-on's server still hands out the kept video list (its file can go): copied now, unless it was
+    local = _kept_list(video_id, entry) or _local_list(video_id, entry['url'])
     if not local:
         return None
     if title:

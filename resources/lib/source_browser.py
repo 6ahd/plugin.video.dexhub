@@ -22,6 +22,7 @@ import xbmcvfs
 from . import cache_store, source_session, source_details
 from . import tmdbhelper as _tmdb_art_db
 from .i18n import tr
+from .homeui.rtl_lists import RtlWindow
 
 
 def _provider_color_index(name):
@@ -1889,7 +1890,7 @@ def _offscreen_item(label, props):
     return li
 
 
-class SourcesWindow(xbmcgui.WindowXMLDialog):
+class SourcesWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super().__init__(*args)
         self.results = kwargs.get('results') or []
@@ -2082,11 +2083,11 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
         # still opens the filters and sort drawer.
         if self.getProperty('glass_one'):
             # v5.10.612: Dex Glass on one add-on: no groups to switch; Left opens the filters
-            self.setProperty('nav_hint_group', tr('يسار: الفلاتر والترتيب'))
+            self.setProperty('nav_hint_group', self.side(tr('يسار: الفلاتر والترتيب')))
             self.setProperty('nav_hint_filters', tr('فوق: كل المصادر'))
         else:
             self.setProperty('nav_hint_group', tr('يمين / يسار: تبديل المجموعة'))
-            self.setProperty('nav_hint_filters', tr('يسار عند الكل: الفلاتر والترتيب'))
+            self.setProperty('nav_hint_filters', self.side(tr('يسار عند الكل: الفلاتر والترتيب')))
         self.setProperty('nav_hint_info', tr('معلومات: تفاصيل المصدر'))
         self.setProperty('nav_hint_menu', tr('القائمة: خيارات النتائج'))
         try:
@@ -2489,7 +2490,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                 if self.getProperty(key) != value:
                     self.setProperty(key, value)
             try:
-                self.getControl(2450).setWidth(max(8, int(self._HALO_BAR * pct / 100.0)))
+                self.bar(2450, max(8, int(self._HALO_BAR * pct / 100.0)))
             except Exception:
                 pass
         except Exception as _silent_exc:
@@ -2517,8 +2518,11 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
                 width = max(6, int(round(room * count / float(total))))
                 if (cid, count) == shown[-1]:
                     width = max(6, 24 + self._PRISM_BAR - x)
-                ctl.setPosition(x, 120)
-                ctl.setWidth(width)
+                if self.rtl_on:         # v5.10.678: 4K at the right end
+                    self.bar((2461, cid), width, x - 24)
+                else:
+                    ctl.setPosition(x, 120)
+                    ctl.setWidth(width)
                 ctl.setVisible(True)
                 x += width + 4
         except Exception as _silent_exc:
@@ -3310,10 +3314,10 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             options.append((tr('تحميل هذي النسخة'), tr('تتابعها في التحميلات')))
         if len(self.filters or []) > 1:
             actions.append('filters')
-            options.append((tr('الفلاتر والترتيب'), tr('يسار') if at_all else ''))
+            options.append((tr('الفلاتر والترتيب'), self.side(tr('يسار')) if at_all else ''))
         if len(order) > 1:
             actions.append('next_group')
-            options.append((tr('المجموعة التالية'), tr('يمين')))
+            options.append((tr('المجموعة التالية'), self.side(tr('يمين'))))
         if position > 0:
             actions.append('top')
             options.append((tr('العودة إلى أول نسخة'), ''))
@@ -4412,7 +4416,7 @@ class SourcesWindow(xbmcgui.WindowXMLDialog):
             # While the play-mode picker is up (or after a successful pick),
             # ignore every action to prevent stacked dialogs.
             return
-        action_id = action.getId()
+        action_id = self.way(action.getId())      # v5.10.678: Left and Right as the page means them
         # Cursor movement must stay pure: no subtitle cache query, Home-window
         # property writes or live-result rebuild in the Up/Down hot path.
         if action_id in (ACTION_SELECT | ACTION_INFO | ACTION_CONTEXT):
@@ -4901,7 +4905,8 @@ def open_sources_window(results, meta, play_mode=MODE_ASK, session_key='', retry
         pass
     def _build(skin_xml, rows):
         # v5.10.612: one page made ready; Dex Glass's "All sources" builds a second one
-        win = SourcesWindow(skin_xml, ADDON_PATH, 'Default', '1080i', results=rows, meta=meta, play_mode=play_mode, session_key=session_key, retry_source=retry_source)
+        from .homeui.ui_size import rtl      # v5.10.678: from the right with an Arabic viewer
+        win = SourcesWindow(rtl(skin_xml), ADDON_PATH, 'Default', '1080i', results=rows, meta=meta, play_mode=play_mode, session_key=session_key, retry_source=retry_source)
         # v5.10.444: every theme has Halo's layout and behaviour; v5.10.481: but
         # the Classic theme, the page of 5.10.441 with its own
         win._halo = skin_xml != 'sources_classic.xml'

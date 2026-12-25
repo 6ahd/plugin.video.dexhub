@@ -257,7 +257,7 @@
 				<onright>200</onright>
 				<onup>200</onup>
 				<ondown>100</ondown>
-				<scrolltime tween="cubic" easing="out">200</scrolltime>
+				<scrolltime tween="cubic" easing="out">260</scrolltime>
 				<itemlayout width="222" height="390">
 					<control type="image">
 						<left>12</left>

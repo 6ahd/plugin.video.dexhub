@@ -1986,6 +1986,7 @@ STRINGS = {
     'موسم': 'Season',
     'ترتيب وفلترة': 'Sort and filter',
     'يمين أو رجوع: العودة للعناوين': 'Right or Back: back to the titles',
+    'يسار أو رجوع: العودة للعناوين': 'Left or Back: back to the titles',
     'مسح الاختيارات': 'Clear choices',
     'الخروج': 'Leave',
     'البقاء في Dex Hub': 'Stay in Dex Hub',
@@ -2068,6 +2069,8 @@ STRINGS = {
     'أعلى وأسفل: حرّك الصف   •   OK أو رجوع: ثبّته هنا': 'Up and Down: move the row   •   OK or Back: drop it here',
     'OK: خيارات الصف   •   يمين: إظهار أو إخفاء   •   رجوع: حفظ وخروج':
         'OK: row options   •   Right: show or hide   •   Back: save and close',
+    'OK: خيارات الصف   •   يسار: إظهار أو إخفاء   •   رجوع: حفظ وخروج':
+        'OK: row options   •   Left: show or hide   •   Back: save and close',
     'مخفي': 'Hidden',
     'ظاهر': 'Shown',
     'تحريك الصف': 'Move the row',
@@ -4100,7 +4103,7 @@ STRINGS.update({  # v5.10.595: the search page
     'IPTV · قنوات': 'IPTV · Channels',
     'سيرفراتك': 'Your servers',
     'على سيرفرك': 'On your server',
-    'TMDb وإضافاتك وسيرفراتك واشتراك IPTV وقنواته معاً، والنتائج تطلع وأنت تكتب.':
+    'يبحث في TMDb وإضافاتك وسيرفراتك واشتراك IPTV وقنواته معاً، والنتائج تطلع وأنت تكتب.':
         'TMDb, your add-ons, your servers and your IPTV with its channels together; results show as you type.',
     'جرّب كلمة أخرى، أو اسم العمل بالإنجليزية.': 'Try another word, or the title in English.',
 })

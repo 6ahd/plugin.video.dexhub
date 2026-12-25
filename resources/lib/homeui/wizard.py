@@ -25,6 +25,7 @@ import xbmcaddon
 import xbmcgui
 
 from . import setup as S
+from .rtl_lists import RtlWindow
 
 ADDON_ID = 'plugin.video.dexhub'
 RAIL, CARDS, PICTURES, BUTTONS = 50, 100, 101, 200
@@ -88,7 +89,7 @@ def current_speed():
     return ''
 
 
-class Wizard(xbmcgui.WindowXMLDialog):
+class Wizard(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(Wizard, self).__init__(*args)
         self.tr = kwargs.get('tr') or (lambda text: text)

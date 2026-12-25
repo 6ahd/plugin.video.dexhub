@@ -1011,6 +1011,11 @@ def island_notices(rows, now):
         sub = league_name(row.get('league')) + ('' if over else '  ·  %s' % (row.get('clock') or ''))
         out.append({'kind': 'sport', 'key': 'sport|%s|%s' % (row.get('id'), row.get('state')), 'kicker': kicker,
                     'title': score_line(row), 'sub': sub, 'poster': row.get('homelogo') or '',
+                    # the banner draws a game as the app does: both badges and the score
+                    'match': {'headline': kicker, 'league': league_name(row.get('league')), 'home': team_name(row.get('home') or ''),
+                              'away': team_name(row.get('away') or ''), 'homelogo': row.get('homelogo') or '',
+                              'awaylogo': row.get('awaylogo') or '', 'homescore': str(row.get('homescore') or '0'),
+                              'awayscore': str(row.get('awayscore') or '0'), 'minute': '' if over else str(row.get('clock') or '')},
                     'action': 'plugin://plugin.video.dexhub/?action=home_sport'})
     return out
 

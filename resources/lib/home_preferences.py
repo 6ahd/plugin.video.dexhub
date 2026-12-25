@@ -28,6 +28,8 @@ def publish():
     addon = xbmcaddon.Addon('plugin.video.dexhub')
     home = xbmcgui.Window(10000)
     scale = poster_scale(addon.getSetting('homeui_poster_scale'))
+    if addon.getSetting('poster_scale_v477') != 'true' and addon.getSetting('tv_mode_v626') != 'true':
+        _first_run(addon)
     if addon.getSetting('poster_scale_v477') != 'true':
         # v5.10.477: the Home at 100 % by default again (the user's choice);
         # a Home left at 120 %, the default of 5.10.462 to 5.10.476 that a
@@ -62,6 +64,7 @@ def publish():
     if tv:
         scale = max(50, int(round(scale * TV_POSTERS)))
     home.setProperty('dhs.home.poster_scale', str(scale))
+    _keep_scale(scale)
     try:
         # v5.10.479: the bar's sections (hidden ones, your own)
         from . import bar_sections
@@ -80,6 +83,18 @@ def publish():
         pass
     home.setProperty('dhs.home.nav', nav)
     skin_strings(layout, nav)
+
+
+def _keep_scale(scale):
+    """v5.10.678: the size in the skin's own memory too. Kodi reads the sizes as the skin loads, and at a start that is
+    before Dex Hub runs: the Home came up at 100 % and the skin was loaded again seconds later (every start in the
+    Dex Hub mode, whose posters are 91 %)."""
+    import xbmc
+    try:
+        if xbmc.getSkinDir() == 'skin.dexhub' and xbmc.getInfoLabel('Skin.String(dh.posterscale)') != str(scale):
+            xbmc.executebuiltin('Skin.SetString(dh.posterscale,%d)' % scale, True)
+    except Exception:
+        pass
 
 
 def effective(addon):
@@ -186,6 +201,17 @@ def _tv_look(on):
             xbmc.executebuiltin('Skin.Reset(dh.tvlook)', True)
         elif not on and not off:
             xbmc.executebuiltin('Skin.SetString(dh.tvlook,off)', True)
+    except Exception:
+        pass
+
+
+def _first_run(addon):
+    """v5.10.678: a new install starts on Horizon, the base of the design (the user, 25 Dec 2026). A device
+    that ran Dex Hub before has these two marks and keeps its mode."""
+    from .trailer_preferences import write_setting as save
+    try:
+        save('homeui_layout_mode', HORIZON)
+        save('tv_mode_v626', 'true')
     except Exception:
         pass
 

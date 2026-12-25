@@ -30,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import xbmc
 import xbmcgui
+from .rtl_lists import RtlWindow
 
 CHIPS, KINDS = 100, 110
 UP, WATCH, SOON, MORE = 201, 301, 401, 501
@@ -532,7 +533,7 @@ def play_entry(window, entry):
 
 
 # ---------------------------------------------------------------- the window
-class FollowWindow(xbmcgui.WindowXMLDialog):
+class FollowWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(FollowWindow, self).__init__(*args)
         self.app = kwargs.get('app')

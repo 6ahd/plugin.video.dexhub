@@ -148,7 +148,7 @@ def text_role(font):
 # whole lines fill the box for the skin's own font file. A local font has other metrics, so its copy kept the Default
 # font's spacing and the last line of every story showed cut in half (Home, title page, episodes). They are worked
 # out again here for the chosen file, the way plot_lines.py does it.
-PLOT_MARK='plot2'
+PLOT_MARK='plot3'
 _SCREEN_SCALES=(1.0,4.0/3,1.5,2.0)
 
 
@@ -214,6 +214,30 @@ def _fit_plot_fonts(fs,source):
         ls.text='%.4f' % new
 
 
+# v5.10.678: Horizon's letters (HX..., hz_..., hzb_...) are measured for its own font, horizon_*.ttf. In another font
+# they take a size that looks the same, and a line spacing that keeps every line as tall as it was.
+HORIZON=('HX','hz_','hzb_')
+HORIZON_SIZE=0.94
+
+
+def horizon_fit(f,was,face,factor=HORIZON_SIZE):
+    """Size and line spacing of one Horizon letter for another font; was, face: _face() of its own font and the new."""
+    size=float(f.findtext('size'));new=round(size*factor*2)/2.0
+    ls=f.find('linespacing')
+    if ls is None:ls=E.SubElement(f,'linespacing')
+    ls.text='%.4f'%(float(ls.text or 1)*_natural(was,size)/_natural(face,new))
+    f.find('size').text='%g'%new
+
+
+def _fit_horizon(fs,source):
+    try:
+        face=_face(source);folder=os.path.join(os.path.dirname(os.path.dirname(skin_font_file())),'fonts')
+        was=_face(os.path.join(folder,'horizon_regular.ttf'))
+    except Exception:return
+    for f in fs.findall('font'):
+        if (f.findtext('name') or '').startswith(HORIZON) and f.findtext('filename')==source:horizon_fit(f,was,face)
+
+
 def register(family,source,scale,weight):
     """Install only the selected user font set; return whether XML changed."""
     if not family.startswith(USER_PREFIX):return False
@@ -235,6 +259,7 @@ def register(family,source,scale,weight):
         if size is not None:size.text='%g' % (float(size.text)*int(scale)/100)
         if weight=='bold':bold_style(f)
     _fit_plot_fonts(fs,source)
+    _fit_horizon(fs,source)
     # Keep one selected custom face; a different profile regenerates its own
     # choice when activated. Old files themselves are never modified.
     for old in list(root.findall('fontset')):

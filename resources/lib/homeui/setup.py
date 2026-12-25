@@ -30,6 +30,7 @@ import time
 import xbmc
 import xbmcaddon
 import xbmcgui
+from .rtl_lists import RtlWindow
 
 ADDON_ID = 'plugin.video.dexhub'
 CARDS, BUTTONS, OPTION = 100, 200, 300
@@ -167,7 +168,7 @@ def mark_done():
         pass
 
 
-class SetupWindow(xbmcgui.WindowXMLDialog):
+class SetupWindow(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(SetupWindow, self).__init__(*args)
         self.tr = kwargs.get('tr') or (lambda text: text)
