@@ -13,6 +13,9 @@ DialogKeyboard: Window(Home).Property(dhs.kb.qr)): scan it and type.
 Security: one random token in the page's path (kept in the add-on's data, so a
 phone's bookmark keeps working), answers only to addresses of the home network
 (10/8, 172.16/12, 192.168/16, 127/8, fe80::/10), never a password or a file.
+v5.10.680: and a mark for each phone (phone_doors.py): the QR's key or the number on the TV lets a phone in once,
+"phones" in the control centre forgets it. Requests from this device itself need none (the system add-on's
+remote stands in front of this one and has its own phones).
 
 Routes, all under /<token>/:
   GET  ''          the page
@@ -32,6 +35,12 @@ v5.10.676, the library and the page's own letters (phone_library.py):
   GET  font?w=     the skin's Arabic letters (400 / 600 / 700)
   POST open        {i}      opens it on the TV, as OK on its card does
   POST search      {q}      Dex Hub's search on the TV, with these words
+v5.10.680:
+  GET  picture     what the film has and what reaches the TV (phone_picture.py); {} with nothing playing
+  GET  power       [{k, ask}], the power menu's rows that work on this device and suit a phone
+  POST power       {k}      one of them, once the page has asked
+  GET  ?j=         the QR's key: lets the phone in, then the plain page
+  POST join/ask    the number on the TV          POST join/code  {n}
 """
 import hashlib
 import ipaddress
@@ -58,7 +67,11 @@ KEYS = {'up': 'Action(Up)', 'down': 'Action(Down)', 'left': 'Action(Left)', 'rig
         'audminus': 'Action(AudioDelayMinus)', 'audplus': 'Action(AudioDelayPlus)'}
 KEYBOARD = 'Window.IsActive(virtualkeyboard) | Window.IsActive(numericinput)'
 ART_MAX = 12 * 1024 * 1024
-_state = {'server': None, 'url': ''}
+# the power menu's rows a phone may run (power_menu.CATALOG), True: the page asks first
+POWER = (('tv_off', False), ('tv_on', False), ('suspend', True), ('restart_kodi', True), ('reboot', True), ('android', True),
+         ('windows', True), ('power_off', True), ('exit_kodi', True))
+_state = {'server': None, 'url': '', 'doors': None}
+DOOR = 'dhs.remote.door'                    # Window(Home): the QR's key, for the QRs other parts of Dex Hub draw
 
 
 def _log(msg, level=xbmc.LOGINFO):
@@ -69,9 +82,14 @@ def _arabic():
     return (xbmcgui.Window(10000).getProperty('dhs.s.lang') or '').startswith('arabic')
 
 
-def _token():
+def _file():
     folder = xbmcvfs.translatePath(xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('profile'))
-    path = os.path.join(folder, 'phone_remote.json')
+    return os.path.join(folder, 'phone_remote.json')
+
+
+def _token():
+    path = _file()
+    folder = os.path.dirname(path)
     try:
         with open(path, encoding='utf-8') as handle:
             token = json.load(handle).get('token') or ''
@@ -99,8 +117,33 @@ def _home_network(address):
         return False
 
 
+def _own(address):
+    """True for this device itself."""
+    try:
+        ip = ipaddress.ip_address(address.split('%')[0])
+        return bool(ip.is_loopback or (ip.version == 6 and ip.ipv4_mapped and ip.ipv4_mapped.is_loopback))
+    except ValueError:
+        return False
+
+
+def _show_number(number):
+    """The number a new phone has to write, on the TV."""
+    if xbmc.getCondVisibility('System.ScreenSaverActive | System.DPMSActive'):
+        _call('Input.ExecuteAction', {'action': 'noop'})        # wakes the screen: the number would stay under it
+    # the number on the first line, the larger one
+    xbmcgui.Dialog().notification(('رمز الجوال: %s' if _arabic() else "The phone's number: %s") % number,
+                                  'اكتبه في الجوال الجديد' if _arabic() else 'Write it on the new phone', xbmcgui.NOTIFICATION_INFO, 25000, True)
+
+
 def url():
     return _state['url']
+
+
+def door_url(page=''):
+    """The link for a QR on the TV: with the key that lets a phone in ('' when the remote is not running)."""
+    home = xbmcgui.Window(10000)
+    link, key = _state['url'] or home.getProperty('dhs.remote.url'), home.getProperty(DOOR)
+    return link + page + ('?j=' + key if key else '') if link else ''
 
 
 def _rpc(method, params=None):
@@ -201,6 +244,32 @@ def _status():
     return out
 
 
+def _picture_facts():
+    if _video_player() is None:
+        return {}
+    from . import phone_picture
+
+    def get(name):
+        text = (xbmc.getInfoLabel(name) or '').strip()
+        return '' if text == name or text.lower() in ('n/a', 'unknown', 'none') else text
+    return phone_picture.read(get)
+
+
+def _power_rows():
+    from . import power_menu
+    return [{'k': key, 'ask': ask} for key, ask in POWER if power_menu.works(key)]
+
+
+def _power(key):
+    """True when the row is one a phone may run here; it runs a moment later, once the phone has its answer."""
+    from . import power_menu
+    if key not in dict(POWER) or not power_menu.works(key):
+        return False
+    _log('power: %s' % key)
+    threading.Timer(.4, power_menu.run, kwargs={'key': key}).start()
+    return True
+
+
 def _number(value, low, high):
     if isinstance(value, bool) or not isinstance(value, (int, float)) or value != value:
         return None
@@ -235,14 +304,68 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
-    def _ok(self, body, kind='application/json; charset=utf-8', keep=0):
+    def _ok(self, body, kind='application/json; charset=utf-8', keep=0, mark=''):
         data = body if isinstance(body, bytes) else body.encode('utf-8')
         self.send_response(200)
         self.send_header('Content-Type', kind)
         self.send_header('Cache-Control', 'private, max-age=%d' % keep if keep else 'no-store')
+        if mark:
+            self._mark(mark)
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def _mark(self, mark):
+        from .phone_doors import COOKIE
+        self.send_header('Set-Cookie', '%s=%s; Path=/%s/; Max-Age=34000000; HttpOnly; SameSite=Lax' % (COOKIE, mark, self.token))
+
+    def _agent(self):
+        return self.headers.get('User-Agent') or ''
+
+    def _go(self, route, mark=''):
+        self.send_response(302)
+        self.send_header('Location', '/%s/%s' % (self.token, route))
+        self.send_header('Cache-Control', 'no-store')
+        if mark:
+            self._mark(mark)
+        self.send_header('Content-Length', '0')
+        self.end_headers()
+
+    def _inside(self, route):
+        """True when this phone may have the route; else it has its answer here."""
+        from . import phone_doors
+        doors, page = _state['doors'], self.command == 'GET' and route in ('', 'audio')
+        key = dict(parse_qsl(self.path.partition('?')[2])).get('j') if page else None
+        mark = phone_doors.cookie(self.headers.get('Cookie'))
+        if _own(self.client_address[0]) or doors.known(mark):
+            if key is None:
+                return True
+            self._go(route)                     # the plain link in the phone's bar: a copy of it lets nobody in
+        elif key and doors.good_key(key):
+            _log('a phone came in by the QR: %s' % phone_doors.kind(self._agent()))
+            self._go(route, doors.let_in(self._agent()))
+        elif page:
+            self._ok(phone_doors.JOIN.replace('%LANG%', 'ar' if _arabic() else 'en'), 'text/html; charset=utf-8')
+        elif self.command == 'GET' and route == 'font':
+            return True
+        elif self.command == 'POST' and route == 'join/ask':
+            self._ok(json.dumps({'ok': doors.ask(_show_number)}))
+        elif self.command == 'POST' and route == 'join/code':
+            mark = doors.answer(str(self._body().get('n') or ''), self._agent())
+            if mark:
+                _log('a phone came in by its number: %s' % phone_doors.kind(self._agent()))
+            self._ok(json.dumps({'ok': bool(mark)}), mark=mark or '')
+        else:
+            self.send_error(403)
+        return False
+
+    def _body(self):
+        try:
+            length = min(int(self.headers.get('Content-Length') or 0), 8192)
+            body = json.loads(self.rfile.read(length) or b'{}')
+        except Exception:
+            body = {}
+        return body if isinstance(body, dict) else {}
 
     def _route(self):
         if not _home_network(self.client_address[0]):
@@ -255,7 +378,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not path.startswith(prefix):
             self.send_error(404)
             return None
-        return path[len(prefix):]
+        route = path[len(prefix):]
+        return route if self._inside(route) else None
 
     def do_GET(self):
         route = self._route()
@@ -263,7 +387,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if route == '':
             from .phone_remote_page import PAGE
-            return self._ok(PAGE, 'text/html; charset=utf-8')
+            from . import phone_doors           # the mark again: a phone in use keeps it past the browser's limit
+            return self._ok(PAGE, 'text/html; charset=utf-8', mark='' if _own(self.client_address[0]) else phone_doors.cookie(self.headers.get('Cookie')))
         if route == 'art':
             try:
                 data, kind = _art_bytes()
@@ -289,6 +414,12 @@ class _Handler(BaseHTTPRequestHandler):
             return self._ok(data, kind, keep=86400) if data else self.send_error(404)
         if route == 'state':
             return self._ok(json.dumps(_status()))
+        if route in ('picture', 'power'):
+            try:
+                return self._ok(json.dumps(_picture_facts() if route == 'picture' else _power_rows()))
+            except Exception as exc:
+                _log('%s: %s' % (route, exc), xbmc.LOGWARNING)
+                return self._ok('{}' if route == 'picture' else '[]')
         # v5.10.675: the outside commentator's page (commentary_phone.py)
         if route == 'audio':
             from .commentary_phone import PAGE as AUDIO
@@ -302,15 +433,11 @@ class _Handler(BaseHTTPRequestHandler):
         route = self._route()
         if route is None:
             return
-        try:
-            length = min(int(self.headers.get('Content-Length') or 0), 8192)
-            body = json.loads(self.rfile.read(length) or b'{}')
-        except Exception:
-            body = {}
-        if not isinstance(body, dict):
-            body = {}
+        body = self._body()
         if route in ('seek', 'volume', 'track'):
             return self._ok(json.dumps({'ok': bool(_do(route, body))}))
+        if route == 'power':
+            return self._ok(json.dumps({'ok': _power(str(body.get('k') or ''))}))
         if route in ('open', 'search'):
             from . import phone_library as library
             builtin = library.builtin(body.get('i')) if route == 'open' else library.search(body.get('q'))
@@ -350,7 +477,9 @@ def _lan_ip():
 
 def run(monitor):
     """The service's thread: the page, and the QR beside the TV's keyboard."""
+    from .phone_doors import Doors
     _Handler.token = _token()
+    doors = _state['doors'] = Doors(_file())
     server = None
     for port in PORTS:
         try:
@@ -368,15 +497,18 @@ def run(monitor):
     _log('on port %d' % server.server_address[1])
     home = xbmcgui.Window(10000)
     home.setProperty('dhs.remote.url', _state['url'])
+    home.setProperty(DOOR, doors.key())
     shown = False
     try:
         while not monitor.waitForAbort(0.5):
+            if home.getProperty(DOOR) != doors.key():
+                home.setProperty(DOOR, doors.key())
             open_now = bool(xbmc.getCondVisibility(KEYBOARD))
             if open_now and not shown:
                 try:
                     from .plex_qr import qr_png
                     _state['url'] = 'http://%s:%d/%s/' % (_lan_ip(), server.server_address[1], _Handler.token)
-                    home.setProperty('dhs.kb.qr', qr_png(_state['url'], box_size=6, border=2, family='kb_qr'))
+                    home.setProperty('dhs.kb.qr', qr_png(door_url(), box_size=6, border=2, family='kb_qr'))
                     home.setProperty('dhs.kb.caption', 'اكتب من جوالك' if _arabic() else 'Type on your phone')
                 except Exception as exc:
                     _log('qr: %s' % exc, xbmc.LOGDEBUG)
@@ -386,6 +518,7 @@ def run(monitor):
                 shown = False
     finally:
         home.clearProperty('dhs.kb.qr')
+        home.clearProperty(DOOR)
         try:
             server.shutdown()
             server.server_close()
@@ -398,14 +531,42 @@ def show_qr(tr=None, page=''):
     try:
         from .plex_qr import qr_png
         link = _state['url'] or xbmcgui.Window(10000).getProperty('dhs.remote.url')
-        if link and page:
-            link = link + page
         if not link:
             xbmcgui.Dialog().ok('Dex Hub', 'الريموت من الجوال ما اشتغل بعد' if _arabic() else 'The phone remote is not running yet')
             return False
-        image = qr_png(link, box_size=8, border=3, family='remote_qr')
+        image = qr_png(door_url(page), box_size=8, border=3, family='remote_qr')
         xbmc.executebuiltin('ShowPicture(%s)' % image)
-        xbmcgui.Dialog().notification('Dex Hub', link, image, 20000, False)
+        xbmcgui.Dialog().notification('Dex Hub', link, image, 8000, False)
     except Exception as exc:
         _log('show: %s' % exc, xbmc.LOGWARNING)
     return False
+
+
+def show_phones():
+    """The control centre's entry: the phones that came in, one of them or all to forget."""
+    from .phone_doors import Doors
+    import time
+    doors, dialog = Doors(_file()), xbmcgui.Dialog()
+    ar = _arabic()
+
+    def when(row):
+        # two phones of one kind are told apart by the time each came in
+        came, seen = (time.strftime('%Y-%m-%d %H:%M', time.localtime(row.get(k) or 0)) for k in ('came', 'seen'))
+        return ('دخل: \u2066%s\u2069  ·  آخر استخدام: \u2066%s\u2069' if ar else 'Came in: %s  ·  Last used: %s') % (came, seen[:10])
+    while True:
+        rows = doors.phones()
+        if not rows:
+            dialog.ok('جوالاتك' if ar else 'Your phones', 'ما فيه جوال مسجّل. امسح الباركود من «الجوال كريموت».' if ar
+                      else 'No phone has come in yet. Scan the QR in "Phone as a remote".')
+            return False
+        items = [xbmcgui.ListItem(row.get('name') or 'Phone', when(row)) for row in rows]
+        if len(rows) > 1:
+            items.append(xbmcgui.ListItem('انسَ كل الجوالات' if ar else 'Forget every phone', ''))
+        at = dialog.select('جوالاتك: اختر جوال تنساه' if ar else 'Your phones: pick one to forget', items, useDetails=True)
+        if at < 0:
+            return False
+        row = rows[at] if at < len(rows) else None
+        name = (row.get('name') or 'Phone') if row else ('كل الجوالات' if ar else 'every phone')
+        if dialog.yesno('Dex Hub', ('تنسى %s؟ ما يقدر يتحكم إلا إذا دخل برمز جديد.' if ar
+                                    else 'Forget %s? It needs a new number to come back.') % name):
+            doors.forget(row['h'] if row else None)

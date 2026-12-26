@@ -34,8 +34,11 @@ palette follows it, and the add-on's own theme setting follows it too
 (theme_sync keeps both in step).
 """
 
+import os
+
 import xbmc
 import xbmcgui
+import xbmcvfs
 
 
 HOME = xbmcgui.Window(10000)
@@ -362,6 +365,12 @@ THEME_PRESETS = {
 # v5.10.133: the order the skin's theme picker lists them in (Nuvio's first)
 PICKER_ORDER = ('17', '18', '19', '20', '21', '22', '23', '24', '25', '26', '27', '28', '13', '14', '15', '16',
                 '7', '8', '9', '10', '11', '12', '1', '2', '3', '4', '5', '6')
+# v5.10.680: the system add-on (service.dexhub.boot) may bring a look of its own into the skin's folder; its colours
+# are a theme here only then. It leaves this file alone when it finds the name.
+if os.path.isfile(xbmcvfs.translatePath('special://home/addons/skin.dexhub/colors/Phenix.xml')):
+    THEME_PRESETS['907'] = dict(name='Phenix', accent='FFFF8A2A', secondary='FF2F9BFF',
+                                surface='FF050507', surface_card='FF121219', text='FFF6F4F1', muted='FFA09FAE')
+    PICKER_ORDER = ('907',) + PICKER_ORDER
 
 # v5.10.132: the focus colours skin.dexhub offers by name (as Arctic Fuse 3's
 # highlight colours, Nuvio's red and a few of Dex Hub's own); any other one

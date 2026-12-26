@@ -4044,6 +4044,8 @@ STRINGS.update({
     'سجل كودي بدون بياناتك، برابط ترسله لنا': "Kodi's log without your data, as a link to send us",
     'الجوال كريموت': 'Phone as a remote',
     'امسح الباركود: جوالك يصير ريموت ولوحة كتابة للتلفزيون': 'Scan the code: your phone becomes the remote and the keyboard',
+    'جوالاتك': 'Your phones',
+    'الجوالات اللي تتحكم بالتلفزيون، وانسَ أي واحد منها': 'The phones that control the TV; forget any of them',
     'شاشة بعد التشغيل': 'Screen after playback',
     'وين وقفت، وحفظ مشاهدتك في كل خدمة، والتقييم والحلقة التالية': 'Where you stopped, where your watch was saved, rating and the next episode',
     'OK للفتح  •  مطوّل OK للافتراضي  •  رجوع للأقسام': 'OK opens  •  Hold OK: default  •  Back: sections',

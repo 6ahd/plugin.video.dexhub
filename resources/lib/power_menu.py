@@ -59,7 +59,15 @@ def _efi(name):
 
 
 # key: (Arabic, English, icon, what it runs, where it works)
+# v5.10.680: the first three belong to Dex Hub's system add-on (service.dexhub.boot) and show only where it is.
+# It looks for them in this exact form and adds them itself when they are missing: do not reword them.
 CATALOG = (
+    ('systems', 'الأنظمة', 'Systems', 'reboot', 'RunScript(service.dexhub.boot)',
+     lambda: _has('System.HasAddon(service.dexhub.boot)')),
+    ('phone', 'ريموت الجوال', 'Phone remote', 'awake', 'RunScript(service.dexhub.boot,phone)',
+     lambda: _has('System.HasAddon(service.dexhub.boot)')),
+    ('headphones', 'سماعة محيطي', 'Surround headphones', 'person', 'RunScript(service.dexhub.boot,headphones)',
+     lambda: _has('System.HasAddon(service.dexhub.boot)')),
     ('reboot', 'إعادة التشغيل', 'Reboot', 'reboot', 'Reboot', lambda: _has('System.CanReboot')),
     ('android', 'إعادة التشغيل على أندرويد', 'Reboot to Android', 'reboot', ':android', coreelec),
     ('windows', 'أعد التشغيل على ويندوز', 'Reboot to Windows', 'reboot', ':windows',
@@ -111,7 +119,7 @@ def preset_rows(name):
         if coreelec():
             wanted = ['reboot', 'android', 'power_off', 'suspend', 'restart_kodi', 'tv_off', 'timer', 'timer_off']
         elif libreelec():
-            wanted = ['reboot', 'windows', 'bios', 'power_off', 'suspend', 'restart_kodi', 'tv_off', 'timer',
+            wanted = ['systems', 'phone', 'headphones', 'reboot', 'windows', 'bios', 'power_off', 'suspend', 'restart_kodi', 'tv_off', 'timer',
                       'timer_off']
         elif android():
             wanted = ['exit_kodi', 'minimize', 'android_settings', 'tv_off', 'tv_on', 'timer', 'timer_off',

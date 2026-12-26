@@ -15,6 +15,17 @@ import xbmc
 from . import common as C
 
 
+def _system_panel():
+    """True where Dex Hub's system add-on is there and its player panel is on."""
+    if not xbmc.getCondVisibility('System.AddonIsEnabled(service.dexhub.boot)'):
+        return False
+    try:
+        import xbmcaddon
+        return xbmcaddon.Addon('service.dexhub.boot').getSettingBool('panel')
+    except Exception:
+        return False
+
+
 def _handle():
     try:
         return int(sys.argv[1])
@@ -244,6 +255,10 @@ def osd(action, params, handle):
         from . import subwindow
         return subwindow.open_window(params)
     if action == 'skin_osd_playerinfo':
+        # v5.10.680: the system add-on's own panel first, when its owner turned it on; its "details" asks for this page (full=1)
+        if not params.get('full') and _system_panel():
+            xbmc.executebuiltin('RunScript(service.dexhub.boot,player)')
+            return None
         # what is playing, in three tabs (5.10.539: one page, inside the add-on);
         # TinyPPI instead when the person chose it and it is installed
         from .. import ui_preferences

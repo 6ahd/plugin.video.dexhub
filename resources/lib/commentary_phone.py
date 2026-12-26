@@ -124,7 +124,7 @@ summary{font-weight:700;list-style:none;cursor:pointer}summary span{float:inline
 <div class="toast" id="toast"></div>
 <script>
 var S={},AR=true,T=function(a,e){return AR?a:e};
-function api(p,b){return fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(function(r){return r.json()})}
+function api(p,b){return fetch(p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{}).then(function(r){if(r.status===403)location.reload();return r.json()})}
 function toast(t){var x=document.getElementById('toast');x.textContent=t;x.style.display='block';setTimeout(function(){x.style.display='none'},2200)}
 function go(b){api('audio/do',b).then(function(r){if(r&&r.why)toast(r.why);load()})}
 function by(ms){go({cmd:'delay',by:ms})}
