@@ -189,7 +189,10 @@ def after_write(key, value):
         from .ui_preferences import value as now
         if key in ('format_show', 'format_style') and now('format_style') == 'codec' and now('format_show') != 'off' and codec_logos.old():
             threading.Thread(target=_fetch_codec, name='DexHubCodecLogos', daemon=True).start()
-        codec_logos.follow()
+        # v5.10.681: while our logos are off, only turning them off rests Codec Logos: any other choice here silenced
+        # one that the viewer had at work by itself
+        if key == 'format_show' or now('format_show') != 'off':
+            codec_logos.follow()
     except Exception as exc:
         xbmc.log('[DexHub] format panel: %s' % exc, xbmc.LOGWARNING)
     if xbmc.getCondVisibility('Player.HasVideo'):

@@ -480,6 +480,9 @@ class Worker(object):
             if C.prop('dexhub.skin_strings.pending'):
                 from ..ui_preferences import sync_skin_place
                 sync_skin_place('appearance dialog closed')
+            if C.prop('dhs.osdpill.waits'):         # v5.10.681
+                from ..osd_look import _sync_skin_pill
+                _sync_skin_pill()
             if self.events.settings_changed:
                 self.events.settings_changed = False
                 self.apply_settings()

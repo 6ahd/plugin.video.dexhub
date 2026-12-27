@@ -69,6 +69,23 @@ class InterfaceRegressions(unittest.TestCase):
         self.assertFalse(m.sync_skin_place()); x.executebuiltin.assert_not_called()
         self.assertIn('dexhub.skin_strings.pending', props)
 
+    def pill(self, busy=False, window=10000, last=0, now=''):
+        props = {'dhs.osd.shape': 'pill', 'dexhub.skin_strings.reload': str(last)}
+        home = NS(getProperty=lambda k: props.get(k, ''), setProperty=props.__setitem__, clearProperty=lambda k: props.pop(k, None))
+        xbmc = NS(getSkinDir=lambda: 'skin.dexhub', getInfoLabel=lambda n: now, executebuiltin=Mock())
+        self.pkg.theme_sync = NS(busy=lambda: busy)
+        m = functions('osd_look.py', ['_sync_skin_pill'], xbmc=xbmc, xbmcgui=NS(getCurrentWindowId=lambda: window),
+                      _HOME=home, _log=Mock(), time=time, PILL_WAITS='waits')
+        m._sync_skin_pill()
+        return [c.args[0] for c in xbmc.executebuiltin.call_args_list], 'waits' in props
+
+    def test_player_buttons_reload_only_at_a_free_home(self):
+        self.assertEqual(self.pill(), (['Skin.SetString(dh.osdpill,on)', 'ReloadSkin()'], False))
+        self.assertEqual(self.pill(busy=True), ([], True))
+        self.assertEqual(self.pill(window=13000), ([], True))
+        self.assertEqual(self.pill(last=time.time()), ([], True))
+        self.assertEqual(self.pill(now='on', busy=True), ([], False))
+
     def test_kodi_settings_closes_modal_then_activates_without_wait(self):
         calls = []
         x = NS(executebuiltin=lambda *a, **kw: calls.append((a, kw)))

@@ -286,7 +286,9 @@ def spark(values, W=760, H=60, tag="spark", colour=(0x7C, 0xC4, 0xFF), floor=Non
 # (format_row), or Codec Logos' steel frame (service.codec.logos, Frodo19; its logos are TinyPPI's, U3knOwn's),
 # read from its own folder: nothing of it is in Dex Hub.
 CL_ID = "service.codec.logos"
-CL_DIR = f"special://home/addons/{CL_ID}/logos/"
+# v5.10.681: Phenix007's LibreELEC has it in the system (special://xbmc/addons), not in the user's folder. The line is
+# written as service.dexhub.boot's logos_hook.py writes it: keep the two alike.
+CL_DIR = next((p for p in (f"special://{at}/addons/{CL_ID}/logos/" for at in ("home", "xbmc")) if xbmcvfs.exists(p + "steel.png")), f"special://home/addons/{CL_ID}/logos/")
 CL_FILES = {"hdr_dv": "Dolby_Vision.png", "hdr_10plus": "HDR10Plus.png", "hdr_10": "HDR10.png", "hdr_hlg": "HLG.png",
             "audio_truehd": "Dolby_TrueHD.png", "audio_ddplus": "Dolby_Digital_Plus.png", "audio_dd": "Dolby_Digital.png",
             "audio_dtsx": "DTSX.png", "audio_dtsx_imax": "DTSX.png", "audio_dtshd_ma": "DTS-HD-MA.png",
@@ -317,10 +319,12 @@ def header_logos():
     try:
         from .. import format_panel, format_row
         if format_panel.shows("info"):
-            if format_panel.style() == "codec":
+            look = format_panel.style()
+            if look == "codec":
                 steel = steel_logos()
+                look = "silver"                 # its frame is not to be found: our own row, not an empty place
             if not steel:
-                row = format_row.picture(format_row.keys(info), format_panel.style())
+                row = format_row.picture(format_row.keys(info), look)
     except Exception as exc:  # noqa: BLE001
         xbmc.log(f"[DexHub] ppi: logos: {exc}", xbmc.LOGDEBUG)
     put("fx.row", row)

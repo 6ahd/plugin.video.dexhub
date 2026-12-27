@@ -32,6 +32,7 @@ import colorsys
 import json
 import os
 import threading
+import time
 
 import xbmc
 import xbmcgui
@@ -438,16 +439,36 @@ def publish():
     _sync_skin_pill()
 
 
+PILL_WAITS = 'dhs.osdpill.waits'
+
+
 def _sync_skin_pill():
     """v5.10.652: skin.dexhub draws the Dex Hub TV pill's textures (a button's
     textures are fixed paths in Kodi) when Skin.String(dh.osdpill) is "on",
-    read as the skin loads: set it and reload the skin when the look changes."""
+    read as the skin loads: set it and reload the skin when the look changes.
+
+    v5.10.681: only at Home with nothing open and no video. A reload under an open Dex Hub page can stop Kodi: it
+    builds the page's controls again while the page holds the old ones. Until then PILL_WAITS is set, and the service
+    worker (skinui/worker) asks again. No sooner than a minute after another reload (ui_preferences.sync_skin_place)."""
     try:
         if xbmc.getSkinDir() != 'skin.dexhub':
             return
         want = 'on' if _HOME.getProperty('dhs.osd.shape') == 'pill' else ''
         if (xbmc.getInfoLabel('Skin.String(dh.osdpill)') or '') == want:
+            _HOME.clearProperty(PILL_WAITS)
             return
+        _HOME.setProperty(PILL_WAITS, '1')
+        from . import theme_sync
+        if xbmcgui.getCurrentWindowId() != 10000 or theme_sync.busy():
+            return
+        try:
+            last = float(_HOME.getProperty('dexhub.skin_strings.reload') or 0)
+        except ValueError:
+            last = 0.0
+        if time.time() - last < 60:
+            return
+        _HOME.setProperty('dexhub.skin_strings.reload', '%.0f' % time.time())
+        _HOME.clearProperty(PILL_WAITS)
         if want:
             xbmc.executebuiltin('Skin.SetString(dh.osdpill,on)')
         else:

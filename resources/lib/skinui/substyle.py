@@ -406,6 +406,7 @@ NO_ARABIC = ('LeagueSpartan-ExtraBold.ttf', 'NotoMono-Regular.ttf', 'dexhub_font
 # mark, so the box never got the fonts (the user's LibreELEC box: none of the interface faces in its
 # subtitle font list). It reads skin.dexhub's own folder now and leaves the mark only once it has them.
 _MARK = '.dexhub-fonts-v5'
+XB_ZAR = 'dexhub_font_xb_zar.ttf'
 
 
 def _user_fonts():
@@ -421,6 +422,21 @@ def fonts_waiting():
         return False
 
 
+def _system_zar(target, skin):
+    """v5.10.681: True when the system has its own XB Zar (Phenix007's LibreELEC). Ours has the same family name and
+    letters 1.37 times as large, so Kodi drew the one or the other: our copy (the skin file's size) is taken back."""
+    import xbmcvfs
+    if not os.path.isfile(xbmcvfs.translatePath('special://xbmc/media/Fonts/XB-Zar.ttf')):
+        return False
+    dest, source = os.path.join(target, XB_ZAR), os.path.join(skin, XB_ZAR)
+    try:
+        if os.path.isfile(dest) and os.path.isfile(source) and os.path.getsize(dest) == os.path.getsize(source):
+            os.remove(dest)
+    except OSError:
+        pass
+    return True
+
+
 def install_fonts():
     """Once (a mark file): copy the skin's Arabic faces to the user font
     folder, keeping any file already there. Run by the service at start."""
@@ -429,13 +445,14 @@ def install_fonts():
         target = _user_fonts()
         if not target or '://' in target:
             return 0
-        if os.path.exists(os.path.join(target, _MARK)):
-            return 0
         try:
             import xbmcaddon
             skin = os.path.join(xbmcaddon.Addon('skin.dexhub').getAddonInfo('path'), 'fonts')
         except Exception:
             skin = xbmcvfs.translatePath('special://home/addons/skin.dexhub/fonts/')
+        zar = _system_zar(target, skin)
+        if os.path.exists(os.path.join(target, _MARK)):
+            return 0
         if not os.path.isdir(skin) or not any(os.path.isfile(os.path.join(skin, name)) for name in FONTS):
             return 0
         os.makedirs(target, exist_ok=True)
@@ -459,6 +476,8 @@ def install_fonts():
         for name in FONTS:
             source = os.path.join(skin, name)
             dest = os.path.join(target, name)
+            if zar and name == XB_ZAR:
+                continue
             if os.path.isfile(source) and not os.path.exists(dest):
                 tmp = dest + '.tmp'
                 shutil.copyfile(source, tmp)
