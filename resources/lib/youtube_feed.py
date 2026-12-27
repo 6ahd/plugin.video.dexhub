@@ -230,17 +230,31 @@ def search(query, filters=''):
     return _kept(key, make)
 
 
+def _file_at():
+    try:
+        return os.path.getmtime(__file__)
+    except OSError:
+        return 0
+
+
+FILE_AT = _file_at()            # this file as it was when loaded: homeui/youtube_page._newest_feed
+
+
 def playlist(playlist_id, pages=4):
     """A playlist's videos in order (100 a page)."""
     key = 'playlist:%s' % playlist_id
 
     def make():
-        out = []
+        # v5.10.682: the account's own first where only it can see them (its mixes, liked videos, watch later)
+        own = playlist_id.startswith('RDTMAK') or playlist_id in ('LL', 'WL')
+        out = _account_playlist(playlist_id) if own else []
+        if out:
+            return out
         try:
             answer = _ask('browse', {'browseId': 'VL' + playlist_id})
         except Exception as exc:
             _log('playlist %s: %s' % (playlist_id, exc.__class__.__name__))
-            return []
+            answer = {}
         for _page in range(pages):
             out += [i for i in items_of(answer) if i['kind'] == 'video']
             tokens = [c.get('continuationCommand', {}).get('token') for c in _walk(answer, 'continuationEndpoint', [])]
@@ -252,7 +266,7 @@ def playlist(playlist_id, pages=4):
             except Exception:
                 break
         if not out:
-            out = _mix_videos(playlist_id)
+            out = _mix_videos(playlist_id) or ([] if own else _account_playlist(playlist_id))
         seen, unique = set(), []
         for item in out:
             if item['id'] not in seen:
@@ -260,6 +274,31 @@ def playlist(playlist_id, pages=4):
                 unique.append(item)
         return unique
     return _kept(key, make)
+
+
+def _account_playlist(playlist_id, pages=7):
+    """v5.10.682: a playlist as the linked account sees it, 15 videos a page: its own mixes (RDTMAK…, "My Mix"),
+    liked videos, watch later and private lists. Asked without the account they are empty (box 64, 27 Dec 2026)."""
+    if not linked():
+        return []
+    out, seen, token = [], set(), ''
+    for _page in range(pages):
+        try:
+            answer = _tv_ask('VL' + playlist_id, token) or {}
+        except Exception as exc:
+            _log('playlist (account) %s: %s' % (playlist_id[:6], exc.__class__.__name__))
+            break
+        fresh = [i for i in (_tile(t) for t in _walk(answer, 'tileRenderer', [])) if i and i['kind'] == 'video' and i['id'] not in seen]
+        for item in fresh:
+            if item['id'] not in seen:
+                seen.add(item['id'])
+                out.append(item)
+        lists = _walk(answer, 'playlistVideoListRenderer', []) + _walk(answer, 'playlistVideoListContinuation', [])
+        token = next((c['nextContinuationData'].get('continuation') or '' for one in lists
+                      for c in one.get('continuations') or [] if c.get('nextContinuationData')), '')
+        if not token or not fresh:
+            break
+    return out
 
 
 def _mix_videos(playlist_id):

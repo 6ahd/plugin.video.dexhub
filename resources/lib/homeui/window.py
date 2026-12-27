@@ -3983,7 +3983,9 @@ class BrowseWindow(_BaseWindow):
             catalogs = [i for i, r in enumerate(rows) if r.key.startswith(('cat:', 'col:'))]
             at = catalogs[3] if len(catalogs) > 3 else len(rows)
             rows[at:at] = ours
-        if not has_nuvio and media == 'all':
+        # v5.10.682: Movies and TV Shows too, when nothing else gave them a row (a device whose Nuvio Home
+        # was never pulled had only the rows added by hand there)
+        if not has_nuvio and (media == 'all' or not any(r.key.startswith(('cat:', 'col:')) for r in rows)):
             for set_id, entry in R.fallback_collection_entries():
                 tiles = R.folder_tiles(entry, set_id, wrap=wrap, gif_enabled=self.gif_on,
                                        media_filter=media_filter)

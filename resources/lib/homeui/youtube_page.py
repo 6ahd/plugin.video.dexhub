@@ -25,6 +25,8 @@ manner of SoundCloud: what plays from the Music page (or "Play in the music
 player" on any card's menu) plays there, the video unseen, with its queue;
 Back leaves it playing, and Now playing at the top of the rail opens it again.
 """
+import importlib
+import os
 import threading
 import time
 
@@ -1774,8 +1776,20 @@ class ShortsWindow(xbmcgui.WindowXMLDialog):
                 pass
 
 
+def _newest_feed():
+    """v5.10.682: the Home's process lives as long as Kodi: a newer youtube_feed.py (an update while Kodi ran) is read
+    as the page opens. app._fresh does it for this file and the player's only."""
+    try:
+        if getattr(Y, 'FILE_AT', None) != os.path.getmtime(Y.__file__):
+            importlib.reload(Y)
+            xbmc.log('[DexHub] youtube: the newer youtube_feed.py loaded', xbmc.LOGINFO)
+    except Exception:
+        xbmc.log('[DexHub] youtube: newer feed:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
+
+
 def open_youtube(app):
     """The page; after a video the page comes back where it was."""
+    _newest_feed()
     home = xbmcgui.Window(10000)
     home.setProperty(ACTIVE, '1')
     home.clearProperty(LEAVE)
