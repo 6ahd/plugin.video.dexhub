@@ -50,6 +50,13 @@ do it, and further):
 
 A restore writes files over the present ones and removes nothing, so leaving
 these out only means Kodi and the add-ons build them again.
+
+v5.10.685: with or without the caches is asked (the user's words, 28 Dec 2026). With
+them, the pictures (Thumbnails and Textures*.db, which belong together) and the caches
+of Dex Hub and of the others go in too, so the restored device opens with its pictures;
+temp folders, add-on packages, logs, old backups, old databases and what streams leave
+behind stay out of both. The size told at the end is the ZIP's own: it was that of the
+files before they were packed (687 MB for a ZIP of 332).
 """
 import json
 import os
@@ -70,6 +77,9 @@ SKIP_DIRS = {'thumbnails', 'packages', 'temp', 'cache', '.cache', '__pycache__',
              # v5.10.669
              'seek_previews', 'floppy_cache', 'focusart', 'live_cache', 'nzb-cache', 'search-cache',
              'source_results', 'ss_blur', 'peripheral_data', 'my_builds', '__macosx', '.git', '.svn'}
+# v5.10.685: the caches that a backup "with the caches" keeps; the others of SKIP_DIRS are never kept
+CACHE_DIRS = {'thumbnails', 'cache', '.cache', 'http_cache', 'artcache', 'thumbs', 'seek_previews', 'focusart',
+              'search-cache', 'ss_blur'}
 SKIP_FILES = ('kodi.log', 'kodi.old.log', 'xbmc.log', 'xbmc.old.log',
               '.ds_store', 'thumbs.db', 'access.log', 'queue.db', 'saltshd.lite.db')        # v5.10.669
 # v5.10.669: Dex Hub's own folders that are caches (in its data folder, or in a profile's part of it)
@@ -79,8 +89,9 @@ _DEX_CACHE_FILE = re.compile('^' + _DEX_DATA + r'(?:anime_ids\.db|[^/]+\.bak)$')
 _ADDON_DATA = re.compile(r'^userdata/(?:profiles/[^/]+/)?addon_data/')
 _CACHE_DB = re.compile(r'cache[^/]*\.(?:db|sqlite|sqlite3)(?:-wal|-shm|-journal)?$')
 _TMDBH_DB = re.compile(r'^userdata/(?:profiles/[^/]+/)?addon_data/plugin\.video\.themoviedb\.helper/.*\.db(?:-wal|-shm|-journal)?$')
-_KODI_DB = re.compile(r'^(userdata/(?:profiles/[^/]+/)?database)/(addons|adsp|epg|mymusic|myvideos|tv|viewmodes)(\d+)'
+_KODI_DB = re.compile(r'^(userdata/(?:profiles/[^/]+/)?database)/(addons|adsp|epg|mymusic|myvideos|textures|tv|viewmodes)(\d+)'
                       r'\.db(?:-wal|-shm|-journal)?$')      # an old one's -wal and -shm go with it
+_TEXTURES_DB = re.compile(r'^userdata/(?:profiles/[^/]+/)?database/textures\d+\.db(?:-wal|-shm|-journal)?$')
 BACKUP_ZIP_MIN = 256 * 1024            # a ZIP smaller than this is not looked into
 _UNCOUNTED = ('thumbnails', 'packages', 'temp', 'lost+found')
 
@@ -101,17 +112,17 @@ def home():
     return xbmcvfs.translatePath('special://home/')
 
 
-def _skip_file(rel, name):
+def _skip_file(rel, name, cache=False):
     low = name.lower()
     if low in SKIP_FILES or low.endswith(('.tmp', '.log', '.dexhub_new', '.pyc', '.pyo')) or low.startswith('._'):
         return True
     if low.startswith(('kodi_full_', 'kodi_settings_')) and low.endswith('.zip'):
         return True                     # an earlier backup kept inside Kodi's folder
     rel_low = rel.replace('\\', '/').lower()
-    if rel_low.startswith('userdata/database/') and low.startswith('textures'):
+    if not cache and rel_low.startswith('userdata/database/') and low.startswith('textures'):
         return True
     # v5.10.669
-    if _ADDON_DATA.match(rel_low) and (_CACHE_DB.search(low) or _DEX_CACHE_FILE.match(rel_low) or _TMDBH_DB.match(rel_low)):
+    if not cache and _ADDON_DATA.match(rel_low) and (_CACHE_DB.search(low) or _DEX_CACHE_FILE.match(rel_low) or _TMDBH_DB.match(rel_low)):
         return True                     # a cache: built again
     if low.endswith('.zip') and rel_low.startswith('addons/') and rel_low.count('/') == 1:
         return True                     # an add-on's ZIP left after its install
@@ -159,9 +170,10 @@ def _old_databases(entries):
     return old
 
 
-def plan(kind, root=None, left=None):
+def plan(kind, root=None, left=None, cache=False):
     """[(absolute path, path in the ZIP)] and the total size. left (v5.10.669): a dict that gets
-    what was left out: 'bytes' and 'files' of caches and junk, 'backups' (old backups found)."""
+    what was left out: 'bytes' and 'files' of caches and junk, 'backups' (old backups found).
+    cache (v5.10.685): the pictures and the caches go in too."""
     root = root or home()
     tops = ['userdata'] if kind == 'settings' else ['addons', 'userdata', 'media', 'system']
     out, sizes = [], {}
@@ -188,6 +200,9 @@ def plan(kind, root=None, left=None):
             rel_folder = os.path.relpath(folder, root).replace('\\', '/')
             keep = []
             for d in dirs:
+                if cache and (d.lower() in CACHE_DIRS or _skip_dir(rel_folder + '/' + d)):
+                    keep.append(d)
+                    continue
                 if d.lower() in _UNCOUNTED:
                     continue                        # tens of thousands of pictures: not walked to be counted
                 if d.lower() in SKIP_DIRS or _skip_dir(rel_folder + '/' + d):
@@ -200,7 +215,7 @@ def plan(kind, root=None, left=None):
                 rel = rel_folder + '/' + name
                 if os.path.islink(path):
                     continue
-                if _skip_file(rel, name):
+                if _skip_file(rel, name, cache):
                     leave(path)
                     continue
                 if name.lower().endswith('.zip') and is_backup_zip(path):
@@ -219,8 +234,8 @@ def plan(kind, root=None, left=None):
                 leave(path)
         out = [(path, rel) for path, rel in out if rel not in old]
     total = sum(sizes[rel] for _path, rel in out)
-    _log('%s backup: %d files, %s; left out %d files, %s (%d old backups)'
-         % (kind, len(out), _gb(total), left['files'], _gb(left['bytes']), left['backups']))
+    _log('%s backup%s: %d files, %s; left out %d files, %s (%d old backups)'
+         % (kind, ' with the caches' if cache else '', len(out), _gb(total), left['files'], _gb(left['bytes']), left['backups']))
     return out, total
 
 
@@ -235,12 +250,12 @@ def installed_addons():
         return []
 
 
-def _manifest(kind, files_count, size):
+def _manifest(kind, files_count, size, cache=False):
     return {'format': FORMAT, 'version': 1, 'kind': kind, 'created': int(time.time()),
             'device': xbmc.getInfoLabel('System.FriendlyName') or 'Kodi',
             'platform': next((p for p in ('Android', 'Windows', 'OSX', 'IOS', 'TVOS', 'Linux')
                               if xbmc.getCondVisibility('System.Platform.%s' % p)), ''),
-            'kodi': xbmc.getInfoLabel('System.BuildVersion'), 'files': files_count, 'size': size,
+            'kodi': xbmc.getInfoLabel('System.BuildVersion'), 'files': files_count, 'size': size, 'cache': bool(cache),
             'addons': installed_addons()}
 
 
@@ -249,20 +264,37 @@ def _gb(size):
 
 
 # ================================================================ making one
-def create(kind, destination_folder=''):
-    """Write the ZIP; its path, or '' when cancelled or failed."""
+def _ask_cache():
+    """v5.10.685: True with the caches, False without, None when backed out of."""
+    from .homeui.options import choose
+    media = os.path.join(xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path'), 'resources', 'media', 'menu')
+    pick = choose(_t('الكاش', 'The caches'), [
+        (_t('بدون كاش', 'Without the caches'), '', os.path.join(media, 'box-archive.png'),
+         _t('أصغر وأسرع، والصور تنزل من جديد', 'Smaller and faster; pictures load again')),
+        (_t('مع الكاش', 'With the caches'), '', os.path.join(media, 'layer-group.png'),
+         _t('أكبر، والصور تظهر من أول تشغيل', 'Larger; pictures are there at once'))],
+        subtitle=_t('إعداداتك وحساباتك تنحفظ في الحالتين', 'Your settings and accounts are kept either way'), layout='menu')
+    return {0: False, 1: True}.get(pick)
+
+
+def create(kind, destination_folder='', cache=None):
+    """Write the ZIP; its path, or '' when cancelled or failed. cache: None asks."""
+    if cache is None:
+        cache = _ask_cache()
+        if cache is None:
+            return ''
     dialog = xbmcgui.Dialog()
     label = _t('نسخة كاملة لكودي', 'Full Kodi backup') if kind == 'full' else _t('نسخة إعدادات كودي', 'Kodi settings backup')
     progress = xbmcgui.DialogProgress()
     progress.create(label, _t('نحسب الملفات…', 'Counting the files…'))
     left = {}
-    entries, total = plan(kind, left=left)
+    entries, total = plan(kind, left=left, cache=cache)
     progress.close()
     if not entries:
         dialog.ok(label, _t('ما لقينا ملفات نحفظها.', 'Nothing was found to back up.'))
         return ''
     if not destination_folder:
-        destination_folder = dialog.browse(3, _t('وين نحفظ النسخة؟ (%s)', 'Where should the backup go? (%s)') % _gb(total),
+        destination_folder = dialog.browse(3, _t('وين نحفظ النسخة؟ (%s قبل الضغط)', 'Where should the backup go? (%s before packing)') % _gb(total),
                                            'files', '', False, False, 'special://home/')
     if not destination_folder:
         return ''
@@ -275,7 +307,7 @@ def create(kind, destination_folder=''):
     done_bytes, failed = 0, 0
     try:
         with zipfile.ZipFile(work, 'w', zipfile.ZIP_DEFLATED, allowZip64=True) as archive:
-            archive.writestr(MANIFEST, json.dumps(_manifest(kind, len(entries), total), ensure_ascii=False, indent=1))
+            archive.writestr(MANIFEST, json.dumps(_manifest(kind, len(entries), total, cache), ensure_ascii=False, indent=1))
             for index, (path, rel) in enumerate(entries):
                 if progress.iscanceled():
                     raise KeyboardInterrupt
@@ -291,6 +323,7 @@ def create(kind, destination_folder=''):
                 except (OSError, ValueError) as exc:
                     failed += 1
                     _log('left out %s: %s' % (rel, exc), xbmc.LOGWARNING)
+        packed = os.path.getsize(work)
         if not direct:
             progress.update(99, _t('ننقل الملف للمكان اللي اخترته…', 'Copying it to the place you chose…'))
             target = destination_folder.rstrip('/\\') + '/' + name
@@ -310,12 +343,16 @@ def create(kind, destination_folder=''):
         return ''
     progress.close()
     note = _t('\n%d ملف ما انحفظ (مفتوح أو ممنوع).', '\n%d files could not be read (open or locked).') % failed if failed else ''
-    if left.get('bytes', 0) >= 10 * 1048576:
+    if cache:
+        note += _t('\nمع الكاش والصور', '\nWith the caches and pictures')
+    elif left.get('bytes', 0) >= 10 * 1048576:
         # v5.10.669: what makes it smaller than the folder it came from
         note += _t('\nبدون %s كاش (ينبني من جديد)', '\nWithout %s of caches (built again)') % _gb(left['bytes'])
         if left.get('backups'):
             note += _t('، ومنها %d نسخة قديمة', ', %d old backups among it') % left['backups']
-    dialog.ok(label, _t('تم ✓\n%s\n%d ملف، %s', 'Done ✓\n%s\n%d files, %s') % (work, len(entries) - failed, _gb(done_bytes)) + note)
+    dialog.ok(label, _t('تم ✓\n%s\n%d ملف، حجم النسخة %s (قبل الضغط %s)',
+                        'Done ✓\n%s\n%d files, the backup is %s (%s before packing)') % (
+        work, len(entries) - failed, _gb(packed), _gb(done_bytes)) + note)
     return work
 
 
@@ -346,8 +383,11 @@ def _safe(rel):
 
 
 def _late(rel):
-    """A settings file Kodi or a running add-on writes again from memory: restored last."""
+    """A settings file Kodi or a running add-on writes again from memory: restored last. So is the
+    list of the pictures (v5.10.685): Kodi writes to it with every picture it draws."""
     low = rel.lower()
+    if _TEXTURES_DB.match(low):
+        return True
     if not low.startswith('userdata/') or not low.endswith('.xml'):
         return False
     return low.count('/') == 1 or low.endswith(('/settings.xml', '/guisettings.xml')) or \
@@ -360,6 +400,7 @@ def extract(path, root=None, progress=None, keep=None):
     written, failed = 0, 0
     with zipfile.ZipFile(path) as archive:
         members = [m for m in archive.infolist() if m.filename != MANIFEST and not m.is_dir()]
+        inside = set(m.filename.lower() for m in members)
         for index, member in enumerate(members):
             rel = _safe(member.filename)
             if not rel or (keep and not keep(rel)):
@@ -376,6 +417,11 @@ def extract(path, root=None, progress=None, keep=None):
                 with archive.open(member) as source, open(target + '.dexhub_new', 'wb') as out:
                     shutil.copyfileobj(source, out, 1048576)
                 os.replace(target + '.dexhub_new', target)
+                if _KODI_DB.match(rel.lower()) and rel.lower().endswith('.db'):
+                    # v5.10.685: what SQLite left beside the replaced database is not this one's
+                    for tail in ('-wal', '-shm', '-journal'):
+                        if rel.lower() + tail not in inside:
+                            _remove(target + tail)
                 written += 1
             except Exception as exc:
                 failed += 1
@@ -410,8 +456,13 @@ def restore(path=''):
         _remove(copied)
         return False
     kind = manifest.get('kind')
+    if manifest.get('cache'):
+        what_cache = _t(' مع الكاش', ' with the caches')
+    else:
+        what_cache = ''
     when = time.strftime('%Y-%m-%d %H:%M', time.localtime(manifest.get('created') or 0))
     what = _t('نسخة كاملة', 'A full backup') if kind == 'full' else _t('نسخة الإعدادات', 'A settings backup')
+    what += what_cache
     here = next((p for p in ('Android', 'Windows', 'OSX', 'IOS', 'TVOS', 'Linux')
                  if xbmc.getCondVisibility('System.Platform.%s' % p)), '')
     warn = ''
