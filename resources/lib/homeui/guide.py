@@ -28,6 +28,8 @@ import xbmc
 import xbmcgui
 
 from . import guide_layout as GL
+from . import rows as R
+from .live_osd import _t
 from .rtl_lists import RtlWindow
 from . import ui_size
 from .window import (_BaseWindow, A_BACK, A_CONTEXT, A_DOWN, A_IGNORE, A_INFO, A_LEFT, A_MENU,
@@ -40,6 +42,8 @@ GUIDE_TTL = 1200                # a channel's programmes are asked for again aft
 CAT_SETTLE = 0.45               # the panel's cursor rests this long on a category before it opens
 TICK = 30.0                     # the now line, progress and the info move on
 SEARCH_LIMIT = 300
+TABS = (331, 332, 333)           # channels, films, series (tools/live_tabs.py)
+SECTIONS = (('channels', 'القنوات', 'Channels'), ('movie', 'أفلام', 'Movies'), ('series', 'مسلسلات', 'Series'))
 VOD_AHEAD = 18                  # posters from the end that bring the next page (two rows)
 
 _guides = {}            # channel path -> (time asked, [programmes]), shared by the guide windows
@@ -565,7 +569,8 @@ class GuideWindow(_BaseWindow):
             return
         key = self._selected_key(GL.CATS)
         cat = self._cat(key)
-        if cat is not None and cat is not self.cat:
+        # v5.10.683: the newest films are found in the whole library: read when chosen with OK, not in passing
+        if cat is not None and cat is not self.cat and not (cat.get('params') or {}).get('latest'):
             gen = self._gen = self._gen + 1
             self.app.pages.submit(lambda: self._open_cat(cat, gen=gen), priority=0,
                                   key=('guide-cat', self.key, gen))
@@ -696,6 +701,7 @@ class GuideWindow(_BaseWindow):
             add('src:' + source['key'], source.get('label') or '', source.get('icon') or
                 self.app.media_path('nav_live.png'), app=bool(source.get('icon')),
                 active=source['key'] == current and not self.vod)
+        support = []
         if self.source is not None:
             try:
                 support = vod.available(self.source)
@@ -707,6 +713,12 @@ class GuideWindow(_BaseWindow):
             if 'series' in support:
                 add('vod:series', self.tr('المسلسلات'), self.app.media_path('nav_series.png'),
                     active=self.vod == 'series')
+        # v5.10.683: the same three as buttons over the categories (tools/live_tabs.py)
+        self.prop('g.tabs', '1' if support else '')
+        for n, (section, ar, en) in enumerate(SECTIONS):
+            self.prop('g.tabname.%d' % n, _t(ar, en))
+            if n:
+                self.prop('g.tab.%d' % n, '1' if section in support else '')
         # v5.10.457: Sport (games, tables and their channels) from Live TV itself
         add('sport', self.tr('رياضة'), self.app.media_path('nav_sport.png'))
         add('add', self.tr('أضف مصدر قنوات'), self.app.media_path('lay_add.png'))
@@ -727,6 +739,8 @@ class GuideWindow(_BaseWindow):
         key = self._selected_key(GL.RAIL)
         if key == 'home':
             self.leave()
+        elif key == 'search' and self.vod and str((self.source or {}).get('key') or '').startswith('xt:'):
+            self._ask_vod_search()
         elif key == 'search':
             if self.vod and self.source is not None:
                 source = self.source
@@ -756,6 +770,21 @@ class GuideWindow(_BaseWindow):
                                   key=('guide-source', self.key))
         elif key.startswith('vod:'):
             self._open_vod(key[4:])
+
+    def open_section(self, section):
+        """Channels ('channels'), films or series of the source, from the buttons over the categories or from the
+        list over a channel (live_player.py)."""
+        if self._closing or self.source is None:
+            return
+        if section == (self.vod or 'channels'):
+            self._set_panel(True)
+            self.focus(GL.CATS)
+        elif section == 'channels':
+            source = self.source
+            self._leave_vod()
+            self.app.pages.submit(lambda: self._open_source(source), priority=0, key=('guide-source', self.key))
+        else:
+            self._open_vod(section)
 
     def _open_vod(self, section):
         """v5.10.133: the source's films or series in the guide itself, as
@@ -817,7 +846,9 @@ class GuideWindow(_BaseWindow):
                                         else 'لا توجد مسلسلات في هذا المصدر'))
             return
         remembered = LS.remembered_tab(self.app.profile, 'vod_cat:%s:%s' % (source['key'], section))
-        pick = [c for c in cats if c['key'] == remembered] or cats
+        # (the newest ones read the whole library: only when chosen)
+        listed = [c for c in cats if not c['params'].get('latest')] or cats
+        pick = [c for c in listed if c['key'] == remembered] or listed
         self._fill_cats(select=pick[0])
         self._open_vod_cat(pick[0], gen=gen)
 
@@ -833,7 +864,7 @@ class GuideWindow(_BaseWindow):
         self.cat = cat
         self._mark_cats()
         self._fill_buttons()
-        if self.source is not None:
+        if self.source is not None and not any((cat.get('params') or {}).get(n) for n in ('q', 'latest')):
             LS.remember_tab(self.app.profile, 'vod_cat:%s:%s' % (self.source['key'], section), cat['key'])
         self.vod_tiles, self.vod_more = [], None
         self._set_vod_items([])
@@ -869,6 +900,13 @@ class GuideWindow(_BaseWindow):
         li = self.make_listitem(tile)
         # a title with no backdrop shows its poster whole on top (not cropped)
         li.setArt({'fanart': tile.get('fanart') or ''})
+        li.setProperty('v.facts', self._vod_facts(tile))
+        if tile.get('plot'):
+            li.setProperty('v.plot', str(tile['plot']))
+        return li
+
+    @staticmethod
+    def _vod_facts(tile):
         genres = tile.get('genres') or []
         facts = [str(tile.get('year') or ''), ' / '.join(genres[:2]) if isinstance(genres, list) else '']
         try:
@@ -877,10 +915,7 @@ class GuideWindow(_BaseWindow):
             rating = 0.0
         if rating > 0:
             facts.append('★ %.1f' % rating)
-        li.setProperty('v.facts', '   •   '.join(f for f in facts if f))
-        if tile.get('plot'):
-            li.setProperty('v.plot', str(tile['plot']))
-        return li
+        return '   •   '.join(f for f in facts if f)
 
     def _set_vod_items(self, tiles, append=False):
         """The posters panel: its items replaced, or ``tiles`` added at its end."""
@@ -899,6 +934,36 @@ class GuideWindow(_BaseWindow):
             if items:
                 ctrl.addItems(items)
             self._items[GL.VOD] = list(items)
+
+    def _vod_rest(self):
+        """v5.10.683: the cursor rested on a film: what its provider says of it (its list has a name and a poster only)."""
+        if self._closing or not self.vod or self.focus_id() != GL.VOD:
+            return
+        try:
+            pos = int(self._control(GL.VOD).getSelectedPosition())
+            tile, li = self.vod_tiles[pos], self._items[GL.VOD][pos]
+        except Exception:
+            return
+        if tile.get('plot') or tile.get('_asked'):
+            return
+        tile['_asked'] = True
+        route = R.params_of(tile.get('path') or '')
+
+        def job():
+            from . import vod
+            more = vod.provider_info(vs='%s|%s' % (route.get('live_src'), route['vod_series'])) if route.get('vod_series') \
+                else vod.provider_info(tile.get('path') or '')
+            if not more or self._closing:
+                return
+            tile['plot'] = more.get('plot') or ''
+            for name in ('genres', 'year', 'rating'):
+                tile[name] = tile.get(name) or more.get(name)
+            li.setProperty('v.facts', self._vod_facts(tile))
+            li.setProperty('v.plot', tile['plot'])
+            if more.get('fanart') and not tile.get('fanart'):
+                tile['fanart'] = more['fanart']
+                li.setArt({'fanart': more['fanart']})
+        self.app.pages.submit(job, priority=1, key=('guide-vod-info', self.key))
 
     def _vod_near_end(self):
         """The next page of posters once the cursor is two rows from the end."""
@@ -1076,6 +1141,20 @@ class GuideWindow(_BaseWindow):
         self.focus(GL.GRID)
         self._want_guides()
         self.watch_channel(self.channels[index])
+
+    def follow_channel(self, tile):
+        """v5.10.683: the live player went on to another channel: the page's cursor stands on it when the viewer is back."""
+        index = next((i for i, t in enumerate(self.channels) if t.get('path') == tile.get('path')), -1)
+        if index < 0 or index == self.ci or self._closing:
+            return
+        with self._draw:
+            self.ci = index
+            self._hero_tile = self.channels[index]      # it plays: no preview of it
+            if self._scroll_to(index):
+                self._layout()
+            self.prog = self._pick(self._tile(), self.anchor)
+            self._set_cursor()
+        self._want_guides()
 
     def _tile(self, index=None):
         index = self.ci if index is None else index
@@ -1717,6 +1796,21 @@ class GuideWindow(_BaseWindow):
         self._want_guides()
 
     # --------------------------------------------------------------- search
+    def _ask_vod_search(self):
+        """v5.10.683: the source's films or series by name (the page's search went to the channels before)."""
+        from . import vod
+        section = self.vod
+        query = (xbmcgui.Dialog().input(_t('ابحث عن فيلم', 'Search the movies') if section == 'movie'
+                                        else _t('ابحث عن مسلسل', 'Search the series')) or '').strip()
+        if not query or self.vod != section or self.source is None:
+            return
+        cat = vod.search_category(self.source['key'], section, query, '%s: %s' % (self.tr('بحث'), query))
+        self.cats = [cat] + [c for c in self.cats if not (c.get('params') or {}).get('q')]
+        gen = self._gen = self._gen + 1
+        self._enter_after = gen
+        self._fill_cats(select=cat)
+        self.app.pages.submit(lambda: self._open_vod_cat(cat, gen=gen), priority=0, key=('guide-vod-search', self.key, gen))
+
     def _ask_search(self):
         if self.source is None:
             return
@@ -1826,6 +1920,7 @@ class GuideWindow(_BaseWindow):
             self._grid_on = False
             self._set_panel(False)
             self._vod_near_end()
+            self.app.scheduler.call_later(self.key + ':vodinfo', 0.5, self._vod_rest)
             return
         if control_id == GL.GRID:
             if not self.channels:
@@ -1839,7 +1934,7 @@ class GuideWindow(_BaseWindow):
             with self._draw:
                 self._set_cursor()
             self._channel_changed()
-        elif control_id in (GL.CATS, GL.BTNS, GL.RAIL):
+        elif control_id in (GL.CATS, GL.BTNS, GL.RAIL) + TABS:
             self._grid_on = False
             self._set_panel(True)
             with self._draw:
@@ -1863,6 +1958,8 @@ class GuideWindow(_BaseWindow):
             self._button_click()
         elif control_id == GL.TOOLS:
             self._tool_click()
+        elif control_id in TABS:
+            self.open_section(SECTIONS[TABS.index(control_id)][0])
 
     def onAction(self, action):
         aid = self.way(action.getId())
@@ -1880,6 +1977,7 @@ class GuideWindow(_BaseWindow):
                 self.manage_live_source(self.source['key'])
             else:
                 self._vod_near_end()
+                self.app.scheduler.call_later(self.key + ':vodinfo', 0.5, self._vod_rest)
             return
         if focus == GL.GRID:
             self._grid_action(aid)
@@ -1894,7 +1992,7 @@ class GuideWindow(_BaseWindow):
             elif aid in A_BACK:
                 self.focus(GL.RAIL)
             return
-        if focus == GL.BTNS:
+        if focus == GL.BTNS or focus in TABS:
             if aid in A_BACK:
                 self.focus(GL.RAIL)
             return

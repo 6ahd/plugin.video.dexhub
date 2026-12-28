@@ -1447,7 +1447,7 @@ class Info(xbmcgui.WindowXMLDialog):
             xbmc.executebuiltin("RunScript(script.tinyppi)")
 
     def onAction(self, action):
-        if action.getId() in (9, 10, 92, 216, 247, 257, 275, 61467, 61448, 11):     # back, close, info
+        if action.getId() in (9, 10, 18, 92, 216, 247, 257, 275, 61467, 61448, 11):     # back, close, info
             self.close()
 
     def close(self):

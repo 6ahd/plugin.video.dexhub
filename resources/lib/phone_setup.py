@@ -1805,7 +1805,7 @@ class _Window(xbmcgui.WindowDialog):
             pass
 
     def onAction(self, action):
-        if action.getId() in (9, 10, 92, 216, 247, 257, 275, 61467, 61448):
+        if action.getId() in (9, 10, 18, 92, 216, 247, 257, 275, 61467, 61448):
             self.cancelled = True
             self.close()
 

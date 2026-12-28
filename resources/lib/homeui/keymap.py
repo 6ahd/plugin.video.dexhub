@@ -337,8 +337,44 @@ def release(reason):
     sync()
 
 
+# v5.10.683: a live channel's keys (live_player.py), in a file of their own: read after the one above, there only
+# while such a channel plays, so Up, Down, Left and Right stay Kodi's for every film
+LIVE_NAME = 'zzzzz_dexhub_live.xml'
+
+
+def _live_content():
+    def tags(names, what):
+        return ''.join('<%s>SetProperty(dhl.key,%s,home)</%s>' % (n, what, n) for n in names)
+    return ('<?xml version="1.0" encoding="UTF-8"?>\n<!-- Written by Dex Hub while a live channel plays, removed after it. -->\n'
+            '<keymap><FullscreenVideo>\n<keyboard>%s%s%s</keyboard>\n<remote>%s%s%s</remote>\n'
+            '<joystick profile="game.controller.default">%s%s%s</joystick>\n'
+            '</FullscreenVideo></keymap>\n') % (
+        tags(('up', 'pageup', 'channel_up'), 'up'), tags(('down', 'pagedown', 'channel_down'), 'down'), tags(('left',), 'left') + tags(('right',), 'right'),
+        tags(('up', 'pageplus',), 'up'), tags(('down', 'pageminus',), 'down'), tags(('left',), 'left') + tags(('right',), 'right'),
+        tags(('up',), 'up'), tags(('down',), 'down'), tags(('left',), 'left') + tags(('right',), 'right'))
+
+
+def live(on):
+    """The live channel's keys on or off."""
+    path = os.path.join(_path()[0], LIVE_NAME)
+    try:
+        if on:
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path + '.tmp', 'w', encoding='utf-8') as handle:
+                handle.write(_live_content())
+            os.replace(path + '.tmp', path)
+        elif os.path.exists(path):
+            os.remove(path)
+        else:
+            return
+        _reload()
+    except Exception as exc:
+        xbmc.log('[DexHub] homeui: live keymap: %s' % exc, xbmc.LOGWARNING)
+
+
 def reset():
     """Kodi's start: nothing holds the map yet, so a leftover file goes."""
+    live(False)
     for reason in _REASONS:
         try:
             _flag(reason, '')

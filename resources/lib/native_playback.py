@@ -114,7 +114,7 @@ class SkipDialog(xbmcgui.WindowXMLDialog):
 
     def onAction(self, action):
         aid = action.getId()
-        if aid in (10, 92, 216):
+        if aid in (10, 18, 92, 216):
             self.dismissed = True
             self.close()
         elif aid in (1, 2, 3, 4):

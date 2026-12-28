@@ -35,7 +35,8 @@ from . import common as C
 from . import substyle as S
 
 LEFT, RIGHT, UP, DOWN = 1, 2, 3, 4
-CLOSE = (92, 10, 13, 216, 247, 257, 275, 61448, 61467)
+# 18: over a video a TV remote's Back (CEC) comes as FullScreen, from Dex Hub's own keymap
+CLOSE = (92, 10, 13, 18, 216, 247, 257, 275, 61448, 61467)
 MAIN, SIDE, HEAD, DEX, KODI = 100, 200, 210, 220, 300
 PROVIDER = 'dhs.subpage.provider'
 BACK_ICON = 'dexhub/osd/legacy/chevron-left.png'

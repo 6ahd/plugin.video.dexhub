@@ -38,7 +38,7 @@ PILL_W, MID_W, CAP_W = 212, 112, 64    # a button's slot in each group (tools/yt
 LISTS = (401, 400, 402, 403)     # Description, Subscribe | playing | the video's | the player's settings
 
 A_LEFT, A_RIGHT, A_UP, A_DOWN = 1, 2, 3, 4
-BACKS = (10, 92, 216, 247, 257, 275, 61467, 61448)
+BACKS = (10, 18, 92, 216, 247, 257, 275, 61467, 61448)
 _t = Y._t
 
 

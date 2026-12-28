@@ -335,7 +335,10 @@ def _replay(url, title, logo):
     if logo:
         item.setArt({'icon': logo, 'thumb': logo})
     item.getVideoInfoTag().setTitle(title or '')
-    xbmc.Player().play(url, item)
+    # v5.10.683: as every channel plays; Player().play(url) crashed Kodi 22 when the commentator was stopped
+    # (a playlist place left from the start before)
+    from .homeui.player_handoff import play_video
+    play_video(url, item)
 
 
 def apply(record):

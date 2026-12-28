@@ -265,6 +265,9 @@ class App(object):
         # v5.10.458: that channel's panel in the player (live_osd.py)
         from .live_osd import LiveOSD
         self.live_osd = LiveOSD(self)
+        # v5.10.683: its keys, bar, channel list and its starts again (live_player.py)
+        from .live_player import LivePlayer
+        self.live_player = LivePlayer(self)
         from .trailers import TrailerResolver
         from .media_cache import MediaCache, LogoCheck
         from .director import TrailerDirector
@@ -564,6 +567,7 @@ class App(object):
     def shutdown(self):
         try:
             self.live_osd.clear()
+            self.live_player.end()
         except Exception:
             pass
         root_id = str(getattr(self._root(), '_window_id', '') or '')
@@ -747,6 +751,7 @@ class App(object):
             raise
         finally:
             _closed(window)
+            _quitting(window)
             try:
                 window.on_close()
             except Exception:
@@ -1101,6 +1106,32 @@ def _closed(window, most=1.5):
         # ignored every key from then on
         _log('page %d still closing after %.1f s: closed at once' % (wid, most), xbmc.LOGWARNING)
         xbmc.executebuiltin('Dialog.Close(%d,true)' % wid, True)
+
+
+def leave_to_kodi(window):
+    """v5.10.683: *window* outlives this script. A window let go while Kodi quits only goes on Kodi's list of windows
+    to delete, and that list is emptied after Kodi's picture store has gone: its lists' pictures crashed Kodi then. One
+    still held is cleaned with the skin, before that."""
+    try:
+        import ctypes
+        ctypes.pythonapi.Py_IncRef(ctypes.py_object(window))
+        _log('Kodi quits: a page left to it')
+    except Exception:
+        pass
+
+
+def _quitting(window):
+    """doModal returned with the page still open, though nobody closed it: Kodi quits (no Monitor has heard it yet)."""
+    import time
+    wid = getattr(window, '_window_id', 0)
+    if not wid or getattr(window, '_closing', False):
+        return
+    shows = 'Window.IsVisible(%d)' % wid
+    end = time.time() + 0.6
+    while xbmc.getCondVisibility(shows) and time.time() < end:
+        xbmc.sleep(20)
+    if xbmc.getCondVisibility(shows) or xbmc.getCondVisibility('Window.IsVisible(fullscreenvideo)'):
+        leave_to_kodi(window)
 
 
 def page_pause(window, seconds):

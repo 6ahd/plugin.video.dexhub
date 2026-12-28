@@ -190,7 +190,7 @@ def summary(entries=None):
     return '%d / %d' % (len([1 for _k, on in entries if on]), len(entries))
 
 
-A_BACK = {9, 10, 92, 216, 247, 257, 275, 61448, 61467}
+A_BACK = {9, 10, 18, 92, 216, 247, 257, 275, 61448, 61467}
 A_LEFT, A_RIGHT = 1, 2
 LIST, RESTORE, DONE = 100, 301, 302
 LOOK_STYLE, LOOK_DIM, LOOK_ACCENT = 303, 304, 305     # v5.10.298: the Look row

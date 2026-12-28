@@ -377,7 +377,9 @@ class _BaseWindow(RtlWindow, xbmcgui.WindowXML):
         if getattr(self, '_stale', False):
             return True
         reloaded = self._ctrls_gen != _SKIN['gen']
-        if not reloaded and self._ctrls:
+        # v5.10.683: with a dialog in front (Kodi's "Playback failed", the live bar) Container() reads the dialog's
+        # lists, not the page's: a dead channel closed the Live TV page. The count is read without one only.
+        if not reloaded and self._ctrls and not self.dialog_open():
             filled = [cid for cid, items in self._items.items() if items]
             try:
                 reloaded = any(not int(xbmc.getInfoLabel('Container(%d).NumItems' % cid) or 0) for cid in filled)
@@ -2514,7 +2516,7 @@ class _BaseWindow(RtlWindow, xbmcgui.WindowXML):
         self.go_player(osd=False)
         self.channel_watched(tile)
         if playing:
-            self.app.live_watching = {'url': playing, 'tile': tile}
+            self.app.live_player.began(self, tile, playing)
             # v5.10.675: its outside commentator, when one is kept on for it
             try:
                 full = xbmc.Player().getPlayingFile() or ''
@@ -2542,6 +2544,11 @@ class _BaseWindow(RtlWindow, xbmcgui.WindowXML):
             self.channel_watched(tile)
             return
 
+        if not cid:
+            # v5.10.683: played, followed and zapped by the live player (live_player.py)
+            app.live_player.watch(self, tile)
+            return
+
         def run():
             if cid:
                 live.hold_windowed(app.profile)
@@ -2557,42 +2564,6 @@ class _BaseWindow(RtlWindow, xbmcgui.WindowXML):
                     xbmc.sleep(100)
                 self.notify(self.tr('تعذر تشغيل القناة'))
                 return
-            from . import live_sources
-            stream = live_sources.resolve(tile, app)
-            if not stream:
-                self.notify(self.tr('تعذر تشغيل القناة'))
-                return
-            # v5.10.675: a channel whose outside commentator is kept on plays through the server
-            from .. import commentary
-            direct = stream['url']
-            stream, commented = commentary.prepare(tile, stream)
-            item = xbmcgui.ListItem(label=tile.get('title') or '', path=stream['url'])
-            try:
-                if stream.get('mime'):
-                    item.setMimeType(stream['mime'])
-                    item.setContentLookup(False)
-                for name, value in (stream.get('props') or {}).items():
-                    item.setProperty(name, value)
-                if tile.get('logo'):
-                    item.setArt({'icon': tile['logo'], 'thumb': tile['logo']})
-                item.getVideoInfoTag().setTitle(tile.get('title') or '')
-            except Exception:
-                pass
-            from .player_handoff import play_video
-            play_video(stream['url'], item)
-            self.channel_watched(tile)
-            app.live_watching = {'url': direct.split('|', 1)[0], 'tile': tile}
-            if commented:
-                commentary.pick_track()
-            deadline = time.monotonic() + 20.0
-            while time.monotonic() < deadline and not app.stop_event.is_set():
-                try:
-                    if xbmc.Player().isPlayingVideo():
-                        xbmc.executebuiltin('ActivateWindow(fullscreenvideo)')
-                        return
-                except Exception:
-                    pass
-                xbmc.sleep(150)
         thread = threading.Thread(target=run, name='DexHub-homeui-channel')
         thread.daemon = True
         thread.start()

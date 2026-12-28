@@ -70,7 +70,7 @@ class LiveOSD(object):
             return
         self._on = False
         for name in ('on', 'name', 'number', 'logo', 'group', 'title', 'plot', 'start', 'end', 'left', 'step',
-                     'next', 'next.title', 'switch', 'live', 'recent', 'guide', 'stop', 'top', 'chnum'):
+                     'next', 'next.title', 'switch', 'live', 'recent', 'guide', 'stop', 'comm', 'top', 'chnum'):
             self._set(name, '')
         for n in range(1, RECENT + 1):
             self._set('r%d.name' % n, '')
@@ -192,17 +192,21 @@ class LiveOSD(object):
             self._set('c%d.on' % n, '1' if other and other.get('path') == playing else '')
             self._set('c%d.num' % n, (str(other.get('number') or '') or str(self._first + n)) if other else '')
         cat = getattr(window, 'cat', None) or {}
+        live = getattr(self.app, 'live_player', None)
+        if live is not None and live.on and live.group:
+            cat = {'title': live.group}
         self._set('groupline', (cat.get('title') or _t('القنوات', 'Channels')) if self._group else '')
         self._set('live', _t('مباشر', 'LIVE'))
         self._set('recent', _t('آخر القنوات', 'RECENT'))
         self._set('guide', _t('الدليل', 'TV guide'))
         self._set('stop', _t('إيقاف', 'Stop'))
+        self._set('comm', self._commentator())
         self._set('on', '1')
         self._on = True
 
     def _group_tiles(self, tile, window):
         """The guide's channels around the one playing (its category on the guide)."""
-        channels = list(getattr(window, 'channels', None) or [])
+        channels = self._channels(window)
         if not channels:
             return []
         here = next((i for i, t in enumerate(channels) if t.get('path') == tile.get('path')), 0)
@@ -211,8 +215,26 @@ class LiveOSD(object):
         return channels[start:start + GROUP]
 
     @staticmethod
-    def _place(tile, window):
-        channels = list(getattr(window, 'channels', None) or [])
+    def _commentator():
+        """v5.10.683: the words on the commentator's own button: who speaks now, else what it is."""
+        try:
+            from .. import commentary
+            if commentary.through_us():
+                name = (commentary.remembered(commentary.HOME.getProperty(commentary.P_KEY)) or {}).get('name')
+                if name:
+                    return name
+        except Exception:
+            pass
+        return _t('المعلق الخارجي', 'Commentator')
+
+    def _channels(self, window):
+        """v5.10.683: the live player's group (one picked over the picture may not be the page's)."""
+        live = getattr(self.app, 'live_player', None)
+        return list((live.channels if live is not None and live.on and len(live.channels) > 1 else None)
+                    or getattr(window, 'channels', None) or [])
+
+    def _place(self, tile, window):
+        channels = self._channels(window)
         index = next((i for i, t in enumerate(channels) if t.get('path') == tile.get('path')), -1)
         return str(index + 1) if index >= 0 else ''
 

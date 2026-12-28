@@ -1276,4 +1276,6 @@ def _play_channel(app, tile):
     for key, value in (stream.get('props') or {}).items():
         li.setProperty(key, str(value))
     li.setProperty('IsPlayable', 'true')
-    xbmc.Player().play(stream['url'], li)
+    # v5.10.683: as the Live TV page plays it (an earlier film's session cleared, one entry in the playlist)
+    from .player_handoff import play_video
+    play_video(stream['url'], li)

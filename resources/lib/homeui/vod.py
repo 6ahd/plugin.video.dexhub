@@ -10,6 +10,7 @@ from . import live_stremio as ST
 from . import live_iptv as XT
 from . import rows as R
 from . import stremio_catalogs as SC
+from .live_osd import _t
 
 
 def _name(text):
@@ -20,6 +21,7 @@ def _name(text):
 
 TYPES = ('movie', 'series')
 PAGE = 40
+LATEST = 200
 TTL = 600
 _recent = {}  # Two open source pages; pagination reuses their parsed metadata.
 
@@ -192,6 +194,8 @@ def categories(source, app, media):
                         'params': {'live_src': src, 'vod_type': media, 'category': cid, 'offset': 0},
                         'count': ''})
         if out:
+            out.insert(0, {'key': 'vod:%s:latest' % media, 'title': _t('أضيفت مؤخراً', 'Recently added'),
+                           'params': {'live_src': src, 'vod_type': media, 'latest': '1', 'offset': 0}, 'count': ''})
             # every title, one category after another (the panel's whole
             # library is never asked for at once: it can be tens of thousands)
             out.append({'key': 'vod:%s:all' % media,
@@ -211,6 +215,44 @@ def categories(source, app, media):
             out.append({'key': 'vod:%s:%s:%s' % (media, params['catalog'], genre), 'title': label,
                         'params': params, 'count': ''})
     return out
+
+
+KEPT = ('stream_id', 'series_id', 'name', 'title', 'stream_icon', 'cover', 'rating', 'year', 'releaseDate', 'genre',
+        'container_extension', 'tmdb', 'tmdb_id', 'added', 'last_modified')
+
+
+def library(src, app, media):
+    """v5.10.683: every film (or series) of an Xtream source in one read, for the search and the newest ones: only when
+    one of them is asked for, and only what a poster needs is kept (a library can hold tens of thousands)."""
+    conf = XT._conf(app, src)
+    action = 'get_vod_streams' if media == 'movie' else 'get_series'
+
+    def read():
+        reply = XT.xt_api(conf, timeout=60, action=action)
+        if not isinstance(reply, list):
+            raise LS.SourceError('تعذر قراءة VOD من المصدر')
+        return [{k: m[k] for k in KEPT if m.get(k) not in (None, '')} for m in reply if isinstance(m, dict)]
+    return cached(app, src, action + ':*', read) or []
+
+
+def _when(meta):
+    try:
+        return int(float(meta.get('added') or meta.get('last_modified') or 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def matching(metas, query, fold):
+    """The titles that hold every word of *query*; those that begin with it first."""
+    words = fold(query).split()
+    found = [(m, fold(m.get('name') or m.get('title') or '')) for m in metas]
+    found = [(m, name) for m, name in found if words and all(w in name for w in words)]
+    return [m for m, name in sorted(found, key=lambda f: not f[1].startswith(words[0]))]
+
+
+def search_category(src, media, query, title):
+    return {'key': 'vod:%s:search' % media, 'title': title, 'count': '',
+            'params': {'live_src': src, 'vod_type': media, 'q': query, 'offset': 0}}
 
 
 def _all_page(params, app):
@@ -332,7 +374,13 @@ def page_tiles(params, app):
             return [_tile(m,params,app,episode=True) for m in metas], None
         action = 'get_vod_streams' if media == 'movie' else 'get_series'
         category = str(params.get('category') or '')
-        metas = cached(app, src, action+':'+category, lambda: XT.xt_api(conf, action=action, category_id=category)) or []
+        if params.get('q'):
+            from .guide import fold
+            metas = matching(library(src, app, media), str(params['q']), fold)
+        elif params.get('latest'):
+            metas = sorted(library(src, app, media), key=_when, reverse=True)[:LATEST]
+        else:
+            metas = cached(app, src, action+':'+category, lambda: XT.xt_api(conf, action=action, category_id=category)) or []
         if not isinstance(metas, list):raise LS.SourceError('تعذر قراءة VOD من المصدر')
     else:
         provider = ST.provider_for(src)

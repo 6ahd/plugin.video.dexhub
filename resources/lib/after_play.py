@@ -378,7 +378,7 @@ class AfterPlay(RtlWindow, xbmcgui.WindowXMLDialog):
             self._rate(score)
 
     def onAction(self, action):
-        if action.getId() in (9, 10, 92, 216, 247, 257, 275, 61448, 61467):
+        if action.getId() in (9, 10, 18, 92, 216, 247, 257, 275, 61448, 61467):
             self._close()
             return
         if action.getId() not in (0, 107, 999):          # a mouse moving over it is not a key pressed

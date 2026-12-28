@@ -702,7 +702,7 @@ def _play_tile(app, tile):
     from .player_handoff import play_video
     play_video(stream['url'], item)
     live_sources.remember(app.profile, tile)
-    app.live_watching = {'url': direct.split('|', 1)[0], 'tile': tile}
+    app.live_player.began(None, tile, direct)       # v5.10.683: starts it again when it drops
     if commented:
         commentary.pick_track()
     deadline = time.monotonic() + 20.0

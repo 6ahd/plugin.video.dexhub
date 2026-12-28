@@ -179,7 +179,7 @@ class Picker(xbmcgui.WindowXMLDialog):
     # ------------------------------------------------------------ input
     def onAction(self, action):
         aid = action.getId()
-        if aid in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU, 92, 10):
+        if aid in (xbmcgui.ACTION_NAV_BACK, xbmcgui.ACTION_PREVIOUS_MENU, 92, 10, 18):
             self.close()
             return
         if self.getFocusId() == SEASONS and aid in (xbmcgui.ACTION_MOVE_LEFT, xbmcgui.ACTION_MOVE_RIGHT):

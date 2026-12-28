@@ -51,7 +51,7 @@ TONE = {'clean': 'green', 'T1': 'gold', 'T2': 'blue', 'T3': 'green',
         'REMUX': 'coral', 'BLURAY': 'blue', 'WEB': 'green', 'DISC': 'gold',
         'ATMOS': 'lav', 'TRUEHD': 'mauve', 'DTSX': 'blue', 'DTSHD': 'blue', 'DDP': 'green', 'DTS': 'grey',
         'best': 'gold', 'even': 'blue', 'light': 'green', 'sound': 'lav'}
-A_BACK = {9, 10, 92, 216, 247, 257, 275, 61448, 61467}
+A_BACK = {9, 10, 18, 92, 216, 247, 257, 275, 61448, 61467}
 _FILE = 'special://profile/addon_data/plugin.video.dexhub/source_filter.json'
 
 HEADINGS = {'ok': ('TRaSH Guides', 'TRaSH Guides'), 'tier': ('TRaSH Guides', 'TRaSH Guides'), 'sort': ('الترتيب', 'Sort'), 'res': ('الدقة', 'Resolution'), 'pic': ('الصورة', 'Picture'),

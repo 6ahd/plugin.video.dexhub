@@ -344,7 +344,7 @@ class SkipButton(object):
 
             def onAction(self, action):
                 aid = action.getId()
-                if aid in (10, 92, 216):
+                if aid in (10, 18, 92, 216):
                     outer.dismissed = True
                     self.close()
                 elif aid in (1, 2, 3, 4):
@@ -689,7 +689,7 @@ class InfoPanel(object):
 
             def onAction(self, action):
                 aid = action.getId()
-                if aid in (10, 92, 216, 247, 257, 275, 61467, 61448):
+                if aid in (10, 18, 92, 216, 247, 257, 275, 61467, 61448):
                     self.close()
                 elif aid in (12, 68, 79):                  # pause / play: the video, not the panel
                     import xbmc
@@ -741,7 +741,7 @@ class CommentsPanel(object):
 
             def onAction(self, action):
                 aid = action.getId()
-                if aid in (10, 92, 216, 247, 257, 275, 61467, 61448):
+                if aid in (10, 18, 92, 216, 247, 257, 275, 61467, 61448):
                     self.close()
                 elif aid in (12, 68, 79):                  # pause / play: the video, not the panel
                     import xbmc
