@@ -432,7 +432,7 @@ def _party_row():
         sub = '%s  ·  %s' % (_t('%s متصلين', '%s watching') % (home.getProperty('dhs.party.count') or '1'), watching)
         title = _t('مشاهدة جماعية · %s', 'Watch party · %s') % code
     else:
-        title, sub = _t('مشاهدة جماعية', 'Watch party'), _t('ابدأ مشاهدة وعط الكود لأهلك أو ربعك، أو انضم بكود', 'Start one and give the code to family or friends, or join with a code')
+        title, sub = _t('مشاهدة جماعية', 'Watch party'), _t('ابدأ مشاهدة، أو انضم بكود', 'Start one, or join with a code')
     return {'kind': 'party', 'title': title, 'sub': sub, 'poster': media.get('poster') or '',
             'fanart': media.get('fanart') or '', 'action': C.BASE + '?action=party'}
 

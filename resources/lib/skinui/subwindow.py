@@ -1712,6 +1712,21 @@ PRESET_NAMES = (('dexhub', ('Dex Hub', 'Dex Hub')), ('cinema', ('سينما', 'C
                 ('box', ('صندوق', 'Box')), ('large', ('كبير', 'Large')))
 
 
+def _logos(shown):
+    """The add-on Codec Logos adds its logos to the player's own window: they rest while the glass panel lies over them."""
+    if not xbmc.getCondVisibility('System.AddonIsEnabled(service.codec.logos) + Window.IsVisible(videoosd)'):
+        return
+    try:
+        osd = xbmcgui.Window(12901)
+        for cid in range(3001, 3012):       # the ids Kodi gives controls added by an add-on
+            try:
+                osd.getControl(cid).setVisible(shown)
+            except RuntimeError:            # no such control
+                pass
+    except Exception as exc:
+        C.log('subtitle page: the logos: %s' % exc, xbmc.LOGDEBUG)
+
+
 def open_window(params):
     import xbmcaddon
     try:
@@ -1726,12 +1741,16 @@ def open_window(params):
     addon = xbmcaddon.Addon(C.ADDON_ID)
     from . import rtl_rows
     # v5.10.678: the power menu is not the player's: right to left it opens from the left, as its button is there
-    turned = params.get('kind') == 'power' and rtl_rows.active()
-    window = SubtitleWindow('dexhub_subtitles_rtl.xml' if turned else 'dexhub_subtitles.xml', addon.getAddonInfo('path'), 'Default', '1080i',
+    arabic = rtl_rows.active()
+    # v5.10.684: over a film the panel stays by its button, on the right; its rows run right to left (dexhub_subtitles_ar.xml)
+    page = 'dexhub_subtitles%s.xml' % ('' if not arabic else '_rtl' if params.get('kind') == 'power' else '_ar')
+    window = SubtitleWindow(page, addon.getAddonInfo('path'), 'Default', '1080i',
                             section=params.get('section') or '',
                             kind=params.get('kind') if params.get('kind') in ('audio', 'power') else 'subtitles')
+    _logos(False)
     window.doModal()
     window.closed = True
+    _logos(True)
     # a search or a download still running ends here, before the add-on's
     # interpreter does (a thread calling Kodi after it would be unsafe)
     for th in list(window.threads):

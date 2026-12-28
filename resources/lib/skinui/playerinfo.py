@@ -26,8 +26,8 @@ def _arabic():
 
 
 AR = False
-WORDS = {'SOURCE': 'المصدر', 'VIDEO': 'الفيديو', 'AUDIO': 'الصوت', 'NETWORK': 'الشبكة', 'SYSTEM': 'الجهاز', 'File': 'الملف', 'Location': 'الموقع', 'Type': 'النوع', 'Bitrate': 'السرعة', 'Format': 'الصيغة', 'Decoder': 'فك الترميز', 'Deinterlace': 'إزالة التشابك', 'Display': 'الشاشة', 'Queue': 'الطابور', 'Buffer': 'التخزين', 'CPU clock': 'تردد المعالج', 'Memory': 'الذاكرة', 'Player info': 'معلومات التشغيل', 'Picture': 'الصورة', 'Sound': 'الصوت', 'Subtitles': 'الترجمة', 'Container': 'الحاوية', 'Resolution': 'الدقة', 'Track': 'المسار', 'Quality': 'الجودة', 'Temperature CPU': 'حرارة المعالج', 'Temperature GPU': 'حرارة الرسوميات', 'Render': 'الرسم', 'Video queue': 'طابور الفيديو', 'Overview': 'نظرة عامة', 'switch': 'للتبديل', 'Aspect ratio': 'النسبة', 'Frame rate': 'الإطارات', 'Scan': 'المسح', 'Brightness · HDR': 'السطوع · HDR', 'Colour': 'الألوان', 'From file to screen': 'من الملف إلى الشاشة', 'Picture bitrate': 'سرعة الصورة', 'From file to your speakers': 'من الملف إلى السماعات', 'What you hear': 'اللي تسمعه', 'Output': 'الخرج', 'Device': 'الجهاز', 'Configuration': 'الإعداد', 'Volume': 'الصوت', 'Audio queue': 'طابور الصوت', 'sofa': 'الكنبة', 'HEIGHT': 'الارتفاع', 'Playing': 'شغال', 'this device': 'هذا الجهاز', 'progressive': 'تدريجي', 'interlaced': 'متشابك', 'Off': 'مطفية', 'Local file': 'ملف محلي', 'Stream · internet': 'بث · إنترنت', 'not needed': 'ما يحتاج', 'hardware ✓': 'عتادي ✓', 'drawn per second': 'رسم في الثانية', 'decodes itself': 'يفك الترميز', 'untouched ✓': 'بدون تغيير ✓', 'Out': 'الخرج', 'Receiver': 'المستقبل', 'plays': 'يشغّل', 'Speakers': 'السماعات', 'Fixed': 'محدد', 'Best match': 'الأفضل', 'Optimized': 'الأنسب', 'no delay': 'بدون تأخير', 'muted': 'صامت', 'Your room': 'غرفتك', 'Channels': 'القنوات', 'Audio tracks': 'مسارات الصوت', 'Unknown': 'غير محددة', 'standard definition': 'دقة عادية', '1 billion colours': 'مليار لون', '16.7 million colours': '16.7 مليون لون', 'Colours: ': 'الألوان: ', 'Transfer: ': 'النقل: ', 'Mastered ': 'الماستر ', 'average ': 'المتوسط ', 'peak so far ': 'أعلى سطوع ', 'No per-frame brightness in this picture': 'هالصورة ما فيها سطوع لكل إطار', 'Brightness now': 'السطوع الحين'}
-LABELS = {'31190': 'SOURCE', '31191': 'VIDEO', '31192': 'AUDIO', '31193': 'NETWORK', '31194': 'SYSTEM', '31195': 'File', '31196': 'Location', '31197': 'Type', '31198': 'Bitrate', '31200': 'HDR', '31201': 'Format', '31202': 'Decoder', '31203': 'Deinterlace', '31204': 'Display', '31205': 'Queue', '31208': 'Buffer', '31212': 'CPU clock', '31213': 'Memory', '31726': 'Player info', '31727': 'Picture', '31728': 'Sound', '31729': 'Subtitles', '31730': 'Container', '31731': 'Resolution', '31732': 'Track', '31733': 'Quality', '31734': 'Temperature CPU', '31735': 'Temperature GPU', '31736': 'Render', '31737': 'Video queue', '31738': 'Overview', '31739': 'switch', '31740': 'Resolution', '31741': 'Aspect ratio', '31742': 'Frame rate', '31743': 'Scan', '31744': 'Brightness · HDR', '31745': 'Colour', '31746': 'From file to screen', '31747': 'Picture bitrate', '31748': 'From file to your speakers', '31749': 'What you hear', '31750': 'Output', '31751': 'Device', '31752': 'Configuration', '31753': 'Volume', '31754': 'Audio queue', '31755': 'sofa', '31756': 'HEIGHT', '31757': 'Playing'}
+WORDS = {'SOURCE': 'المصدر', 'VIDEO': 'الفيديو', 'Video': 'الفيديو', 'AUDIO': 'الصوت', 'TV': 'التلفزيون', 'NETWORK': 'الشبكة', 'SYSTEM': 'الجهاز', 'File': 'الملف', 'Location': 'الموقع', 'Type': 'النوع', 'Bitrate': 'السرعة', 'Format': 'الصيغة', 'Decoder': 'فك الترميز', 'Deinterlace': 'إزالة التشابك', 'Display': 'الشاشة', 'Queue': 'الطابور', 'Buffer': 'التخزين', 'CPU clock': 'تردد المعالج', 'Memory': 'الذاكرة', 'Player info': 'معلومات التشغيل', 'Picture': 'الصورة', 'Sound': 'الصوت', 'Subtitles': 'الترجمة', 'Container': 'الحاوية', 'Resolution': 'الدقة', 'Track': 'المسار', 'Quality': 'الجودة', 'Temperature CPU': 'حرارة المعالج', 'Temperature GPU': 'حرارة الرسوميات', 'Render': 'الرسم', 'Video queue': 'طابور الفيديو', 'Overview': 'نظرة عامة', 'switch': 'للتبديل', 'Aspect ratio': 'النسبة', 'Frame rate': 'الإطارات', 'Scan': 'المسح', 'Brightness · HDR': 'السطوع · HDR', 'Colour': 'الألوان', 'From file to screen': 'من الملف إلى الشاشة', 'Picture bitrate': 'سرعة الصورة', 'From file to your speakers': 'من الملف إلى السماعات', 'What you hear': 'اللي تسمعه', 'Output': 'الخرج', 'Device': 'الجهاز', 'Configuration': 'الإعداد', 'Volume': 'الصوت', 'Audio queue': 'طابور الصوت', 'sofa': 'الكنبة', 'HEIGHT': 'الارتفاع', 'Playing': 'شغال', 'this device': 'هذا الجهاز', 'progressive': 'تدريجي', 'interlaced': 'متشابك', 'Off': 'مطفية', 'Local file': 'ملف محلي', 'Stream · internet': 'بث · إنترنت', 'not needed': 'ما يحتاج', 'hardware ✓': 'عتادي ✓', 'drawn per second': 'رسم في الثانية', 'decodes itself': 'يفك الترميز', 'untouched ✓': 'بدون تغيير ✓', 'Out': 'الخرج', 'Receiver': 'المستقبل', 'plays': 'يشغّل', 'Speakers': 'السماعات', 'Fixed': 'محدد', 'Best match': 'الأفضل', 'Optimized': 'الأنسب', 'no delay': 'بدون تأخير', 'muted': 'صامت', 'Your room': 'غرفتك', 'Channels': 'القنوات', 'Audio tracks': 'مسارات الصوت', 'Unknown': 'غير محددة', 'standard definition': 'دقة عادية', '1 billion colours': 'مليار لون', '16.7 million colours': '16.7 مليون لون', 'Colours: ': 'الألوان: ', 'Transfer: ': 'النقل: ', 'Mastered ': 'الماستر ', 'average ': 'المتوسط ', 'peak so far ': 'أعلى سطوع ', 'No per-frame brightness in this picture': 'هالصورة ما فيها سطوع لكل إطار', 'Brightness now': 'السطوع الحين'}
+LABELS = {'31190': 'SOURCE', '31191': 'Video', '31192': 'Sound', '31193': 'NETWORK', '31194': 'SYSTEM', '31195': 'File', '31196': 'Location', '31197': 'Type', '31198': 'Bitrate', '31200': 'HDR', '31201': 'Format', '31202': 'Decoder', '31203': 'Deinterlace', '31204': 'Display', '31205': 'Queue', '31208': 'Buffer', '31212': 'CPU clock', '31213': 'Memory', '31726': 'Player info', '31727': 'Picture', '31728': 'Sound', '31729': 'Subtitles', '31730': 'Container', '31731': 'Resolution', '31732': 'Track', '31733': 'Quality', '31734': 'Temperature CPU', '31735': 'Temperature GPU', '31736': 'Render', '31737': 'Video queue', '31738': 'Overview', '31739': 'switch', '31740': 'Resolution', '31741': 'Aspect ratio', '31742': 'Frame rate', '31743': 'Scan', '31744': 'Brightness · HDR', '31745': 'Colour', '31746': 'From file to screen', '31747': 'Picture bitrate', '31748': 'From file to your speakers', '31749': 'What you hear', '31750': 'Output', '31751': 'Device', '31752': 'Configuration', '31753': 'Volume', '31754': 'Audio queue', '31755': 'sofa', '31756': 'HEIGHT', '31757': 'Playing'}
 P = "dh.ppi."
 _STATE = {"hist": [], "vhist": [], "lhist": [], "ahist": [], "bhist": [], "nhist": [], "peak": 0.0, "set": {}, "sett": 0.0, "path": None, "size": "", "rpc": 0.0, "tracks": {}, "maxclk": 0.0, "spark": 0, "open": False}
 SPARK_DIR = "special://temp/dexhub_ppi/"
@@ -37,6 +37,8 @@ def t(en, nl):
     return WORDS.get(en, en) if AR else en
 
 def chan_word(n):
+    if AR:
+        return {"1": "قناة وحدة", "2": "قناتين"}.get(str(n), f"{n} قنوات")
     return t(f"{n} channel", f"{n} kanaal") if str(n) == "1" else t(f"{n} channels", f"{n} kanalen")
 
 
@@ -118,11 +120,11 @@ def step(percent, steps=40):
 # ----------------------------------------------------------------------------- names
 ACODEC = {"truehd_atmos": "TrueHD Atmos", "eac3_ddp_atmos": "Dolby Digital+ Atmos", "dtshd_ma_x_imax": "DTS:X IMAX",
           "dtshd_ma_x": "DTS:X", "truehd": "TrueHD", "dtshd_ma": "DTS-HD MA", "dtshd_hra": "DTS-HD HRA", "dts": "DTS",
-          "eac3": "Dolby Digital+", "ac3": "Dolby Digital", "aac": "AAC", "flac": "FLAC", "opus": "Opus", "mp3": "MP3",
+          "eac3": "Dolby Digital+", "ac3": "Dolby Digital", "aac": "AAC", "aac_lc": "AAC", "he_aac": "HE-AAC", "he_aac_v2": "HE-AAC", "flac": "FLAC", "opus": "Opus", "mp3": "MP3",
           "vorbis": "Vorbis", "mp2": "MP2"}
 ABADGE = {"truehd_atmos": "TrueHD", "truehd": "TrueHD", "eac3_ddp_atmos": "DD+", "eac3": "DD+", "ac3": "DD",
           "dtshd_ma_x_imax": "DTS-HD MA", "dtshd_ma_x": "DTS-HD MA", "dtshd_ma": "DTS-HD MA", "dtshd_hra": "DTS-HD HRA",
-          "dts": "DTS", "aac": "AAC", "flac": "FLAC", "opus": "OPUS", "mp3": "MP3"}
+          "dts": "DTS", "aac": "AAC", "aac_lc": "AAC", "he_aac": "HE-AAC", "he_aac_v2": "HE-AAC", "flac": "FLAC", "opus": "OPUS", "mp3": "MP3"}
 VCODEC = {"hevc": "HEVC", "h264": "H.264", "av1": "AV1", "vp9": "VP9", "mpeg2video": "MPEG-2", "vc1": "VC-1"}
 CONTAINER = {"mkv": "Matroska (MKV)", "mp4": "MPEG-4 (MP4)", "m4v": "MPEG-4 (M4V)", "ts": "MPEG-TS", "m2ts": "Blu-ray (M2TS)",
              "avi": "AVI", "webm": "WebM", "mov": "QuickTime (MOV)", "iso": "ISO", "m3u8": "HLS (M3U8)", "mpd": "DASH (MPD)",
@@ -228,6 +230,8 @@ def spark(values, W=760, H=60, tag="spark", colour=(0x7C, 0xC4, 0xFF), floor=Non
     """Area and line of the last values (shown at half size), colour #7CC4FF.
     v5.10.676: another colour, a floor for the scale (0: from nothing) and a second,
     fainter line (the brightness graph's average under its peak)."""
+    if HOME.getProperty(P + "lux") != "0":
+        return ""                          # only the previous look shows these strips
     vals = values[-40:]
     if len(vals) < 2:
         return ""
@@ -402,6 +406,7 @@ def tick():
     pix = info("Player.Process(pixformat)")
     srcbits = info("Player.Process(videosourcebits)")      # v5.10.675: CB1 names it (the pixel format reads "vaapi")
     ten = bool(re.search(r"10|12", pix or "")) or srcbits.startswith(("10", "12"))
+    ten = ten or (not srcbits and hdr in ("dolbyvision", "hdr10", "hdr10plus", "hlg"))      # 28 Dec 2026: "8-bit" under a Dolby Vision film
     vcodec = info("VideoPlayer.VideoCodec").lower()
     vname = VCODEC.get(vcodec, vcodec.upper())
     fname = re.split(r"[?|]", info("Player.Filename"))[0]
@@ -469,7 +474,7 @@ def tick():
         pc, pp = num(info("Player.ProgressCache")), num(info("Player.Progress"))
         if total_s and pc > pp:
             ahead_s = int((pc - pp) / 100.0 * total_s)
-            ahead = t(f"{ahead_s} s ahead", f"{ahead_s} s vooruit") if ahead_s < 600 else t(f"{ahead_s // 60} min ahead", f"{ahead_s // 60} min vooruit")
+            ahead = L(f"{ahead_s} ثانية", f"{ahead_s} s ahead") if ahead_s < 600 else L(f"{ahead_s // 60} دقيقة", f"{ahead_s // 60} min ahead")
     except Exception:  # noqa: BLE001
         pass
     put("t5.big", f"{cache:.0f}%")  # cache and ahead go on to the overview (lux_tab)
@@ -602,12 +607,14 @@ def tick():
 # tools/ppi_lux_assets.py its fixed pictures (media/dhppi/lux). Cards: brightness now (a log graph), the colours
 # (CIE 1931), the screen to scale, the network, the sound with its room, Dolby Vision and the processing.
 LUM_T, LUM_B = 6, 6
-LUM_W, LUM_H = 708, 196
-NET_W, NET_H = 708, 170
+LUM_W, LUM_H = 354, 196                         # half as wide as shown: a graph is drawn every second
+NET_W, NET_H = 354, 170
 LANG_AR = {"ara": "عربي", "eng": "إنجليزي", "fre": "فرنسي", "fra": "فرنسي", "spa": "إسباني", "ger": "ألماني",
            "deu": "ألماني", "ita": "إيطالي", "jpn": "ياباني", "kor": "كوري", "hin": "هندي", "tur": "تركي",
            "rus": "روسي", "por": "برتغالي", "chi": "صيني", "zho": "صيني", "per": "فارسي", "fas": "فارسي",
            "heb": "عبري", "dut": "هولندي", "nld": "هولندي", "pol": "بولندي", "swe": "سويدي", "tha": "تايلندي"}
+LANG_TWO = {"ar": "ara", "en": "eng", "fr": "fre", "es": "spa", "de": "ger", "it": "ita", "ja": "jpn", "ko": "kor", "hi": "hin",
+            "tr": "tur", "ru": "rus", "pt": "por", "zh": "chi", "fa": "per", "he": "heb", "nl": "dut", "pl": "pol", "sv": "swe", "th": "tha"}
 ASPECTS = (133, 166, 178, 185, 200, 220, 235, 240, 276)
 
 
@@ -617,6 +624,7 @@ def L(ar, en):
 
 def lang_word(code):
     code = (code or "").lower()[:3]
+    code = LANG_TWO.get(code, code)
     if AR and code in LANG_AR:
         return LANG_AR[code]
     return lang_name(code)
@@ -652,12 +660,16 @@ def chart(series, W, H, tag, ymap, marks=()):
             f = pos - i
             v = vals[i] if i + 1 >= len(vals) else vals[i] * (1 - f) + vals[i + 1] * f
             ys.append(ymap(v))
-        if fill:
+        if fill:                                # 28 Dec 2026: written straight in, a blend a pixel held the page up
+            inks = [bytes(rgb) + bytes((a,)) for a in range(256)]
+            full, step_ = fill * 0.85 * 255, W * 4
             for x in range(W):
-                top = int(ys[x])
-                span = max(1, H - top)
-                for y in range(max(0, top), H):
-                    plot(x, y, rgb, fill * (1 - (y - top) / span) * 0.85)
+                top = max(0, int(ys[x]))
+                fall = full / max(1, H - top)
+                at = (top * W + x) * 4
+                for n in range(H - top):
+                    px[at:at + 4] = inks[int(full - fall * n)]
+                    at += step_
         half = width / 2.0
         for x in range(W):
             a, b = ys[x - 1] if x else ys[x], ys[x]
@@ -668,7 +680,7 @@ def chart(series, W, H, tag, ymap, marks=()):
     for value, rgb in marks:
         y = int(round(ymap(value)))
         for x in range(W):
-            if (x // 7) % 2 == 0:
+            if (x // 4) % 2 == 0:
                 plot(x, y, rgb, 0.95)
                 plot(x, y + 1, rgb, 0.5)
     rows = [px[r * W * 4:(r + 1) * W * 4] for r in range(H)]
@@ -746,6 +758,7 @@ def platform():
 
 def lux_tab(v):
     hdr = v["hdr"]
+    tab = HOME.getProperty(P + "tab") or "1"           # only the graphs of the tab on screen are drawn
     # the head: the title's logo (else its name), a line under it, two chips
     logo = (HOME.getProperty("dexhub.np.logo") or info("Player.Art(clearlogo)") or info("Player.Art(tvshow.clearlogo)"))
     put("lx.logo", logo)
@@ -792,23 +805,34 @@ def lux_tab(v):
     if frame:
         _STATE["lhist"] = (_STATE["lhist"] + [frame["max"]])[-60:]
         _STATE["ahist"] = (_STATE["ahist"] + [frame["avg"]])[-60:]
+    live = _LIVE["picture"].step() if _LIVE["picture"].ok else None
+    if live:
+        # the metadata's value holds for a whole shot, in many films for the whole film: the frame itself moves
+        _STATE["lhist"] = (_STATE["lhist"][:-1] if frame else _STATE["lhist"]) + [live["max"]]
+        _STATE["ahist"] = (_STATE["ahist"][:-1] if frame else _STATE["ahist"]) + [live["avg"]]
+        _STATE["lhist"], _STATE["ahist"] = _STATE["lhist"][-60:], _STATE["ahist"][-60:]
+        shown = {"max": live["max"], "avg": live["avg"]}
+    else:
+        shown = frame
     has_lum = len(_STATE["lhist"]) >= 2
-    put("lx.l.on", "1" if frame else "")
-    put("lx.l.kick", ("Dolby Vision L1" if (frame or {}).get("kind") == "dv" else "HDR10+") + L(" · آخر دقيقة", " · last minute") if frame else "")
-    vals = [(_nits(frame["max"]) if frame else "–", L("الحين", "Now")),
-            (_nits(frame["avg"]) if frame else "–", L("المتوسط", "Average")),
+    put("lx.l.on", "1" if shown else "")
+    put("lx.l.live", "1" if live else "")
+    put("lx.l.kick", L("مقاسة من الصورة نفسها", "measured from the picture") if live else
+        ("Dolby Vision L1" if (frame or {}).get("kind") == "dv" else "HDR10+") + L(" · آخر دقيقة", " · last minute") if frame else "")
+    vals = [(_nits(shown["max"]) if shown else "–", L("الحين", "Now")),
+            (_nits(shown["avg"]) if shown else "–", L("المتوسط", "Average")),
             (_nits(max(_STATE["lhist"])) if _STATE["lhist"] else "–", L("أعلى سطوع", "Peak")),
             (_nits(peak_ref) if peak_ref else "–", L("الماستر", "Master"))]
     for n, (val, key) in enumerate(vals, 1):
         put(f"lx.l{n}", val)
         put(f"lx.l{n}k", key)
-    put("lx.l.none", "" if frame else (L("الصورة SDR · بدون بيانات سطوع لكل مشهد", "SDR picture · no scene brightness")
+    put("lx.l.none", "" if shown else (L("الصورة SDR · بدون بيانات سطوع لكل مشهد", "SDR picture · no scene brightness")
                                      if hdr not in ("dolbyvision", "hdr10", "hdr10plus", "hlg") else
                                      L("هالصورة ما فيها بيانات سطوع لكل مشهد", "No scene brightness in this picture")))
-    if has_lum:
+    if has_lum and tab == "1":
         put("lx.l.chart", chart([(_STATE["lhist"], (0xF2, 0xC1, 0x4E), 0.55, 3.0), (_STATE["ahist"], (0xB4, 0x8C, 0xFF), 0, 2.5)],
                                 LUM_W, LUM_H, "luxl", lum_y, [(peak_ref, (0xFF, 0x7A, 0x6B))] if peak_ref else []))
-    else:
+    elif not has_lum:
         put("lx.l.chart", "")
     put("lx.l.mark", (f"MASTER {_nits(peak_ref)}" if peak_ref and has_lum else ""))
     put("lx.l.marky", str(int(round(lum_y(peak_ref)))) if peak_ref else "")
@@ -817,11 +841,12 @@ def lux_tab(v):
     wide = hdr in ("dolbyvision", "hdr10", "hdr10plus", "hlg")
     gamut = "2020" if wide else "709"
     if master and master.get("gamut") == "P3":
-        gamut_word = "BT.2020 · " + L("ماستر P3", "P3 master")
+        gamut_word = "BT.2020"
     else:
         gamut_word = "BT.2020" if wide else "BT.709"
     put("lx.c.gamut", gamut)
     put("lx.c.range", gamut_word)
+    put("lx.c.note", L("ماستر P3", "P3 master") if master and master.get("gamut") == "P3" else "")
     put("lx.c.transfer", {"hlg": "HLG"}.get(hdr, "PQ") if wide else "SDR · gamma")
     put("lx.c.depth", "10-bit" if v["ten"] else "8-bit")
     put("lx.c.depthnote", L("مليار لون", "1 billion colours") if v["ten"] else L("16.7 مليون لون", "16.7 M colours"))
@@ -874,7 +899,7 @@ def lux_tab(v):
     put("lx.n4s", v["ahead"])
     for n in range(5):
         put(f"lx.n.t{n}", f"{top * n / 4:g}")
-    if len(nh) >= 2 or len(_STATE["bhist"]) >= 2:
+    if tab == "1" and (len(nh) >= 2 or len(_STATE["bhist"]) >= 2):
         put("lx.n.chart", chart([(nh, (0x7C, 0xC4, 0xFF), 0.5, 2.5),
                                  ([b * top / 100.0 for b in _STATE["bhist"]], (0x5C, 0xD6, 0xC8), 0, 2.0)],
                                 NET_W, NET_H, "luxn", lambda val: 6 + (NET_H - 12) * (1 - val / top)))
@@ -896,7 +921,7 @@ def lux_tab(v):
     put("lx.a.track", " · ".join(x for x in (alang, ABADGE.get(acodec, v["along"]) + (" Atmos" if atmos and "Atmos" not in ABADGE.get(acodec, "") else "")) if x))
     put("lx.a.ch", (chs + L(" + 4 ارتفاع", " + 4 height") if (atmos or dtsx) and chs else chs) + (f" · {v['khz']}" if v["khz"] else ""))
     adec = info("Player.Process(audiodecoder)")
-    put("lx.a.out", "Bitstream ✓" if adec.lower().startswith("pt-") else "PCM")
+    put("lx.a.out", "Bitstream ✓" if adec.lower().startswith("pt-") else " ".join(x for x in ("PCM", sent_layout(v)) if x))
     subs = tr.get("subtitles") or []
     cs = tr.get("currentsubtitle") or {}
     sidx = next((n for n, s_ in enumerate(subs, 1) if s_.get("index") == cs.get("index")), 0)
@@ -911,8 +936,9 @@ def lux_tab(v):
     vtop = max(10.0, math.ceil(max(vh + [0]) / 10.0) * 10) if vh else 40.0
     for n in range(5):
         put(f"lx.v.t{n}", f"{vtop * n / 4:g}")
-    put("lx.v.chart", chart([(vh, (0x7C, 0xC4, 0xFF), 0.5, 2.5)], NET_W, NET_H, "luxv",
-                            lambda val: 6 + (NET_H - 12) * (1 - val / vtop)) if len(vh) >= 2 else "")
+    if tab == "2":
+        put("lx.v.chart", chart([(vh, (0x7C, 0xC4, 0xFF), 0.5, 2.5)], NET_W, NET_H, "luxv",
+                                lambda val: 6 + (NET_H - 12) * (1 - val / vtop)) if len(vh) >= 2 else "")
     if master:
         put("lx.c.master", f"{_nits(master['min'])}–{_nits(master['max'])}")
     elif frame and frame.get("src_max"):
@@ -1009,6 +1035,16 @@ def kodi_settings(now):
     return out
 
 
+def sent_layout(v):
+    """The channels that leave the box as PCM: the system's own word (the Dex Hub edition), else the smaller of the
+    track's and the speakers chosen in Kodi."""
+    own = HOME.getProperty("hades.audio.sent")
+    if re.fullmatch(r"\d\.\d", own or ""):
+        return own
+    cfg = SPEAKER_CONFIG.get(kodi_settings(v["now"]).get("audiooutput.channels"), "")
+    return min((x for x in (cfg, v["chs"]) if x), key=num, default="")
+
+
 def device_name(raw):
     """'ALSA:hdmi:CARD=PCH,DEV=0|HDA Intel PCH, HDMI 0' -> 'HDA Intel PCH, HDMI 0'; 'AudioTrack (RAW)' stays."""
     raw = str(raw or "")
@@ -1019,7 +1055,7 @@ def device_name(raw):
     return raw.strip() or ""
 
 
-SPEAKER_CONFIG = {0: "2.0", 1: "2.1", 2: "3.0", 3: "3.1", 4: "4.0", 5: "4.1", 6: "5.0", 7: "5.1", 8: "7.0", 9: "7.1", 10: "7.1"}
+SPEAKER_CONFIG = {1: "2.0", 2: "2.1", 3: "3.0", 4: "3.1", 5: "4.0", 6: "4.1", 7: "5.0", 8: "5.1", 9: "7.0", 10: "7.1"}   # Kodi's own numbers (1 is 2.0)
 
 
 def video_tab(v):
@@ -1065,7 +1101,7 @@ def video_tab(v):
     put("v.p1k", t("File", "Bestand"))
     put("v.p1", f"{vname} 10-bit" if vname and ten else vname or "–")
     put("v.p1s", pix)
-    put("v.p2k", "Decoder")
+    put("v.p2k", t("Decoder", "Decoder"))
     put("v.p2", info("Player.Process(videodecoder)") or "–")
     hw = xbmc.getCondVisibility("Player.Process(videohwdecoder)")
     put("v.p2s", t("hardware ✓", "hardware ✓") if hw else "software")
@@ -1076,7 +1112,7 @@ def video_tab(v):
     disp = info("System.ScreenResolution")
     m = re.search(r"(\d+)\s*x\s*(\d+)", disp)
     hz = num(re.search(r"@\s*([\d.,]+)", disp).group(1)) if re.search(r"@\s*([\d.,]+)", disp) else 0.0
-    put("v.p4k", "Tv")
+    put("v.p4k", t("TV", "Tv"))
     put("v.p4", f"{m.group(1)}×{m.group(2)}" if m else disp)
     vfps = num(fps)
     match = hz and vfps and any(abs(hz - vfps * k) < 0.05 for k in (1, 2))
@@ -1241,6 +1277,10 @@ def _cb1_build():
     return _STATE["cb1"]
 
 
+def _cb1_named():
+    return platform().endswith("CB1")
+
+
 def cb1_tab(v):
     engine = info("Player.Process(videoprocessingengine)")
     if not (engine.upper().startswith("CB1") or _cb1_build()):
@@ -1250,7 +1290,8 @@ def cb1_tab(v):
     put("cb.tab", c1("Processing and output"))
     put("cb.hint", c1("▼ the controls   ·   OK on a button"))
     for n, (word, _do) in enumerate(CB1_BUTTONS, 1):
-        put(f"cb.b{n}", c1(word))
+        # CB1's settings and its own panel are only on CB1; elsewhere (the Dex Hub edition) that key opens this page again
+        put(f"cb.b{n}", c1(word) if n < 5 or _cb1_named() else "")
     src = v["hdr"] if v["hdr"] in HDR_NAME else "sdr"
     out = (info("Player.Process(videooutputhdrtype)") or "").lower() or src
     for side, word, colour in (("in", "INPUT", HDR_COLOUR[src]), ("pr", "PROCESSING", "FF7BE0A8"),
@@ -1277,8 +1318,9 @@ def cb1_tab(v):
     mode = info("Player.Process(videoprocessingmode)")
     tv_led = "lldv" not in mode.lower()        # only LLDV maps the picture in the player (CB1's Quick Switch says TV-Led otherwise)
     put("cb.pr.col", "FF7BE0A8")
-    put("cb.pr.big", re.sub(r"^Dolby Vision\s+", "", mode) or "–")
-    put("cb.pr.sub", engine or c1("the picture as it is"))
+    mode = re.sub(r"^Dolby Vision\s+", "", mode)
+    put("cb.pr.big", mode or L("بدون تغيير", "Untouched"))
+    put("cb.pr.sub", engine or (c1("the picture as it is") if mode else ""))
     applied = info("Player.Process(videodvappliedblocks)")
     fallback = info("Player.Process(videoprocessingfallback)")
     hw = xbmc.getCondVisibility("Player.Process(videohwdecoder)") or "vaapi" in info("Player.Process(videodecoder)")
@@ -1343,8 +1385,16 @@ def audio_tab(v):
         if passthrough else t("plays", "speelt af"))
     cfg_ch = SPEAKER_CONFIG.get(sett.get("audiooutput.channels") if isinstance(sett.get("audiooutput.channels"), int) else -1, "")
     put("a.c5k", t("Speakers", "Luidsprekers"))
-    put("a.c5", (chs or cfg_ch) + (" + Atmos" if atmos else " + DTS:X" if dtsx else ""))
-    put("a.c5s", chan_word(chn) + (t(" + height", " + hoogte") if (atmos or dtsx) else "") if chn else "")
+    sent = "" if passthrough else sent_layout(v)
+    if passthrough or not sent:
+        put("a.c5", (chs or cfg_ch) + (" + Atmos" if atmos else " + DTS:X" if dtsx else ""))
+        put("a.c5s", chan_word(chn) + (t(" + height", " + hoogte") if (atmos or dtsx) else "") if chn else "")
+    else:                                   # what really leaves the box
+        put("a.c5", sent)
+        put("a.c5s", L(f"مدموجة من {chs}", f"mixed down from {chs}") if chs and num(sent) < num(chs) else (chan_word(chn) if chn else ""))
+    # objects that never leave: the decoder here keeps the bed only
+    put("a.tip", L("التمرير مطفي، فالعناصر العلوية ما توصل للتلفزيون", "Passthrough is off: the height objects do not reach the TV")
+        if (atmos or dtsx) and not passthrough and not sett.get("audiooutput.passthrough") else "")
     # what you hear
     put("a.h1", long_name)
     put("a.h2", "Atmos" if atmos else "")
@@ -1374,6 +1424,8 @@ def audio_tab(v):
     room = chs + (" + Atmos" if atmos else " + DTS:X" if dtsx else "")
     put("a.roomlabel", t("Your room", "Je kamer") + (f" · {room}" if room else ""))
     put("a.chlabel", t("Channels", "Kanalen") + (f" · {chs}" if chs else "") + (t(" + 4 height", " + 4 hoogte") if (atmos or dtsx) else ""))
+    objects = info("Player.Process(audio.object.count)")
+    put("a.objects", (L(f"{objects} عنصر صوتي", f"{objects} sound objects") if objects.isdigit() and int(objects) else "") if atmos else "")
     # tracks
     tr = v["tr"]
     streams = tr.get("audiostreams") or []
@@ -1393,11 +1445,136 @@ def audio_tab(v):
         put(f"a.t{n}.on", "1" if s.get("index") == cur else "")
 
 
+# ------------------------------------------------------------ what moves (ppi_live, tools/ppi_lux_xml.py's ids)
+_LIVE = {"sound": None, "picture": None, "levels": {}}
+GLOW, WIDE, METER, VALUE = 5100, 5200, 5300, 5400        # + the speaker's number: its light in the small and the wide room, its meter, its dB
+LIGHT, DOT_SMALL, DOT_BIG, TRACKS = 5450, 5460, 5461, 4200
+DOT_SCALE = {DOT_SMALL: .5, DOT_BIG: 340 / 600.0}        # the diagram's size on the page over its picture's 600
+
+
+def _live_start():
+    from . import ppi_live
+    _LIVE["sound"] = ppi_live.Sound(ppi_live.decoder, lambda text: xbmc.log("[plugin.video.dexhub] playerinfo: " + text, xbmc.LOGINFO))
+    _LIVE["picture"] = ppi_live.Picture()
+    _LIVE["levels"] = {}
+
+
+class Mover(object):
+    """Twelve times a second: the speakers of the tab on screen; four times: the picture's light and colour."""
+
+    def __init__(self, window):
+        self.window = window
+        self.controls = {}
+        self.home = {}
+        self.sent = {}
+        self.turn = 0
+
+    def control(self, number):
+        if number not in self.controls:
+            try:
+                self.controls[number] = self.window.getControl(number)
+            except Exception:  # noqa: BLE001
+                self.controls[number] = None
+        return self.controls[number]
+
+    def set(self, number, how, value):
+        """Only what changed goes to Kodi."""
+        if self.sent.get(number) == value:
+            return
+        control = self.control(number)
+        if control is not None:
+            if how == "at":
+                control.setPosition(*value)
+            else:
+                getattr(control, how)(value)
+            self.sent[number] = value
+
+    def step(self):
+        from . import ppi_live
+        tab = HOME.getProperty(P + "tab") or "1"
+        self.turn += 1
+        if tab in ("1", "3"):
+            self.speakers(ppi_live, tab)
+        if tab in ("1", "2") and self.turn % 3 == 0:
+            self.light(ppi_live)
+
+    def place(self):
+        try:
+            return xbmc.Player().getTime()
+        except RuntimeError:
+            return -1.0
+
+    def follow(self):
+        """Once a second: the reader stays with the file, or rests when no speakers are on the page."""
+        from . import ppi_live
+        sound = _LIVE["sound"]
+        if (HOME.getProperty(P + "tab") or "1") not in ("1", "3"):
+            sound.stop()
+            return
+        try:
+            player = xbmc.Player()
+            url, long, now = player.getPlayingFile(), player.getTotalTime(), player.getTime()
+        except RuntimeError:
+            return
+        if ppi_live.refused(url, long):
+            sound.stop()
+            return
+        # the film first: not while its own buffer is low (0 where Kodi keeps none, a stream from this box)
+        if url.startswith("http") and (0 < num(info("Player.CacheLevel")) < 25 or xbmc.getCondVisibility("Player.Caching")):
+            sound.stop()
+            return
+        track = (_STATE["tracks"].get("currentaudiostream") or {}).get("index") or 0
+        sound.want((url, track), url, track, now)
+
+    def speakers(self, live, tab):
+        got = _LIVE["sound"].at(self.place())
+        on = bool(got)
+        if on and xbmc.getCondVisibility("Player.Paused"):
+            got = dict.fromkeys(got, -120.0)                # nothing sounds
+        if self.sent.get("live") != on:
+            self.sent["live"] = on
+            put("a.live", "1" if on else "")
+        held = _LIVE["levels"]
+        for n, name in enumerate(live.SPEAKERS):
+            goal = live.share(got[name]) if got and name in got else 0.0
+            now = held.get(name, 0.0)
+            held[name] = now = goal if goal > now else max(goal, now - .07)      # up at once, down gently
+            alpha = int(20 + 235 * now ** 1.4) if on else 0x90
+            self.set((GLOW if tab == "1" else WIDE) + n, "setColorDiffuse", "%02X5CD6C8" % (alpha // 8 * 8))
+            if tab == "3":
+                self.set(METER + n, "setPercent", round(now * 100.0))
+                if self.turn % 4 == 0:
+                    self.set(VALUE + n, "setLabel", "" if not on or name not in got else "%d dB" % round(now * 46 - 54) if now > .02 else "–")
+
+    def light(self, live):
+        if xbmc.getCondVisibility("Player.Paused") and _LIVE["picture"].last:
+            return
+        hdr = info("VideoPlayer.HdrType").lower()
+        got = _LIVE["picture"].sample("hlg" if hdr == "hlg" else "pq" if hdr in ("dolbyvision", "hdr10", "hdr10plus") else "sdr")
+        if not got:
+            return
+        put("lx.l1", _nits(got["max"]))
+        put("lx.l2", _nits(got["avg"]))
+        self.set(LIGHT, "setPercent", round(100.0 * (1 - (lum_y(got["max"]) - LUM_T) / (LUM_H - LUM_T - LUM_B))))
+        for number, scale in DOT_SCALE.items():
+            dot = self.control(number)
+            if dot is None:
+                continue
+            if number not in self.home:
+                self.home[number] = (dot.getX(), dot.getY())
+            x0, y0 = self.home[number]
+            self.set(number, "at", (int(round(x0 + (got["xy"][0] - .3127) / .8 * 520 * scale)),
+                                    int(round(y0 - (got["xy"][1] - .3290) / .9 * 460 * scale))))
+
+
 class Info(xbmcgui.WindowXMLDialog):
     thread = None
     closing = False
     after = ""                     # a builtin run once the page has closed (the CB1 tab's buttons)
     focus = 101                    # v5.10.675: where the page opens (back on a CB1 button after its window)
+    mover = None
+    shown_tracks = tracks_x = None
+    rtl = False
     came_from = 0                  # the button whose window ran, so Back there brings the page back
 
     def onInit(self):
@@ -1413,6 +1590,56 @@ class Info(xbmcgui.WindowXMLDialog):
         import threading
         self.thread = threading.Thread(target=self.loop, name="DexHubPlayerInfo", daemon=True)
         self.thread.start()
+        self.mover = threading.Thread(target=self.moving, name="DexHubPlayerInfoMoves", daemon=True)
+        self.mover.start()
+
+    def moving(self):
+        """What moves (Mover); the reading of the sound starts once the page has stood a second and a half."""
+        mon, mover, asked = xbmc.Monitor(), Mover(self), time.time() + 0.5
+        wrong = 0
+        while not self.closing and not mon.abortRequested() and wrong < 20:
+            try:
+                if time.time() - asked >= 1:
+                    asked = time.time()
+                    mover.follow()
+                    self.fill_tracks()
+                mover.step()
+            except Exception as error:  # noqa: BLE001
+                wrong += 1
+                if wrong == 1:
+                    xbmc.log(f"[plugin.video.dexhub] playerinfo moves: {error}", xbmc.LOGINFO)
+            if mon.waitForAbort(0.08):
+                break
+        _LIVE["sound"].stop()
+
+    def fill_tracks(self):
+        """The sound tab's row of audio tracks: all of them, OK plays one."""
+        tr = _STATE["tracks"]
+        streams = tr.get("audiostreams") or []
+        cur = (tr.get("currentaudiostream") or {}).get("index")
+        key = (cur, len(streams))
+        if key == self.shown_tracks or not streams:
+            return
+        rows = []
+        for s in streams:
+            codec = (s.get("codec") or "").lower()
+            row = xbmcgui.ListItem(lang_word(s.get("language")) or L("غير معروف", "Unknown"), ACODEC.get(codec, codec.upper()) or "–", offscreen=True)
+            row.setProperty("sub", " · ".join(x for x in (CHANNELS.get(s.get("channels") or 0, ""), s.get("name") or "") if x))
+            row.setProperty("index", str(s.get("index")))
+            row.setProperty("on", "1" if s.get("index") == cur else "")
+            rows.append(row)
+        if self.rtl:
+            rows.reverse()
+        box = self.getControl(TRACKS)
+        if self.rtl and len(rows) < 4:                 # a short row stands at its start, the right
+            if self.tracks_x is None:
+                self.tracks_x = box.getX()
+            box.setPosition(self.tracks_x + (4 - len(rows)) * 435, box.getY())
+        at = box.getSelectedPosition() if self.shown_tracks else -1
+        box.reset()
+        box.addItems(rows)
+        box.selectItem(at if at >= 0 else next((n for n, r in enumerate(rows) if r.getProperty("on")), 0))
+        self.shown_tracks = key
 
     def loop(self):
         mon = xbmc.Monitor()
@@ -1428,6 +1655,12 @@ class Info(xbmcgui.WindowXMLDialog):
                 break
 
     def onClick(self, control_id):
+        if control_id == TRACKS:
+            row = self.getControl(TRACKS).getSelectedItem()
+            if row is not None and row.getProperty("index").isdigit() and not row.getProperty("on"):
+                xbmc.Player().setAudioStream(int(row.getProperty("index")))
+                _STATE["rpc"] = 0.0             # the row and the page say so on the next second
+            return
         if control_id == 105:
             self.after = "Action(PlayerProcessInfo)"     # v5.10.675: CB1's own panel, once this one has closed
             self.came_from = 105
@@ -1494,7 +1727,7 @@ def wait_for_window(opens=3.0, most=900.0):
 def open_window(params=None):
     # 'open' stays behind when Kodi stopped the call while the screen was open (a skin update, a crash): only trust it
     # when the screen is really on
-    if HOME.getProperty(P + "open") and xbmc.getCondVisibility("Window.IsVisible(dexhub_playerinfo.xml)"):
+    if HOME.getProperty(P + "open") and xbmc.getCondVisibility("Window.IsVisible(dexhub_playerinfo.xml) | Window.IsVisible(dexhub_playerinfo_rtl.xml)"):
         return None
     global AR
     AR = _arabic()
@@ -1506,14 +1739,20 @@ def open_window(params=None):
         import xbmcaddon
         path = xbmcaddon.Addon("plugin.video.dexhub").getAddonInfo("path")
         focus = 101
+        # the Arabic page, right to left in its own words: it was written beside the English one and never opened
+        page = "dexhub_playerinfo_rtl.xml" if AR else "dexhub_playerinfo.xml"
         while True:
-            win = Info("dexhub_playerinfo.xml", path, "Default", "1080i")
+            win = Info(page, path, "Default", "1080i")
             win.focus = focus
+            win.rtl = page.endswith("_rtl.xml")
+            _live_start()
             tick()
             win.doModal()
             win.closing = True
             if win.thread is not None:      # a call must not end with its threads alive (Kodi 22 gc crash)
                 win.thread.join(2)
+            if win.mover is not None:
+                win.mover.join(5)
             after, came_from = win.after, win.came_from
             del win
             if not after:
