@@ -68,6 +68,8 @@ def apply_once():
             xbmc.executebuiltin('Skin.SetString(%s,%s)' % (name, value))
             moved.append(name)
     try:
+        from . import moves
+        moves.note(ONCE_MARK, ids=['skin:' + name for name in moved])
         import xbmcaddon
         xbmcaddon.Addon('plugin.video.dexhub').setSetting(ONCE_MARK, 'true')
     except Exception:

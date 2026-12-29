@@ -19,7 +19,9 @@ Now every setting, file, Kodi setting and skin setting is an item of its own
 Never sent, whatever the mode:
   * what an add-on or skin update changes by itself: the first sync after a
     new version takes the account's copy and counts what this TV has as
-    synced, without sending it
+    synced, without sending it. v5.10.686: but the settings a one-time move
+    changed here (moves.py) do go up, or the account keeps the old look
+    and gives it to the next TV linked
   * the add-on's own bookkeeping (INTERNAL: flags, device ids, caches) and
     what belongs to this screen (DEVICE: its size, its light mode...)
   * the rows a TV has seen ('known' in the Home's layout)
@@ -232,11 +234,15 @@ def _local_known():
 
 
 # ------------------------------------------------------------------ sync
+RESULT = {'done': False, 'sent': 0, 'refused': False}     # the last round here, for the menu
+
+
 def sync(notify=True, edited_at=0.0):
     """One round: take what the others changed, send what this TV changed
     (``edited_at``: when this TV's change was made, if known). True when
     something changed here."""
-    from . import hub_client, cloud_profile
+    from . import hub_client, cloud_profile, moves
+    RESULT.update(done=False, sent=0, refused=False)
     devsync = cloud_profile.devsync()
     if not devsync.get('on') or not hub_client.linked():
         return False
@@ -283,12 +289,18 @@ def sync(notify=True, edited_at=0.0):
         cloud, cloud_hash, cloud_when = None, dict(base), {}
         cloud_hash.update(held)
 
-    take, send = {}, []
+    take, send, moved, old = {}, [], [], set()
+    noted = moves.noted()                       # what one-time moves changed here since the last sync
     if not base:
         # first sync: the account's copy wins, what this TV has is counted as
         # synced, nothing of it is sent
         if cloud and taker:
             take = dict((k, v) for k, v in cloud.items() if local_hash.get(k) != cloud_hash[k])
+            # v5.10.686: but not a look from before a move this TV has made
+            old = moves.older(take, cloud_when)
+            for key in old:
+                del take[key]
+                held[key] = cloud_hash[key]             # this TV's own stays, until the account's changes
         elif not cloud and sender and not cloud_rev:
             send = list(local)                              # the account is empty: this TV starts it
     elif fresh:
@@ -299,8 +311,19 @@ def sync(notify=True, edited_at=0.0):
         # 64's player went back to circles without the glass discs at every
         # update, because the account still had the look from before Dex Hub
         # TV's player became the default (5.10.654, set on each TV, never sent).
+        # v5.10.686: except what a one-time move changed here, while the account
+        # still has what this TV last saw there: that goes up
+        if sender and noted:
+            ids = set(sid for sids in noted.values() for sid in sids)
+            moved = [key for key in local if moves.sid_of(key) in ids and local_hash[key] != cloud_hash.get(key)
+                     and (key not in cloud_hash or cloud_hash[key] == held.get(key, base.get(key)))]
+            send = list(moved)
+            for key in moved:
+                held.pop(key, None)
         if cloud is not None and taker:
             for key in cloud:
+                if key in moved:
+                    continue
                 if local_hash.get(key) == cloud_hash[key]:
                     held.pop(key, None)
                 elif cloud_hash[key] != held.get(key, base.get(key)):
@@ -349,10 +372,13 @@ def sync(notify=True, edited_at=0.0):
                                         'label': hub_client.state().get('label') or ''}, timeout=60)
             cloud_profile._remember(reply)
             if reply.get('refused'):
+                RESULT['refused'] = True
                 _log('not sent: "%s" is the source' % (devsync.get('source') or ''))
             else:
                 cloud_rev = reply.get('rev') or cloud_rev
                 sent = True
+                if moved:
+                    _log('sent %d items an update moved' % len(moved))
                 for key in send:
                     edits.pop(key, None)
         except Exception as exc:
@@ -368,6 +394,10 @@ def sync(notify=True, edited_at=0.0):
             synced[key] = base.get(key, '')
     state.update(ver=version(), rev=cloud_rev, items=synced, edits=edits, held=held, at=int(now))
     save_state(state)
+    moves.forget(noted)
+    if old:
+        _log('left %d account items older than a move' % len(old))
+    RESULT.update(done=sent or not send, sent=len(send) if sent else 0)
     if applied:
         _after_apply()
         if notify:

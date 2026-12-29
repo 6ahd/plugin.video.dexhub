@@ -375,7 +375,9 @@ def _first_look():
         from . import cloud_profile
         if cloud_profile.offer(first=True):
             return
-        cloud_profile.push(force=True)
+        cloud_profile.push(force=True)           # a round when the TVs sync
+        if cloud_profile.devsync().get('on'):
+            return                               # the look travels with it
     except Exception as exc:
         xbmc.log('[DexHub] first setup: %s' % exc, xbmc.LOGWARNING)
     try:
@@ -436,6 +438,21 @@ def _status_line():
     return _t('مربوط بحساب %s · DexCloud للداعمين', 'Linked to %s · DexCloud is for supporters') % who
 
 
+def _syncing():
+    from . import cloud_profile
+    return bool(cloud_profile.devsync().get('on'))
+
+
+def _upload_round():
+    """v5.10.686: "upload now" while the TVs sync: only what changed here goes up."""
+    from . import cloud_profile
+    done = cloud_profile.upload_now()
+    if done == 'source':
+        _note(_t('الرفع من التلفزيون المصدر بس', 'Only the source TV uploads'))
+    else:
+        _note(_t('انرفع اللي تغيّر هنا ✓', 'What changed here is up ✓') if done else _t('تعذر الرفع', 'Upload failed'))
+
+
 def menu():
     """DexCloud: link, the cloud look, the shared cache, watch parties."""
     from .homeui.options import choose
@@ -494,6 +511,9 @@ def menu():
             save(opt_look=not look)
         elif key == 'push':
             from . import cloud_look
+            if _syncing():
+                _upload_round()
+                continue
             ok = cloud_look.push(force=True)
             _note(_t('انرفع شكلك ✓', 'Your look is up ✓') if ok else _t('تعذر الرفع', 'Upload failed'))
         elif key == 'pull':
@@ -510,6 +530,9 @@ def menu():
             from . import cloud_profile
             cloud_profile.offer()
         elif key == 'setup_up':
+            if _syncing():
+                _upload_round()
+                continue
             from . import cloud_profile
             _note(_t('انرفع إعدادك كله ✓', 'Your whole setup is up ✓') if cloud_profile.push(force=True)
                   else _t('تعذر الرفع', 'Upload failed'))

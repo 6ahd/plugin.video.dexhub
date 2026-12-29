@@ -227,7 +227,10 @@ def _tv_mode_once(addon):
         if (xbmc.getSkinDir() == 'skin.dexhub'
                 and (xbmc.getInfoLabel('Skin.String(dh.tvlook)') or '').strip().lower() != 'off'
                 and addon.getSetting('homeui_layout_mode') != TV_MODE):
+            from . import moves
+            was = moves.before('tv_mode_v626')
             save('homeui_layout_mode', TV_MODE)
+            moves.note('tv_mode_v626', was)
         save('tv_mode_v626', 'true')
     except Exception:
         pass

@@ -62,6 +62,7 @@ _STATE = {'at': 0.0, 'dirty': 0.0, 'pulled': 0.0, 'pending': False}
 USER_PARTS = {'addons': ('sources',), 'home': ('home',), 'collections': ('collections',), 'library': ('library',),
               'progress': ('progress',), 'accounts': ('accounts',), 'settings': ('settings',)}
 SETTLE = 45.0
+BUSY = 'dexhub.devsync.busy'
 PULL_EVERY = 30 * 60
 import threading as _threading
 _LOCK = _threading.Lock()
@@ -155,6 +156,9 @@ def _unpack(z):
 def push(force=False):
     """This TV's whole setup to the account (when it changed, or ``force``)."""
     from . import hub_client
+    if devsync().get('on'):
+        # v5.10.686: with the TVs syncing, one block would undo the others: a round instead
+        return upload_now() is True
     if not hub_client.linked() or not hub_client.active(network=force):
         return False
     try:
@@ -199,6 +203,8 @@ def apply(answer, only=None):
     sync). Returns {part: count}."""
     from . import backup, hub_client
     data = _unpack(answer['z'])
+    if devsync().get('on'):
+        data = _without_old(data)
     parts = [p for p in (data.get('parts') or {}) if p in PARTS and (only is None or p in only)]
     done = backup.restore(data, parts)
     kodi = (data.get('kodi') or {}) if only is None or 'settings' in only else {}
@@ -301,14 +307,64 @@ def _round(edited_at=0.0):
     """v5.10.415: one item-by-item round (cloud_sync), one at a time."""
     if not _LOCK.acquire(False):
         return False
+    home, held = xbmcgui.Window(10000), False
     try:
+        # v5.10.686: the menu (a process of its own) and the service: never both at once
+        if _busy(home):
+            _STATE['pending'] = True
+            return False
+        home.setProperty(BUSY, '%.0f' % time.time())
+        held = True
         from . import cloud_sync
         return cloud_sync.sync(edited_at=edited_at)
     except Exception as exc:
         xbmc.log('[DexHub] device sync failed: %s' % exc, xbmc.LOGWARNING)
         return False
     finally:
+        if held:
+            home.clearProperty(BUSY)
         _LOCK.release()
+
+
+def _busy(home):
+    """A round runs in another add-on call (a mark two minutes old was left by one that died)."""
+    try:
+        return time.time() - float(home.getProperty(BUSY) or 0) < 120
+    except ValueError:
+        return False
+
+
+def upload_now():
+    """v5.10.686: "upload now" while the TVs sync: an item-by-item round.
+    True: done; 'source': another TV is the source; False: it failed."""
+    from . import cloud_sync, hub_client
+    sync = devsync()
+    if sync.get('mode') == 'source' and sync.get('source') != hub_client.state().get('device_id'):
+        return 'source'
+    monitor, home, waited = xbmc.Monitor(), xbmcgui.Window(10000), 0
+    while _busy(home) and waited < 30 and not monitor.waitForAbort(1):
+        waited += 1                      # the service's own round ends first
+    cloud_sync.RESULT.update(done=False, refused=False)
+    _round()
+    if cloud_sync.RESULT['refused']:
+        return 'source'
+    return bool(cloud_sync.RESULT['done'])
+
+
+def _without_old(data):
+    """The account's setup without the settings from before a one-time move
+    this TV has made (moves.py): the first link does not bring an old look."""
+    from . import cloud_sync, moves
+    old = moves.older(cloud_sync.units(data), data.get('units') or {})
+    for key in old:
+        head, _kind, sid = key.split(':', 2)
+        if head == 'skin':
+            data['skin']['strings'].pop(sid, None)
+        else:
+            data['parts'][head]['settings'].pop(sid, None)
+    if old:
+        xbmc.log('[DexHub] device sync: left %d account items older than a move' % len(old), xbmc.LOGINFO)
+    return data
 
 
 def tick():

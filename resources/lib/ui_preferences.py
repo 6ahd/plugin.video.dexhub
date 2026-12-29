@@ -3,6 +3,8 @@
 import xbmc
 import xbmcgui
 
+from . import moves
+
 # key: (default, choices, Arabic label, English label)
 OPTIONS = {
     'homeui_show_clock': ('true', None, 'الساعة في الشريط', 'Clock in the top bar'),
@@ -218,7 +220,9 @@ def _migrate_focus_navigation():
     addon = _addon()
     if addon.getSetting('homeui_nav_focus_migrated') == 'true':
         return
+    was = moves.before('homeui_nav_focus_migrated')
     if addon.setSetting('homeui_nav_focus_open', 'true') is not False:
+        moves.note('homeui_nav_focus_migrated', was)
         addon.setSetting('homeui_nav_focus_migrated', 'true')
 
 
@@ -230,7 +234,9 @@ def _migrate_loading_art():
     addon = _addon()
     if addon.getSetting('player_loading_art_migrated') == 'true':
         return
+    was = moves.before('player_loading_art_migrated')
     if addon.setSetting('player_loading_art', 'true') is not False:
+        moves.note('player_loading_art_migrated', was)
         addon.setSetting('player_loading_art_migrated', 'true')
 
 
@@ -241,8 +247,10 @@ def _migrate_rating_start():
     if addon.getSetting('rating_start_v8') == 'true':
         return
     if addon.getSetting('player_capsule_when') == 'ok':
+        was = moves.before('rating_start_v8')
         if addon.setSetting('player_capsule_when', 'both') is False:
             return
+        moves.note('rating_start_v8', was)
     addon.setSetting('rating_start_v7', 'true')
     addon.setSetting('rating_start_v8', 'true')
 
@@ -254,8 +262,10 @@ def _migrate_badges_place():
     if addon.getSetting('badges_place_v676') != 'true':
         return
     if addon.getSetting('player_badges_place') == 'title':
+        was = moves.before('badges_place_v676')
         if addon.setSetting('player_badges_place', 'seekbar') is False:
             return
+        moves.note('badges_place_v676', was)
     addon.setSetting('badges_place_v676', 'back')
 
 
@@ -265,8 +275,10 @@ def _migrate_bar_stays():
     addon = _addon()
     if addon.getSetting('bar_stays_v676') == 'true':
         return
+    was = moves.before('bar_stays_v676')
     if addon.setSetting('homeui_nav_autohide', 'false') is False:
         return
+    moves.note('bar_stays_v676', was)
     addon.setSetting('bar_stays_v676', 'true')
 
 
@@ -275,9 +287,11 @@ def _migrate_collection_click_only():
     addon = _addon()
     if addon.getSetting('collection_click_only_v11') == 'true':
         return
+    was = moves.before('collection_click_only_v11')
     for name in ('homeui_follow_rows', 'homeui_follow_works'):
         if addon.setSetting(name, 'false') is False:
             return
+    moves.note('collection_click_only_v11', was)
     addon.setSetting('collection_click_only_v11', 'true')
 
 
@@ -289,8 +303,10 @@ def _migrate_sources_prism():
     if addon.getSetting('sources_v614') == 'true':
         return
     if (addon.getSetting('sources_row_style') or '') in ('halo', 'aura'):
+        was = moves.before('sources_v614')
         if addon.setSetting('sources_row_style', 'full') is False:
             return
+        moves.note('sources_v614', was)
         xbmc.log('[DexHub] sources: Prism is the default now', xbmc.LOGINFO)
     addon.setSetting('sources_v614', 'true')
 

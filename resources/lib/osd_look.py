@@ -418,8 +418,11 @@ def _migrate_once():
         if addon.getSetting(LOOK_MARK) == 'true':
             return
         tuned = addon.getSetting(PRESET) == 'custom' and addon.getSetting('look_v612') == 'true'
+        from . import moves
+        was = {} if tuned else moves.before(LOOK_MARK)
         if not tuned and not apply_preset('dhtv'):
             return                             # tried again next start
+        moves.note(LOOK_MARK, was)             # the device sync sends it up; a tuned look notes nothing
         # a fresh instance: Kodi saves the whole settings tree of the instance
         # written through, and the one above predates the preset's values
         xbmcaddon.Addon('plugin.video.dexhub').setSetting(LOOK_MARK, 'true')
