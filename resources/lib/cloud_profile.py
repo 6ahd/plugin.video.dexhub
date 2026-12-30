@@ -201,8 +201,8 @@ def remote(rev=None):
 def apply(answer, only=None):
     """The account's setup on this TV (``only``: these backup parts, device
     sync). Returns {part: count}."""
-    from . import backup, hub_client
-    data = _unpack(answer['z'])
+    from . import backup, cloud_take, hub_client
+    data = cloud_take.trim(_unpack(answer['z']))      # what this TV keeps its own stays
     if devsync().get('on'):
         data = _without_old(data)
     parts = [p for p in (data.get('parts') or {}) if p in PARTS and (only is None or p in only)]
@@ -257,6 +257,9 @@ def offer(first=False):
     text = _t('حسابك فيه إعداد كامل من «%s» (%s):\nالمصادر والإضافات، الرئيسية وشكلها، الكوليكشن، المفضلة، المتابعة، حسابات Plex وEmby وJellyfin وSilo وStremio، اللغة والمشغل وإعدادات الواجهة.\n\nتطبقه على هذا التلفزيون؟ (Trakt تربطه هنا مرة وحدة)',
               'Your account holds a whole setup from “%s” (%s):\nsources and add-ons, the Home and its look, collections, favourites, watching, Plex, Emby, Jellyfin, Silo and Stremio, the language, player and interface settings.\n\nApply it to this TV? (Trakt is linked once on each TV)') % (
         answer.get('from') or 'Kodi', _when(answer.get('updated_at')))
+    from . import cloud_take
+    if cloud_take.off():
+        text += '\n' + cloud_take.summary()
     if not xbmcgui.Dialog().yesno('DexCloud', text, nolabel=_t('لا', 'No'), yeslabel=_t('طبّقه', 'Apply')):
         return False
     progress = xbmcgui.DialogProgressBG()
@@ -338,6 +341,9 @@ def upload_now():
     """v5.10.686: "upload now" while the TVs sync: an item-by-item round.
     True: done; 'source': another TV is the source; False: it failed."""
     from . import cloud_sync, hub_client
+    from . import cloud_take
+    if cloud_take.paused():             # v5.10.687
+        return 'paused'
     sync = devsync()
     if sync.get('mode') == 'source' and sync.get('source') != hub_client.state().get('device_id'):
         return 'source'
@@ -375,7 +381,8 @@ def tick():
         _STATE['at'] = now - PUSH_EVERY + 5 * 60
         return
     from . import hub_client
-    if not (hub_client.linked() and hub_client.option('profile')):
+    from . import cloud_take
+    if not (hub_client.linked() and hub_client.option('profile')) or cloud_take.paused():
         return
     playing = xbmc.Player().isPlayingVideo()
     if devsync().get('on'):

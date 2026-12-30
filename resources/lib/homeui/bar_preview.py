@@ -71,7 +71,7 @@ def _raise_mine(mark):
 
 def _back_colour(action):
     if xbmc.getInfoLabel('Skin.String(dh.homelayout)') == 'horizon':
-        return 'FF08080A'
+        return 'FF080A0E' if xbmc.getInfoLabel('Skin.String(dh.hzlook)') == 'abyss' else 'FF08080A'
     return {'home_youtube': 'FF0F0F0F', 'home_live': 'FF0B0D12'}.get(action, 'FF0A0F16')
 
 

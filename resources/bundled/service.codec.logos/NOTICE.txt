@@ -36,3 +36,6 @@ imax_titles.txt, one title per line. Restart the service after editing.
 Phenix007 1.0.2: Integrated IMAX header, clock clearance and steel3.png adapted from steel.png.
 Phenix007 1.0.3: Compact strip, new strip masks, separate OSD visibility and layout settings.
 Phenix007 1.0.4: Per-panel visibility keys, OSD window targeting and fallback.
+
+Dex Hub modification, 2026-12-30 (1.0.4.1), AGPL-3.0-or-later.
+logos.py: dv_layer no longer reads ListItem.HdrDetail (a Kodi crash). addon.xml: the version. Nothing else.

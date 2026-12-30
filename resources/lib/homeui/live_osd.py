@@ -58,6 +58,7 @@ class LiveOSD(object):
         self._read_at = 0.0
         self._file_at = 0.0
         self._playing = ''
+        self._osd_held = False
         self._recent = []
         self._group = []
         self._first = 0
@@ -98,11 +99,16 @@ class LiveOSD(object):
         if not self._playing or self._playing != watching.get('url'):
             self.clear()
             return
-        if self._on and xbmc.getCondVisibility('Window.IsActive(videoosd)') and \
-                not xbmc.getInfoLabel('System.CurrentControlId'):
+        if not (self._on and xbmc.getCondVisibility('Window.IsActive(videoosd)')):
+            self._osd_held = False
+        elif not self._osd_held:
             # v5.10.475: the panel opened with nothing focused (Kodi keeps the
-            # OSD in memory and its onload can come too early): OK did nothing
-            xbmc.executebuiltin('SetFocus(%d)' % (6101 if xbmc.getCondVisibility('Player.CanPause') else 6103))
+            # OSD in memory and its onload can come too early): OK did nothing.
+            # Asked only until it holds something: the question walks the front window's
+            # controls, and Kodi can crash if a dialog is being cleared just then (30 Dec 2026)
+            self._osd_held = bool(xbmc.getInfoLabel('System.CurrentControlId'))
+            if not self._osd_held:
+                xbmc.executebuiltin('SetFocus(%d)' % (6101 if xbmc.getCondVisibility('Player.CanPause') else 6103))
         asked = self.home.getProperty(PREFIX + 'switch')
         if asked:
             self._set('switch', '')

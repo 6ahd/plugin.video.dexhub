@@ -90,13 +90,23 @@ def unescape(nal):
 def dovi_l1(nal):
     """Dolby Vision's L1 of this frame from an HEVC RPU NAL (type 62):
     {'min', 'max', 'avg', 'src_min', 'src_max'} in nits, or None."""
+    dm = dovi_dm(nal)
+    if not dm or 'l1' not in dm or not dm['src_ok']:
+        return None
+    lo, hi, avg = dm['l1']
+    return {'min': lo, 'max': hi, 'avg': avg, 'src_min': dm['src_min'], 'src_max': dm['src_max']}
+
+
+def dovi_dm(nal):
+    """The frame's display-management metadata: 'levels' present, L1, L2 / L8 targets (nits), L5, L6, L9, L11,
+    whether it is CM v4.0 ('cm4') and the source's range; None when the RPU does not read cleanly."""
     try:
-        return _dovi_l1(nal)
+        return _dovi_dm(nal)
     except (ValueError, IndexError):
         return None
 
 
-def _dovi_l1(nal):
+def _dovi_dm(nal):
     data = unescape(nal)
     if len(data) > 2 and data[0] == 0x7C and data[1] == 0x01:
         data = data[2:]                               # the NAL header
@@ -190,26 +200,73 @@ def _dovi_l1(nal):
     b.skip(5 + 2 + 2 + 2)                             # bit depth, colour space, chroma, range
     src_min, src_max = b.u(12), b.u(12)
     b.u(10)                                           # source_diagonal
-    blocks = b.ue()
-    if blocks > 32:
-        return None
-    if blocks:
+    blocks = _dm_blocks(b)
+    # CM v4.0 keeps its blocks in a second list after the first; the CRC and the end mark are 40 bits, L254 needs 16 more
+    try:
+        if b.left() >= 56:
+            blocks += _dm_blocks(b)
+    except (ValueError, IndexError):
+        pass
+    return dict(_dm_facts(blocks), src_min=pq_nits(src_min), src_max=pq_nits(src_max), src_ok=src_max >= src_min)
+
+
+def _dm_blocks(b):
+    """One list of display-management blocks: [(level, its bytes)]."""
+    count = b.ue()
+    if count > 32:
+        raise ValueError('too many blocks')
+    if count:
         b.align()
-    out = None
-    for _ in range(blocks):
+    out = []
+    for _ in range(count):
         length = b.ue()
         level = b.u(8)
-        start = b.pos
-        if level == 1 and length >= 5:
-            lo, hi, avg = b.u(12), b.u(12), b.u(12)
-            if not lo <= avg <= hi:
-                return None
-            out = {'min': pq_nits(lo), 'max': pq_nits(hi), 'avg': pq_nits(avg)}
-        b.pos = start
-        b.skip(length * 8)
-    if out is None or src_max < src_min:
-        return None
-    out['src_min'], out['src_max'] = pq_nits(src_min), pq_nits(src_max)
+        if length > 64:
+            raise ValueError('a block too long')
+        out.append((level, bytes(bytearray(b.u(8) for _ in range(length)))))
+    return out
+
+
+# Dolby's own target displays by number (L8, L10): peak in nits
+TARGETS = {1: 100, 16: 48, 18: 48, 21: 48, 27: 600, 28: 600, 37: 2000, 38: 2000, 42: 108, 48: 1000, 49: 1000}
+PRIMARIES = {0: 'P3', 1: 'BT.709', 2: 'BT.2020'}
+
+
+def _dm_facts(blocks):
+    """What the blocks say, by level; a short or odd block is left out."""
+    out = {'levels': sorted({level for level, _ in blocks})}
+    l2, l8, own = [], [], {}
+    for level, data in blocks:                        # a target of the film's own (L10) names an L8 number
+        if level == 10 and len(data) >= 5:
+            b = Bits(data)
+            own[b.u(8)] = int(round(pq_nits(b.u(12))))
+    for level, data in blocks:
+        b = Bits(data)
+        try:
+            if level == 1:
+                lo, hi, avg = b.u(12), b.u(12), b.u(12)
+                if lo <= avg <= hi:
+                    out['l1'] = (pq_nits(lo), pq_nits(hi), pq_nits(avg))
+            elif level == 2:
+                l2.append(int(round(pq_nits(b.u(12)))))
+            elif level == 5:
+                out['l5'] = tuple(b.u(13) for _ in range(4))          # left, right, top, bottom
+            elif level == 6:
+                hi, lo, cll_, fall = (b.u(16) for _ in range(4))
+                out['l6'] = {'max': hi, 'min': lo / 10000.0, 'maxcll': cll_, 'maxfall': fall}
+            elif level == 8:
+                number = b.u(8)
+                l8.append(own.get(number) or TARGETS.get(number) or 0)
+            elif level == 9:
+                out['l9'] = PRIMARIES.get(b.u(8), '')
+            elif level == 11:
+                out['l11'] = b.u(8)                                   # 1 film, 2 game, 3 sport, 4 user's own
+            elif level == 254:
+                out['cm4'] = True
+        except ValueError:
+            continue
+    out['l2'] = sorted(set(l2))
+    out['l8'] = sorted({n for n in l8 if n})
     return out
 
 
@@ -314,6 +371,9 @@ def read(label):
                 if part:
                     out['dovi'] = part
             elif key == 'dovi.rpu':
+                dm = dovi_dm(raw)
+                if dm:
+                    out['dm'] = dm
                 part = dovi_l1(raw)
                 if part:
                     out['frame'] = dict(part, kind='dv')

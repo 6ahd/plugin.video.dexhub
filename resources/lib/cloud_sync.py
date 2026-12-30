@@ -241,8 +241,10 @@ def sync(notify=True, edited_at=0.0):
     """One round: take what the others changed, send what this TV changed
     (``edited_at``: when this TV's change was made, if known). True when
     something changed here."""
-    from . import hub_client, cloud_profile, moves
+    from . import hub_client, cloud_profile, cloud_take, moves
     RESULT.update(done=False, sent=0, refused=False)
+    if cloud_take.paused():             # v5.10.687
+        return False
     devsync = cloud_profile.devsync()
     if not devsync.get('on') or not hub_client.linked():
         return False
@@ -263,12 +265,25 @@ def sync(notify=True, edited_at=0.0):
     held = state.get('held') or {}
     edits = state.get('edits') or {}
     now = time.time()
+    # what this TV keeps its own (cloud_take); the source sends all it has
+    closed = cloud_take.off() if taker else frozenset()
+    opened = set(state.get('off') or ()) - closed if base else set()     # taken again since the last sync
+
+    def ours(key):
+        return part_of(key) in chosen and not (closed and cloud_take.group(key) in closed)
 
     local_data = cloud_profile.collect()
-    local = dict((k, v) for k, v in units(local_data).items() if part_of(k) in chosen)
+    local = dict((k, v) for k, v in units(local_data).items() if ours(k))
     local_hash = dict((k, digest(v)) for k, v in local.items())
 
-    answer = cloud_profile.remote(state.get('rev') or None)
+    for kept in (held, edits):
+        for key in [k for k in kept if not ours(k)]:
+            kept.pop(key)
+    for key in local_hash:
+        if opened and cloud_take.group(key) in opened:
+            base[key] = local_hash[key]         # not a change made here: the account's comes down
+
+    answer = cloud_profile.remote(None if opened else state.get('rev') or None)
     if not answer:
         return False
     cloud_profile._remember(answer)
@@ -280,7 +295,7 @@ def sync(notify=True, edited_at=0.0):
     else:
         cloud_data, cloud_rev = {}, 0                       # nothing in the account yet
     if cloud_data is not None:
-        cloud = dict((k, v) for k, v in units(cloud_data).items() if part_of(k) in chosen)
+        cloud = dict((k, v) for k, v in units(cloud_data).items() if ours(k))
         cloud_hash = dict((k, digest(v)) for k, v in cloud.items())
         cloud_when = dict((cloud_data.get('units') or {}))
     else:
@@ -392,7 +407,7 @@ def sync(notify=True, edited_at=0.0):
         # not sent: these stay changes of this TV for the next round
         for key in send:
             synced[key] = base.get(key, '')
-    state.update(ver=version(), rev=cloud_rev, items=synced, edits=edits, held=held, at=int(now))
+    state.update(ver=version(), rev=cloud_rev, items=synced, edits=edits, held=held, off=sorted(closed), at=int(now))
     save_state(state)
     moves.forget(noted)
     if old:

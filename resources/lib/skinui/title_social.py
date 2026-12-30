@@ -11,6 +11,7 @@ the page now, between Cast and More like this:
 * Pictures: TMDb's backdrops and logos as cards; OK puts one on the title
   (art_choice, kept per title), "Original pictures" takes the choice back.
 """
+import re
 import time
 from urllib.parse import urlencode
 
@@ -34,6 +35,11 @@ def _tr(text):
 
 def _target(action, q, **extra):
     return C.BASE + '?' + urlencode([('action', action)] + sorted(extra.items())) + '&' + urlencode(sorted(q.items()))
+
+
+def _plain(text):
+    """Without the small pictures (emoji): the skin's letters have none and an empty box shows in their place."""
+    return re.sub('[\U0001F000-\U0001FAFF\u2600-\u2604\u2607-\u27BF\u200D\u20E3\uFE0E\uFE0F\U000E0000-\U000E007F]+', '', text or '').strip()
 
 
 def _card(label, label2, target, props, art=None):
@@ -108,7 +114,7 @@ def review_items(title, q):
         rows = []
     for index, row in enumerate(rows):
         spoiler = bool(row.get('spoiler'))
-        excerpt = _tr('فيها حرق للأحداث، اضغط تقراها') if spoiler else title_reviews._short(row.get('text') or '')
+        excerpt = _tr('فيها حرق للأحداث، اضغط تقراها') if spoiler else title_reviews._short(_plain(row.get('text')) or '…')
         props = {'dhs.kind': 'review', 'dhs.src': row.get('src') or '', 'dhs.initial': _initial(row.get('author')),
                  'dhs.date': row.get('date') or '', 'dhs.spoiler': '1' if spoiler else '',
                  'dhs.rating': str(row.get('rating') or ''), 'dhs.stars': _stars(row.get('rating')),

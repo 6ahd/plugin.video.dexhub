@@ -126,7 +126,8 @@ def value_label(key,value,arabic):
  if value in ('true','false'):return ('مفعّل' if value=='true' else 'مطفأ') if arabic else ('On' if value=='true' else 'Off')
  if key=='homeui_background_style' and value=='fullscreen':return 'خلفية كاملة' if arabic else 'Full background'
  if key=='homeui_nav_position' and value=='top':return 'شريط علوي' if arabic else 'Top bar'
- if key=='homeui_layout_mode' and value in ('dexhub_tv','horizon','cinema'):return {'dexhub_tv':'Dex Hub','horizon':'Horizon','cinema':'Cinematic'}[value]
+ if key=='homeui_layout_mode' and value in ('dexhub_tv','horizon','cinema','abyss'):return {'dexhub_tv':'Dex Hub','horizon':'Horizon','cinema':'Cinematic','abyss':'Abyss'}[value]
+ if key=='abyss_tone':return value.capitalize()
  if key=='player_capsule_when' and value=='both':return 'عند التشغيل ومع OK' if arabic else 'At start and with OK'
  if key in ('format_show','format_style'):
   from .player_controls import FORMAT_VALUES

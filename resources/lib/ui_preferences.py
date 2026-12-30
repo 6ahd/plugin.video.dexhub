@@ -22,7 +22,8 @@ OPTIONS = {
     'player_ppi_page': ('dexhub', ('dexhub', 'tiny'), 'زر PPI في المشغل', 'PPI button in the player'),
     'player_badges_brightness': ('solid', ('solid', 'soft'), 'وضوح رموز الجودة', 'Badge appearance'),
     # v5.10.286: two new Home layouts (cinema, netflix); cinematic stays the default
-    'homeui_layout_mode': ('dexhub_tv', ('dexhub_tv', 'horizon', 'cinema'), 'وضع الواجهة', 'Home layout'),
+    'homeui_layout_mode': ('dexhub_tv', ('dexhub_tv', 'horizon', 'cinema', 'abyss'), 'وضع الواجهة', 'Home layout'),
+    'abyss_tone': ('ink', ('ink', 'slate', 'altair', 'frost', 'boreal'), 'ألوان Abyss', 'Abyss colours'),  # v5.10.687
     'homeui_nav_position': ('top', ('top', 'side'), 'مكان تبويبات الأقسام', 'Section tabs position'),
     'remember_last_source': ('false', None, 'إعادة آخر نسخة شغّلتها للعمل', 'Replay the last version played for this title'),
     'continue_known_source_direct': ('true', None, 'متابعة المشاهدة من المصدر المعروف', 'Resume the known source directly'),
@@ -603,6 +604,7 @@ def edit(key, txt):
         'cinema': 'Cinematic', 'dexhub_tv': 'Dex Hub',
         'netflix': txt('هيرو وصف واحد', 'Hero with one row'),  # v5.10.286
         'horizon': 'Horizon',  # v5.10.676
+        'abyss': 'Abyss', 'ink': 'Ink', 'slate': 'Slate', 'altair': 'Altair', 'frost': 'Frost', 'boreal': 'Boreal',  # v5.10.687
         'spotlight_posters': txt('Spotlight وبوسترات', 'Spotlight and posters'),
         'background': txt('خلفية الشاشة', 'Background'),
         'card': txt('داخل البطاقة', 'Inside the card'),

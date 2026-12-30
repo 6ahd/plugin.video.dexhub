@@ -51,12 +51,17 @@ resources/data/trash_formats.json
     portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT
     WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
 
-resources/bundled/service.codec.logos/ (release 1.0.4)
+resources/bundled/service.codec.logos/ (1.0.4.1, from release 1.0.4)
     Codec Logos by Frodo19 (https://github.com/frodo19/service.codec.logos),
     in the IMAX version by Phenix007. GNU Affero General Public License,
     version 3 or later; the licence text and the full source are in that
-    folder. It is a separate add-on, every file as released (its addon.xml is
-    kept as addon.txt until it is installed), and runs on its own beside Dex
-    Hub. Its logo pictures are by U3knOwn (TinyPPI).
+    folder. It is a separate add-on (its addon.xml is kept as addon.txt until
+    it is installed), and runs on its own beside Dex Hub. Changed by Dex Hub on
+    2026-12-30: one line of logos.py and the version (its NOTICE.txt says so). Its logo pictures are by U3knOwn (TinyPPI).
     The marks shown (Dolby, DTS, IMAX and others) belong to their owners and
     are used only to name the format being played.
+
+CB1 Abyss Skin 0.6.0 (the "Abyss" Home mode, in skin.dexhub)
+  By CB1 (CroqueMr), https://github.com/CroqueMr/CB1-Abyss-Skin
+  XML GPL-2.0-only; artwork CC BY-SA 4.0; Lucide icons ISC; design inspired by Abyss for Jellyfin by Om Gupta (MIT).
+  Full notices: skin.dexhub/ABYSS-CREDITS.txt. Changed by Dex Hub; not endorsed by its author.

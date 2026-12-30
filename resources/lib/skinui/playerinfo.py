@@ -5,6 +5,7 @@ import json
 import math
 import os
 import re
+import sys
 import time
 import urllib.parse
 import zlib
@@ -1203,19 +1204,42 @@ CB1_WORDS = {"INPUT": "المصدر", "PROCESSING": "المعالجة", "TO YOUR
              "Processing mode": "وضع المعالجة", "Sources and quality": "المصادر والجودة", "Audio": "الصوت",
              "Subtitles": "الترجمة", "CB1 settings": "إعدادات CB1", "Full analysis": "التحليل الكامل",
              "▼ the controls   ·   OK on a button": "▼ أزرار التحكم   ·   OK للتنفيذ", "On": "يشتغل", "Off": "مطفي",
-             "Saved": "انحفظ", "Not saved": "ما انحفظ", "the picture as it is": "الصورة كما هي"}
+             "Spatial audio": "الصوت المحيطي", "The 3D view": "العرض ثلاثي الأبعاد", "Surround headphones": "سماعة محيطي",
+             "Omniphony has this film. Choose Kodi for it in the Omniphony tab, then the headphones.": "الفيلم الحين على Omniphony. اختر له Kodi من تبويب Omniphony، وبعدها السماعة.",
+             "Omniphony and the headphones are both on. Choose Kodi for this film, so that only the headphones work?":
+                 "Omniphony والسماعة شغالين مع بعض. تختار Kodi لهذا الفيلم عشان تشتغل السماعة لحالها؟",
+             "System settings": "إعدادات النظام", "What goes to the TV": "اللي يطلع للتلفزيون", "Brightness and colour": "السطوع والألوان",
+             "Sharpness and scaling": "الحدة والتكبير", "Smooth gradients": "نعومة التدرجات", "Sound engine for new films": "محرك الصوت للأفلام الجديدة", "Your speakers": "سماعاتك", "Change it for this film": "غيّره لهذا الفيلم", "Saved": "انحفظ", "Not saved": "ما انحفظ", "the picture as it is": "الصورة كما هي"}
 
 # v5.10.675: the controls under the cards (tools/ppi_cb1_xml.py: buttons 4101..4106). Each runs once this page
 # has closed, except CB1's settings, which open over it.
+# 30 Dec 2026: one page for every system, by what the box answers. Sound in space: CB1's Omniphony, our headphones (an add-on
+# of Dex Hub's LibreELEC and of Phenix007), or both (spatial_settings()). PlaybackModeMenu is CB1's alone.
+SYSTEM, SPATIAL, PHONES = 5, 7, "RunScript(service.dexhub.boot,headphones)"
 CB1_BUTTONS = (("Processing mode", "Action(PlaybackModeMenu)"),            # CB1's switch for this video
                ("Sources and quality", "ActivateWindow(1149)"),            # Dex Hub's sources panel
                ("Audio", "RunPlugin(plugin://plugin.video.dexhub/?action=skin_osd_subtitles&kind=audio)"),
                ("Subtitles", "RunPlugin(plugin://plugin.video.dexhub/?action=skin_osd_subtitles)"),
-               ("CB1 settings", ""),                                        # cb1_settings(), over this page
-               ("Full analysis", "Action(PlayerProcessInfo)"))             # CB1's own panel and analyzer
+               ("CB1 settings", ""),                                        # cb1_settings(), over this page; system_settings() elsewhere
+               ("Full analysis", "Action(PlayerProcessInfo)"),             # CB1's own panel and analyzer
+               ("Spatial audio", ""))                                       # drawn after Audio (tools/ppi_cb1_xml.py ORDER)
 # CB1's own settings (Kodi > Settings > Player > CB1 Playback) that the menu changes; the others stay in Kodi's settings
 CB1_SETTINGS = ("dvbridge.hdr10source", "dvbridge.hdr10plussource", "dvbridge.hlgsource", "dvbridge.sdrsource",
                 "dvbridge.hybridsource", "dvbridge.startupmode", "dvbridge.disablel2", "dvbridge.cmv40", "dvbridge.felupscaling")
+
+# The picture's settings of the other systems (those of Hades, those for Amlogic on CoreELEC): a box shows the ones its Kodi
+# returns. Colour format, bit depth and resolution are left out: a wrong one leaves the TV black.
+SYSTEM_SETTINGS = (
+    ("What goes to the TV", ("videoscreen.hadesdvfromhdr10", "videoscreen.hadesdvfromhdr10plusmode", "videoscreen.hadeshlgasdv", "videoscreen.hadesdvsdrvideo",
+                             "videoscreen.hadesdualhdr", "coreelec.amlogic.hdr2dv", "coreelec.amlogic.sdr2dv", "coreelec.amlogic.sdr2hdr", "coreelec.amlogic.dv2hdr",
+                             "coreelec.amlogic.dv2sdr", "coreelec.amlogic.hdr2sdr", "coreelec.amlogic.keepdiscoutput")),
+    ("Brightness and colour", ("videoscreen.hadeshdr10brightness", "videoscreen.hadeshdr10highlights", "videoscreen.hadesdvblacklift", "videoscreen.hadesdvbrighter",
+                               "videoscreen.hadesdvexpand", "videoscreen.hadesdvbrighteramount", "videoscreen.hadesdvsdrexpand", "videoscreen.hadesdvllcurve",
+                               "videoscreen.hadesdvcm40", "videoscreen.hadesdvnotrims")),
+    ("Sharpness and scaling", ("videoplayer.upscalerdefault", "videoplayer.hadesupscalerhd", "videoplayer.hadesupscalersd", "videoplayer.hadesupscaleranime",
+                               "videoplayer.hqscalers", "videoscreen.hadessharpness", "videoscreen.hadeschromaedges")),
+    ("Smooth gradients", ("coreelec.amlogic.noisereduction", "videoscreen.hadesdeband", "videoscreen.dither")))
+OURS = ("videoscreen.hades", "videoplayer.hades", "coreelec.amlogic.")     # a box without any of these is some other Kodi
 
 
 def _rpc(method, params):
@@ -1228,35 +1252,141 @@ def _rpc(method, params):
 
 def cb1_settings():
     """CB1's defaults for each kind of picture and its switches, read and changed through Kodi's settings."""
-    while True:
+    def rows():
         found = (_rpc("Settings.GetSettings", {"level": "expert", "filter": {"section": "player", "category": "cb1playback"}}) or {}).get("settings") or []
-        rows = [x for x in found if x.get("id") in CB1_SETTINGS]
-        rows.sort(key=lambda x: CB1_SETTINGS.index(x["id"]))
-        if not rows:
+        return sorted((x for x in found if x.get("id") in CB1_SETTINGS), key=lambda x: CB1_SETTINGS.index(x["id"]))
+    _settings_menu(c1("CB1 settings"), rows)
+
+
+def _all_settings():
+    return (_rpc("Settings.GetSettings", {"level": "expert"}) or {}).get("settings") or []
+
+
+def _choices(row):
+    """[(word, value)] of a setting with a list, or of a number between two ends (at most some forty steps, its own value always there)."""
+    if row.get("options"):
+        return [(str(o.get("label") or "").strip(), o.get("value")) for o in row["options"]]
+    low, high = row.get("minimum"), row.get("maximum")
+    if row.get("type") != "integer" or not isinstance(low, int) or not isinstance(high, int) or high <= low:
+        return []
+    by = max(1, row.get("step") or 1)
+    while (high - low) // by > 40:
+        by *= 2
+    return [(str(n), n) for n in sorted(set(range(low, high + 1, by)) | {x for x in (high, row.get("value"), row.get("default")) if isinstance(x, int) and low <= x <= high})]
+
+
+def _usable(row):
+    return row.get("enabled", True) and (row.get("type") == "boolean" or bool(_choices(row)))
+
+
+def _system_groups():
+    """[(title, [ids])] of what this box has; [] on CB1 (its own menu) and on any other Kodi."""
+    if "sys" not in _STATE:
+        have = set() if _on_cb1() else {x.get("id") for x in _all_settings() if _usable(x)}
+        mine = any(str(i).startswith(OURS) for i in have)
+        _STATE["sys"] = [(title, [i for i in ids if i in have]) for title, ids in SYSTEM_SETTINGS if mine and have.intersection(ids)]
+    return _STATE["sys"]
+
+
+def system_settings():
+    """The system's own settings for the picture, a menu for each kind; a change is Kodi's at once."""
+    while True:
+        groups = _system_groups()
+        if not groups:
             return
+        pick = xbmcgui.Dialog().select(c1("System settings"), [c1(title) for title, _ids in groups]) if len(groups) > 1 else 0
+        if pick < 0:
+            return
+        title, ids = groups[pick]
+
+        def rows(ids=ids):
+            return sorted((x for x in _all_settings() if x.get("id") in ids and _usable(x)), key=lambda x: ids.index(x["id"]))
+        _settings_menu(c1(title), rows)
+        _STATE.pop("sys", None)              # one setting can bring or hide another
+        if len(groups) == 1:
+            return
+
+
+SPATIAL_NAMES = {"audiooutput.omniphony": "Sound engine for new films", "audiooutput.channels": "Your speakers"}
+
+
+def _omniphony():
+    """CB1's Omniphony settings, whatever this release of it has, and the speakers Kodi sends to: at 2.0 (Kodi's
+    default) the 5.1 or 7.1 Omniphony makes is folded to stereo (seen on box 64, 30 Dec 2026)."""
+    return [x for x in _all_settings() if ("omniphony" in x.get("id", "") or x.get("id") == "audiooutput.channels") and _usable(x)]
+
+
+def _has_omniphony():
+    if "omni" not in _STATE:
+        _STATE["omni"] = _rpc("Settings.GetSettingValue", {"setting": "audiooutput.omniphony"}) is not None
+    return _STATE["omni"]
+
+
+def _has_phones():
+    """CoreELEC has the add-on too, without this part of it: its engine is for a PC."""
+    return platform() != "CoreELEC" and bool(xbmc.getCondVisibility("System.HasAddon(service.dexhub.boot)"))
+
+
+def _phones_on():
+    """Our headphones have the sound: they put an output of their own in Kodi, and the TV's settings back when they go."""
+    if HOME.getProperty("Phenix.Headphones") == "on":        # said by their service, where it is new enough
+        return True
+    value = (_rpc("Settings.GetSettingValue", {"setting": "audiooutput.audiodevice"}) or {}).get("value")
+    return "phenix_headphones" in str(value or "")
+
+
+def spatial_settings():
+    """What to run once this page has closed, "" for nothing. Omniphony and our headphones never together: each makes the sound
+    for two ears by itself. While ours are on, only they are offered (they hold Kodi's sound settings until they go)."""
+    phones, omni = _has_phones(), _has_omniphony()
+    if not omni:
+        return PHONES if phones else ""
+    if phones and _phones_on():
+        if info("Player.Process(audiodecoder)") != "Omniphony":
+            return PHONES
+        ask = xbmcgui.Dialog().yesno(c1("Spatial audio"), c1("Omniphony and the headphones are both on. Choose Kodi for this film, so that only the headphones work?"))
+        return "Action(PlaybackModeMenu)" if ask else PHONES
+    more = [(c1("Change it for this film"), "Action(PlaybackModeMenu)"), (c1("The 3D view"), "ActivateWindow(playerprocessinfo,omniphony)")]
+    if phones:
+        more.insert(0, (c1("Surround headphones"), PHONES))
+    do = _settings_menu(c1("Spatial audio"), _omniphony, more)
+    if do == PHONES and info("Player.Process(audiodecoder)") == "Omniphony":        # chosen for this film: their switch does not reach it
+        xbmcgui.Dialog().ok(c1("Surround headphones"), c1("Omniphony has this film. Choose Kodi for it in the Omniphony tab, then the headphones."))
+        return "Action(PlaybackModeMenu)"
+    return do
+
+
+def _settings_menu(title, find, more=()):
+    while True:
+        rows = find()
+        if not rows:
+            return ""
         labels = []
         for row in rows:
             value = row.get("value")
             if row.get("type") == "boolean":
                 shown = c1("On") if value else c1("Off")
             else:
-                shown = next((o.get("label") for o in row.get("options") or [] if o.get("value") == value), str(value))
-            labels.append(f"{row.get('label')}   ·   {shown}")      # no colour: grey vanished on the focused row
-        pick = xbmcgui.Dialog().select(c1("CB1 settings"), labels)
+                shown = next((word for word, x in _choices(row) if x == value), str(value))
+            name = c1(SPATIAL_NAMES[row["id"]]) if row["id"] in SPATIAL_NAMES else row.get("label")
+            labels.append(f"{name}   ·   {shown}")      # no colour: grey vanished on the focused row
+        pick = xbmcgui.Dialog().select(title, labels + [word for word, _do in more])
         if pick < 0:
-            return
+            return ""
+        if pick >= len(rows):
+            return more[pick - len(rows)][1]
         row = rows[pick]
         if row.get("type") == "boolean":
             new = not row.get("value")
         else:
-            options = row.get("options") or []
-            current = next((n for n, o in enumerate(options) if o.get("value") == row.get("value")), 0)
-            choice = xbmcgui.Dialog().select(row.get("label") or "", [o.get("label") for o in options], preselect=current)
+            options = _choices(row)
+            current = next((n for n, o in enumerate(options) if o[1] == row.get("value")), 0)
+            choice = xbmcgui.Dialog().select(row.get("label") or "", [o[0] for o in options], preselect=current)
             if choice < 0:
                 continue
-            new = options[choice].get("value")
+            new = options[choice][1]
         done = _rpc("Settings.SetSettingValue", {"setting": row["id"], "value": new})
-        xbmcgui.Dialog().notification("CB1", c1("Saved") if done else c1("Not saved"), xbmcgui.NOTIFICATION_INFO, 1500)
+        xbmcgui.Dialog().notification(title, c1("Saved") if done else c1("Not saved"), xbmcgui.NOTIFICATION_INFO, 1500)
 
 
 def c1(en):
@@ -1277,82 +1407,32 @@ def _cb1_build():
     return _STATE["cb1"]
 
 
+def _on_cb1():
+    return info("Player.Process(videoprocessingengine)").upper().startswith("CB1") or bool(info("Player.Process(videoprocessingmode)")) or _cb1_named()
+
+
 def _cb1_named():
     return platform().endswith("CB1")
 
 
 def cb1_tab(v):
-    engine = info("Player.Process(videoprocessingengine)")
-    if not (engine.upper().startswith("CB1") or _cb1_build()):
-        put("cb1", "")
-        return
+    """The fourth tab (tools/ppi_flow_xml.py draws it, ppi_flow.py fills it), on every box."""
+    from . import ppi_flow
     put("cb1", "1")
     put("cb.tab", c1("Processing and output"))
-    put("cb.hint", c1("▼ the controls   ·   OK on a button"))
+    on_cb1 = _on_cb1()
     for n, (word, _do) in enumerate(CB1_BUTTONS, 1):
-        # CB1's settings and its own panel are only on CB1; elsewhere (the Dex Hub edition) that key opens this page again
-        put(f"cb.b{n}", c1(word) if n < 5 or _cb1_named() else "")
-    src = v["hdr"] if v["hdr"] in HDR_NAME else "sdr"
-    out = (info("Player.Process(videooutputhdrtype)") or "").lower() or src
-    for side, word, colour in (("in", "INPUT", HDR_COLOUR[src]), ("pr", "PROCESSING", "FF7BE0A8"),
-                               ("out", "TO YOUR TV", HDR_COLOUR.get(out, HDR_COLOUR["sdr"]))):
-        put(f"cb.{side}.kick", f"[COLOR {colour}]{c1(word)}[/COLOR]")
-    dv = src == "dolbyvision"
-    detail = info("VideoPlayer.HdrDetail")
-    prof = info("Player.Process(videodvprofile)")
-    level = info("Player.Process(videodvlevel)")
-    profile = detail if detail and prof and detail.startswith(prof) else prof
-    # the source
-    put("cb.in.col", HDR_COLOUR[src])
-    put("cb.in.big", HDR_NAME[src] + (f" {profile}" if dv and profile else ""))
-    put("cb.in.sub", " · ".join(x for x in (v["res_badge"], f"{v['vname']} {info('Player.Process(videosourcebits)')}".strip(),
-                                            f"{v['fps']} fps" if v["fps"] else "") if x))
-    cm = info("Player.Process(videodvcmversion)")
-    rows = [(c1("Profile · level"), " · ".join(x for x in (profile, level) if x)) if dv else None,
-            (c1("Version · CM"), " · ".join(x for x in (info("Player.Process(videodvversion)"), cm) if x)) if dv else None,
-            (c1("Layers"), info("Player.Process(videodvlayers)")) if dv else None,
-            (c1("Metadata"), info("Player.Process(videodvparsedblocks)")) if dv else None,
-            (c1("Colour"), "BT.2020 · " + ("HLG" if src == "hlg" else "PQ") if src != "sdr" else "BT.709 · SDR")]
-    _cb_rows("in", rows)
-    # the processing
-    mode = info("Player.Process(videoprocessingmode)")
-    tv_led = "lldv" not in mode.lower()        # only LLDV maps the picture in the player (CB1's Quick Switch says TV-Led otherwise)
-    put("cb.pr.col", "FF7BE0A8")
-    mode = re.sub(r"^Dolby Vision\s+", "", mode)
-    put("cb.pr.big", mode or L("بدون تغيير", "Untouched"))
-    put("cb.pr.sub", engine or (c1("the picture as it is") if mode else ""))
-    applied = info("Player.Process(videodvappliedblocks)")
-    fallback = info("Player.Process(videoprocessingfallback)")
-    hw = xbmc.getCondVisibility("Player.Process(videohwdecoder)") or "vaapi" in info("Player.Process(videodecoder)")
-    rfps = num(info("System.FPS"))
-    _cb_rows("pr", [(c1("Circuit"), info("Player.Process(videoprocessingcircuit)")),
-                    (c1("Creative trims"), applied or (c1("forwarded to the TV") if dv and tv_led else "–")) if dv else None,
-                    (c1("Fallback"), f"[COLOR FFFF6B6B]{fallback}[/COLOR]" if fallback else f"[COLOR FF7BE0A8]{c1('none ✓')}[/COLOR]"),
-                    (c1("Decoder"), " · ".join(x for x in (info("Player.Process(videodecoder)"), c1("hardware") if hw else c1("software")) if x)),
-                    (c1("Picture"), f"{rfps:.2f} fps" if rfps else "")])
-    # what reaches the TV
-    put("cb.out.col", HDR_COLOUR.get(out, HDR_COLOUR["sdr"]))
-    put("cb.out.big", HDR_NAME.get(out, out.upper()))
-    put("cb.out.sub", (c1("TV-led") if tv_led else c1("player-led")) if out == "dolbyvision" else info("Player.Process(videooutputbits)"))
-    disp = info("System.ScreenResolution")
-    m = re.search(r"(\d+)\s*x\s*(\d+)", disp)
-    hz = re.search(r"@\s*([\d.,]+)", disp)
-    hz_v = num(hz.group(1)) if hz else 0.0
-    vfps = num(v["fps"])
-    match = hz_v and vfps and any(abs(hz_v - vfps * k) < 0.05 for k in (1, 2))
-    sound = info("Player.Process(audiodecoder)")
-    _cb_rows("out", [(c1("Signal"), info("Player.Process(videooutputformat)")),
-                     (c1("Display"), (f"{m.group(1)}×{m.group(2)}" if m else disp) + (f" @ {hz_v:.2f} Hz" if hz_v else "") + (" ✓" if match else "")),
-                     (c1("Sent to the TV"), info("Player.Process(videodvtransmittedblocks)")) if out == "dolbyvision" else None,
-                     (c1("Sound"), " · ".join(x for x in (v["along"], c1("passthrough") if sound.startswith("pt-") else c1("decoded here")) if x))])
-
-
-def _cb_rows(side, rows):
-    rows = [r for r in rows if r and r[1]]
-    for n in range(1, 6):
-        key, value = rows[n - 1] if n <= len(rows) else ("", "")
-        put(f"cb.{side}.k{n}", key)
-        put(f"cb.{side}.v{n}", value)
+        # the processing menu, CB1's settings and its own panel are only on CB1
+        here = on_cb1 or 2 <= n <= 4
+        if n == SPATIAL:
+            here = _has_omniphony() or _has_phones()
+        elif n == SYSTEM and not on_cb1:
+            word, here = "System settings", bool(_system_groups())
+        put(f"cb.b{n}", c1(word) if here else "")
+    if HOME.getProperty(P + "tab") != "4":
+        return
+    from .. import hdr_meta
+    ppi_flow.tab(v, hdr_meta.read(info("Player.Process(video.sidedata)")), sys.modules[__name__])
 
 
 LAYOUT = {1: ["c"], 2: ["l", "r"], 3: ["l", "r", "lfe"], 4: ["l", "r", "sl", "sr"], 5: ["l", "r", "c", "sl", "sr"],
@@ -1373,8 +1453,9 @@ def audio_tab(v):
     put("a.c1", f"{ABADGE.get(acodec, acodec.upper())}" + (" Atmos" if atmos else ""))
     put("a.c1s", (f"{chs} + " + t("objects", "objecten")) if (atmos or dtsx) and chs else (chan_word(chn) if chn else ""))
     put("a.c2k", "Kodi")
-    put("a.c2", "passthrough" if passthrough else t("decodes itself", "decodeert zelf"))
-    put("a.c2s", t("untouched ✓", "niet aangeraakt ✓") if passthrough else (adec or ""))
+    omni = adec == "Omniphony"             # CB1's renderer has this film
+    put("a.c2", "passthrough" if passthrough else "Omniphony" if omni else t("decodes itself", "decodeert zelf"))
+    put("a.c2s", t("untouched ✓", "niet aangeraakt ✓") if passthrough else L("صوت محيطي", "sound in space") if omni else (adec or ""))
     put("a.c3k", "HDMI" if passthrough else t("Out", "Uit"))
     put("a.c3", "bitstream" if passthrough else "PCM")
     put("a.c3s", " · ".join(x for x in (khz, f"{bits} bit" if bits and bits != "0" else "") if x))
@@ -1393,7 +1474,8 @@ def audio_tab(v):
         put("a.c5", sent)
         put("a.c5s", L(f"مدموجة من {chs}", f"mixed down from {chs}") if chs and num(sent) < num(chs) else (chan_word(chn) if chn else ""))
     # objects that never leave: the decoder here keeps the bed only
-    put("a.tip", L("التمرير مطفي، فالعناصر العلوية ما توصل للتلفزيون", "Passthrough is off: the height objects do not reach the TV")
+    put("a.tip", L("كودي يرسل 2.0 · غيّره من الصوت المحيطي", "Kodi sends 2.0 · set it in Spatial audio")
+        if omni and cfg_ch in ("2.0", "2.1") else L("التمرير مطفي، فالعناصر العلوية ما توصل للتلفزيون", "Passthrough is off: the height objects do not reach the TV")
         if (atmos or dtsx) and not passthrough and not sett.get("audiooutput.passthrough") else "")
     # what you hear
     put("a.h1", long_name)
@@ -1661,6 +1743,9 @@ class Info(xbmcgui.WindowXMLDialog):
                 xbmc.Player().setAudioStream(int(row.getProperty("index")))
                 _STATE["rpc"] = 0.0             # the row and the page say so on the next second
             return
+        if control_id == 105 and not _on_cb1():         # no other panel behind it: the system's settings, where it has some
+            system_settings()
+            return
         if control_id == 105:
             self.after = "Action(PlayerProcessInfo)"     # v5.10.675: CB1's own panel, once this one has closed
             self.came_from = 105
@@ -1668,8 +1753,13 @@ class Info(xbmcgui.WindowXMLDialog):
             return
         if 4101 <= control_id < 4101 + len(CB1_BUTTONS):
             _word, do = CB1_BUTTONS[control_id - 4101]
+            if control_id == 4100 + SPATIAL:
+                do = spatial_settings()
+                _STATE["sett"] = 0.0             # the page reads the speakers again
+                if not do:
+                    return
             if not do:
-                cb1_settings()
+                (cb1_settings if _on_cb1() else system_settings)()
                 return
             self.after = do
             self.came_from = control_id
@@ -1733,6 +1823,8 @@ def open_window(params=None):
     AR = _arabic()
     xbmc.executebuiltin("Dialog.Close(videoosd,true)")
     HOME.setProperty(P + "open", "1")
+    from . import ppi_flow
+    ppi_flow.ask(True)
     for key, text in LABELS.items():
         HOME.setProperty(P + "w" + key, WORDS.get(text, text) if AR else text)
     try:
@@ -1767,5 +1859,6 @@ def open_window(params=None):
             focus = came_from or 105
             HOME.setProperty(P + "open", "1")
     finally:
+        ppi_flow.ask(False)
         HOME.clearProperty(P + "open")
     return None

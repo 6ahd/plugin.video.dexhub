@@ -31,11 +31,12 @@ PLAYBACK = (
     ('choose', 'أختار المصدر بنفسي', 'I choose the source', 'تطلع لك المصادر وتختار منها', 'The sources show and you pick one'),
     ('best', 'أفضل جودة على طول', 'Best quality at once', 'يشغّل أفضل نتيجة بدون قائمة', 'Plays the best result, no list'),
 )
-# the Home's modes (skin.dexhub): every chooser of them reads these three
+# the Home's modes (skin.dexhub): every chooser of them reads these
 LAYOUTS_REV = 3         # goes up with new pictures
 LAYOUTS = (
     ('horizon', 'Horizon', 'Horizon', 'خلفية بملء الشاشة وعنوان كبير وصف واحد من البطاقات', 'Full screen artwork, a large title and one row of cards'),
     ('cinema', 'Cinematic', 'Cinematic', 'العمل يملأ الشاشة، والصفوف تطلع لما تنزل', 'The title fills the screen, the rows come up below'),
+    ('abyss', 'Abyss', 'Abyss', 'شعار العمل فوق خلفيته، وتبويبات زجاجية في النص', 'The title\'s logo over its artwork, glass tabs in the middle'),
     ('dexhub_tv', 'Dex Hub', 'Dex Hub', 'شريط أيقونات فوق وصفوف بوسترات، مثل تطبيق التلفزيون', 'An icon bar and poster rows, as in the TV app'),
 )
 OFFERED_LAYOUTS = tuple(row[0] for row in LAYOUTS)

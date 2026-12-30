@@ -1779,3 +1779,7 @@ msgstr "الإعداد السريع"
 msgctxt "#33971"
 msgid "Horizon"
 msgstr "Horizon"
+
+msgctxt "#33972"
+msgid "Abyss"
+msgstr "Abyss"

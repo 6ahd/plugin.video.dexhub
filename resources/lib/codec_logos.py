@@ -17,6 +17,10 @@ them (v5.10.677: laid open, not as a zip: dexworld.cc's repository leaves zips i
 LibreELEC or CoreELEC without the add-on there, or with an older one, install() copies it beside the other add-ons and
 enables it: nothing is downloaded. follow() gives it
 Dex Hub's choices (whether, where, how large) while it is the look in use, and rests it while another is.
+
+30 Dec 2026: the copy is 1.0.4.1, ours: 1.0.4 read ListItem.HdrDetail ten times a second during a Dolby Vision film, and
+Kodi crashed when a dialog was being cleared at that moment (K12, CB1's Quick Switch). renew() puts it over an older one
+that is at work, also over one that came inside the system: Kodi takes the higher version of the two.
 """
 import hashlib
 import json
@@ -30,9 +34,9 @@ import xbmcgui
 
 ADDON_ID = 'service.codec.logos'
 PAGE = 'github.com/frodo19/service.codec.logos/releases'
-RELEASE = '1.0.4'
+RELEASE = '1.0.4.1'         # 1.0.4 with one line of ours changed (its NOTICE.txt says which)
 FILES = 'special://home/addons/plugin.video.dexhub/resources/bundled/service.codec.logos'
-FILES_SHA256 = '69d28d0aa9d4c7f29785d017bb5d1f8cd7defa0d15264cd9385c10b063f3d830'      # tools/codec_unpack.py prints it
+FILES_SHA256 = '13f1a7b1263b081fbc721dc7756624a0a1037ee4f34643d110d1ed09742ece57'      # over every file, as _carried does
 
 
 def installed():
@@ -50,7 +54,7 @@ def enabled():
 
 
 def _numbers(text):
-    return [int(n) for n in re.findall(r'\d+', str(text or ''))[:3]]
+    return [int(n) for n in re.findall(r'\d+', str(text or ''))[:4]]
 
 
 def old():
@@ -247,7 +251,8 @@ def _install():
         if os.path.exists(staged):
             shutil.rmtree(staged, ignore_errors=True)
         shutil.move(os.path.join(work, ADDON_ID), staged)
-        if enabled():                       # an older one at work: rested while its files change
+        was = enabled()
+        if was:                             # an older one at work: rested while its files change
             _rpc('Addons.SetAddonEnabled', {'addonid': ADDON_ID, 'enabled': False})
             xbmc.Monitor().waitForAbort(1)
         if os.path.exists(dest):
@@ -258,11 +263,30 @@ def _install():
     xbmc.executebuiltin('UpdateLocalAddons')
     monitor = xbmc.Monitor()
     for _ in range(30):
-        if installed() or monitor.waitForAbort(1):
+        if not old() or monitor.waitForAbort(1):       # one inside the system is listed all along: the version tells
             break
-    if not installed():
+    if old():
         _log('Kodi did not list it after unpacking')
+        if was:                             # the one that was at work goes on as before
+            _rpc('Addons.SetAddonEnabled', {'addonid': ADDON_ID, 'enabled': True})
         return False
     _rpc('Addons.SetAddonEnabled', {'addonid': ADDON_ID, 'enabled': True})
     _log('release %s installed and enabled' % RELEASE)
     return True
+
+
+def renew():
+    """Kodi has started: an older one at work gives way to the copy in Dex Hub, once, while nothing plays."""
+    if not (_elec() and enabled() and old()):
+        return False
+    monitor = xbmc.Monitor()
+    while xbmc.getCondVisibility('Player.HasMedia') or not xbmc.getCondVisibility('Window.IsVisible(home)'):
+        if monitor.waitForAbort(5):
+            return False
+    return bool(enabled() and old() and install())
+
+
+def renew_later():
+    import threading
+    if _elec() and enabled() and old():
+        threading.Thread(target=renew, name='DexHub-codec-logos', daemon=True).start()

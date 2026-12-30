@@ -449,12 +449,15 @@ def _upload_round():
     done = cloud_profile.upload_now()
     if done == 'source':
         _note(_t('الرفع من التلفزيون المصدر بس', 'Only the source TV uploads'))
+    elif done == 'paused':
+        _note(_t('المزامنة موقفة من هذا الجهاز', 'Sync is off on this device'))
     else:
         _note(_t('انرفع اللي تغيّر هنا ✓', 'What changed here is up ✓') if done else _t('تعذر الرفع', 'Upload failed'))
 
 
 def menu():
     """DexCloud: link, the cloud look, the shared cache, watch parties."""
+    from . import cloud_take
     from .homeui.options import choose
     while True:
         if not linked():
@@ -481,6 +484,9 @@ def menu():
              _t('الحلقات الجديدة وأكواد المشاهدة توصلك على تيليجرام', 'New episodes and party codes on Telegram')),
             ('look', _t('الشكل والترتيب في السحابة: %s', 'Look and order in the cloud: %s') % (_t('شغّال', 'On') if look else _t('موقف', 'Off')),
              _t('ينحفظ في حسابك ويرجع لأي تلفزيون تربطه', 'Kept in your account, back on any TV you link')),
+            ('pause', _t('مزامنة هذا الجهاز: %s', 'Sync of this device: %s') % (_t('موقفة', 'Off') if cloud_take.paused() else _t('شغّالة', 'On')),
+             _t('إذا وقفتها ما يرسل لأجهزتك ولا ياخذ منها', 'Off: it sends nothing to your TVs and takes nothing from them')),
+            ('take', _t('وش ياخذ هذا التلفزيون', 'What this TV takes'), cloud_take.summary()),
             ('push', _t('ارفع شكلي الحين', 'Upload my look now'), ''),
             ('pull', _t('رجّع الشكل من حسابي', 'Bring my look back from my account'), ''),
             ('cache', _t('كاش الصفوف المشترك: %s', 'Shared row cache: %s') % (_t('شغّال', 'On') if cache else _t('موقف', 'Off')),
@@ -509,6 +515,10 @@ def menu():
             telegram_menu(tg)
         elif key == 'look':
             save(opt_look=not look)
+        elif key == 'pause':
+            cloud_take.pause_menu()
+        elif key == 'take':
+            cloud_take.menu()
         elif key == 'push':
             from . import cloud_look
             if _syncing():

@@ -117,8 +117,8 @@ def signature(look):
 
 
 def _usable():
-    from . import hub_client
-    if not (hub_client.linked() and hub_client.option('look')):
+    from . import cloud_take, hub_client
+    if not (hub_client.linked() and hub_client.option('look')) or cloud_take.paused():
         return False
     try:
         # v5.10.415: with the TVs syncing, the look travels with them (item by
@@ -176,7 +176,8 @@ def remote(rev=None):
 
 def apply(cloud):
     """The account's look on this TV. Returns how many things changed."""
-    from . import hub_client
+    from . import cloud_take, hub_client
+    closed = cloud_take.off()
     look = (cloud or {}).get('look') or {}
     if not isinstance(look, dict) or not look.get('v'):
         return 0
@@ -184,7 +185,7 @@ def apply(cloud):
     addon = _addon()
     allowed = set(_ids())
     for sid, value in (look.get('settings') or {}).items():
-        if sid not in allowed or value is None:
+        if sid not in allowed or value is None or cloud_take.group('settings:s:' + sid) in closed:
             continue
         value = str(value)
         try:
@@ -196,6 +197,8 @@ def apply(cloud):
     from . import profile_scope
     for name, data in (look.get('files') or {}).items():
         if name not in FILES or not isinstance(data, dict):
+            continue
+        if cloud_take.group(('home:f:' if name.startswith('homeui/') else 'collections:f:') + name) in closed:
             continue
         path = profile_scope.path(name)
         try:
@@ -221,6 +224,8 @@ def apply(cloud):
     if skin and skin.get('id') and skin.get('id') == _skin_family():
         have = _skin_settings(skin['id'])
         for sid, value in (skin.get('strings') or {}).items():
+            if cloud_take.group('skin:s:' + sid) in closed:
+                continue
             if sid.startswith(SKIN_PREFIXES) and have['strings'].get(sid, '') != (value or ''):
                 if value:
                     xbmc.executebuiltin('Skin.SetString(%s,%s)' % (sid, str(value).replace(',', '\\,')))
@@ -228,6 +233,8 @@ def apply(cloud):
                     xbmc.executebuiltin('Skin.Reset(%s)' % sid)
                 changed += 1
         for sid, value in (skin.get('bools') or {}).items():
+            if cloud_take.group('skin:b:' + sid) in closed:
+                continue
             if sid.startswith(SKIN_PREFIXES) and bool(have['bools'].get(sid, False)) != bool(value):
                 xbmc.executebuiltin(('Skin.SetBool(%s)' if value else 'Skin.Reset(%s)') % sid)
                 changed += 1

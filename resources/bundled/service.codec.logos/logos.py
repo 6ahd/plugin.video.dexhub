@@ -6,6 +6,7 @@
 # (https://github.com/CE-Repo/script.tinyppi, ui/splash_panel.py and ui/splash_logos.py),
 # modified: reimplemented as a standalone add-on (own name and artwork), plain ControlImage
 # panel for every skin, steel-frame look, own settings. Last changed 2026-12-19.
+# Changed for Dex Hub, 2026-12-30 (1.0.4.1): dv_layer no longer reads ListItem.HdrDetail.
 """Codec-logo overlay: video + audio format logos with a Dolby Vision layer badge.
 
 Shown on the fullscreen video window for a few seconds when playback starts and/or while the video OSD
@@ -150,7 +151,9 @@ def dv_layer(out, src, detail='', latched=''):
     layers = _info('Window(Home).Property(hades.dv.layers)').upper()   # Hades core: FEL, FELGAP, MEL, MELSKIP, BL
     if layers:
         return _layer_of(layers) or 'other'
-    for text in (detail, _info('VideoPlayer.HdrDetail'), _info('ListItem.HdrDetail')):
+    # Not ListItem.*: it asks the window in front for its focused control ten times a second, and Kodi crashed when a
+    # dialog was being cleared at that moment (30 Dec 2026). It was the item under the cursor, not the film, anyway.
+    for text in (detail, _info('VideoPlayer.HdrDetail')):
         found = _layer_of(text)
         if found:
             return found

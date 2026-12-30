@@ -305,6 +305,7 @@ def _publish_badge_props():
         from resources.lib import codec_logos, ui_preferences      # v5.10.676: our look on its strip, once
         if ui_preferences.value('format_style') == 'codec' and ui_preferences.value('format_show') != 'off':
             codec_logos.dress()
+        codec_logos.renew_later()
     except Exception as exc:
         xbmc.log('[DexHub] codec logos look: %s' % exc, xbmc.LOGWARNING)
 

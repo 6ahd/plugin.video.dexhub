@@ -702,6 +702,8 @@ class MyWindow(RtlWindow, xbmcgui.WindowXMLDialog):
         self.close_window()
 
     def onClick(self, cid):
+        if cid == 9990:                                 # the parking button: OK pressed while the rows load
+            return
         pos = self.getControl(cid).getSelectedPosition()
         if cid == 453:
             self._pick_chip(pos)

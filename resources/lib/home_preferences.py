@@ -3,7 +3,8 @@
 # first stays the fallback default
 # v5.10.649: Dex Hub TV first, the default of a new install
 # v5.10.676: three only (the user's choice), each with its own Home
-MODES = ('dexhub_tv', 'horizon', 'cinema')
+# v5.10.687: Abyss, the look of CB1's Abyss skin (the user's choice, 30 Dec 2026)
+MODES = ('dexhub_tv', 'horizon', 'cinema', 'abyss')
 # the modes of before: a device left on one of them goes to Cinematic
 OLD_MODES = ('cinematic', 'two_rows', 'spotlight_posters', 'netflix', 'shelf', 'legacy')
 # v5.10.626: Dex Hub TV (the Android app) is a Home mode of its own beside the
@@ -16,6 +17,9 @@ NAV_POSITIONS = ('top', 'side')
 # v5.10.676: a Home of its own in the skin (Includes_DexHorizon.xml), with its
 # own bar at the top; a skin that has no such file shows the full-screen Home
 HORIZON = 'horizon'
+# v5.10.687: to the skin Abyss is the Horizon Home with another look (Includes_DexAbyss.xml, Skin.String(dh.hzlook)):
+# the same rows, buttons and ids, so everything that asks for Horizon serves both
+ABYSS = 'abyss'
 
 
 def publish():
@@ -82,7 +86,9 @@ def publish():
     except Exception:
         pass
     home.setProperty('dhs.home.nav', nav)
-    skin_strings(layout, nav)
+    look = hz_look(addon, layout)
+    home.setProperty('dhs.home.look', look)
+    skin_strings(layout, nav, look)
 
 
 def _keep_scale(scale):
@@ -111,15 +117,23 @@ def effective(addon):
         # the skin draws the look on its full-screen Home; v5.10.627: the
         # app's bar is at the top (the side bar is the other modes')
         layout, nav = TV_BASE, 'top'
-    elif layout == HORIZON:
-        layout, nav = (HORIZON if _has_horizon() else TV_BASE), 'top'
+    elif layout in (HORIZON, ABYSS):
+        # v5.10.687: the sections at the side there too, with a skin that draws them (it held both at the top)
+        layout, nav = (HORIZON if _has_horizon() else TV_BASE), (nav if not _has_horizon() or _has_horizon('Side') else 'top')
     return layout, nav
 
 
-def _has_horizon():
+def hz_look(addon, layout):
+    """Which of the two looks the skin's Horizon Home has; nothing in the other modes."""
+    if layout != HORIZON:
+        return ''
+    return ABYSS if addon.getSetting('homeui_layout_mode') == ABYSS and _has_horizon('Abyss') else HORIZON
+
+
+def _has_horizon(name='Horizon'):
     import xbmcvfs
     try:
-        return bool(xbmcvfs.exists('special://skin/xml/Includes_DexHorizon.xml'))
+        return bool(xbmcvfs.exists('special://skin/xml/Includes_Dex%s.xml' % name))
     except Exception:
         return False
 
@@ -135,15 +149,15 @@ def _has_horizon():
 _MODE_STRINGS = (('dh.homelayout', 0), ('dh.homenav', 1), ('DexHub.HomeLayout', 0), ('DexHub.HomeNav', 1))
 
 
-def skin_strings(layout, nav):
+def skin_strings(layout, nav, look=''):
     """The skin's copy of the mode and nav; True when one changed."""
     import xbmc
     try:
         if xbmc.getSkinDir() != 'skin.dexhub':
             return False
         changed = False
-        for string, which in _MODE_STRINGS:
-            value = (layout, nav)[which]
+        for string, which in _MODE_STRINGS + (('dh.hzlook', 2),):
+            value = (layout, nav, look)[which]
             if value and xbmc.getInfoLabel('Skin.String(%s)' % string) != value:
                 xbmc.executebuiltin('Skin.SetString(%s,%s)' % (string, value), True)
                 changed = True
@@ -187,6 +201,8 @@ def mode_reload_due(home=None):
     if not all(want) or xbmc.getSkinDir() != 'skin.dexhub':
         return False
     tv = 'off' if (xbmc.getInfoLabel('Skin.String(dh.tvlook)') or '').strip().lower() == 'off' else 'on'
+    if want[0] == HORIZON and home.getProperty('dhs.mode.loaded.look') and home.getProperty('dhs.home.look') != home.getProperty('dhs.mode.loaded.look'):
+        return True                 # v5.10.687: Horizon and Abyss are one Home, read from two files
     return tuple(loaded) != want + (tv,)
 
 
