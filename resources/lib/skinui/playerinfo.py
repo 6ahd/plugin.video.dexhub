@@ -1208,6 +1208,7 @@ CB1_WORDS = {"INPUT": "المصدر", "PROCESSING": "المعالجة", "TO YOUR
              "Omniphony has this film. Choose Kodi for it in the Omniphony tab, then the headphones.": "الفيلم الحين على Omniphony. اختر له Kodi من تبويب Omniphony، وبعدها السماعة.",
              "Omniphony and the headphones are both on. Choose Kodi for this film, so that only the headphones work?":
                  "Omniphony والسماعة شغالين مع بعض. تختار Kodi لهذا الفيلم عشان تشتغل السماعة لحالها؟",
+             "Output of this video": "إخراج هذا الفيديو", "Video analyser": "محلل الفيديو",
              "System settings": "إعدادات النظام", "What goes to the TV": "اللي يطلع للتلفزيون", "Brightness and colour": "السطوع والألوان",
              "Sharpness and scaling": "الحدة والتكبير", "Smooth gradients": "نعومة التدرجات", "Sound engine for new films": "محرك الصوت للأفلام الجديدة", "Your speakers": "سماعاتك", "Change it for this film": "غيّره لهذا الفيلم", "Saved": "انحفظ", "Not saved": "ما انحفظ", "the picture as it is": "الصورة كما هي"}
 
@@ -1223,6 +1224,8 @@ CB1_BUTTONS = (("Processing mode", "Action(PlaybackModeMenu)"),            # CB1
                ("CB1 settings", ""),                                        # cb1_settings(), over this page; system_settings() elsewhere
                ("Full analysis", "Action(PlayerProcessInfo)"),             # CB1's own panel and analyzer
                ("Spatial audio", ""))                                       # drawn after Audio (tools/ppi_cb1_xml.py ORDER)
+# LibreELEC Hades answers the first and the sixth in its own way: what goes out for this video, and its analyser
+HADES_DO = {1: "PlayerControl(HadesDVOutput)", 6: "PlayerControl(HadesScopes)"}
 # CB1's own settings (Kodi > Settings > Player > CB1 Playback) that the menu changes; the others stay in Kodi's settings
 CB1_SETTINGS = ("dvbridge.hdr10source", "dvbridge.hdr10plussource", "dvbridge.hlgsource", "dvbridge.sdrsource",
                 "dvbridge.hybridsource", "dvbridge.startupmode", "dvbridge.disablel2", "dvbridge.cmv40", "dvbridge.felupscaling")
@@ -1320,6 +1323,12 @@ def _has_omniphony():
     if "omni" not in _STATE:
         _STATE["omni"] = _rpc("Settings.GetSettingValue", {"setting": "audiooutput.omniphony"}) is not None
     return _STATE["omni"]
+
+
+def _on_hades():
+    if "hades" not in _STATE:
+        _STATE["hades"] = not _on_cb1() and _rpc("Settings.GetSettingValue", {"setting": "videoplayer.hadesscopes"}) is not None
+    return _STATE["hades"]
 
 
 def _has_phones():
@@ -1424,6 +1433,10 @@ def cb1_tab(v):
     for n, (word, _do) in enumerate(CB1_BUTTONS, 1):
         # the processing menu, CB1's settings and its own panel are only on CB1
         here = on_cb1 or 2 <= n <= 4
+        if n in HADES_DO and not on_cb1 and _on_hades():
+            # the choice is there for a picture Hades can send in more than one way
+            here = n != 1 or bool(info("Player.Process(videodvoutputchoice)"))
+            word = "Output of this video" if n == 1 else "Video analyser"
         if n == SPATIAL:
             here = _has_omniphony() or _has_phones()
         elif n == SYSTEM and not on_cb1:
@@ -1753,6 +1766,8 @@ class Info(xbmcgui.WindowXMLDialog):
             return
         if 4101 <= control_id < 4101 + len(CB1_BUTTONS):
             _word, do = CB1_BUTTONS[control_id - 4101]
+            if not _on_cb1() and _on_hades():
+                do = HADES_DO.get(control_id - 4100, do)
             if control_id == 4100 + SPATIAL:
                 do = spatial_settings()
                 _STATE["sett"] = 0.0             # the page reads the speakers again
