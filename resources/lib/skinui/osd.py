@@ -79,6 +79,8 @@ def streams(params, handle):
                 entries.append(_style_row())
             if toggle:
                 entries.append(toggle)
+        elif xbmc.getInfoLabel('Skin.String(DexHub.OsdDesign)') != 'classic':
+            entries.append(_sound_row())        # v5.10.692: as the app's list, first
         for stream in rows:
             index = stream.get('index', 0)
             li = xbmcgui.ListItem(label=stream.get('language') or 'UND', label2=stream.get('name') or '',
@@ -95,6 +97,9 @@ def streams(params, handle):
             path = C.url('skin_osd_stream', method='set_player_%s' % ('audiostream' if kind == 'audio' else 'subtitle'),
                          index=str(index))
             entries.append((path, li, False))
+        # v5.10.692: the list opens on the track in use (skin: DhQuickAt_audio, DhQuickAt_subtitles)
+        at = next((n for n, (_p, row, _f) in enumerate(entries) if row.getProperty('iscurrent')), 0)
+        xbmcgui.Window(10000).setProperty('dhs.quick.at.%s' % ('audio' if kind == 'audio' else 'subtitles'), str(at))
     _end(handle, entries)
 
 
@@ -186,7 +191,12 @@ def sync_options(params, handle):
                    for opt, label, note in syncpanel.options(state)]
     except Exception as exc:
         xbmc.log('[DexHub] sync list: %s' % exc, xbmc.LOGWARNING)
-    entries = first + [
+    # v5.10.692: the delay on its own row: Left and Right change it (skin window 1156), OK takes it back to 0
+    delay = [_row(C.url('subtitle_sync_option', option='delay'), _t('تأخير الترجمة', 'Subtitle delay'),
+                  '' if xbmc.getInfoLabel('Skin.String(DexHub.OsdDesign)') == 'classic' else
+                  _t('يمين ويسار يغيّره، وموافق يرجعه للصفر', 'Left and Right change it, OK takes it back to 0'),
+                  'dexhub/osd/legacy/clock.png', 'delay')]
+    entries = delay + first + [
         _row(C.url('subtitle_sync_option', option='best'), _t('أفضل ترجمة متزامنة', 'Best synced subtitle'),
              _t('تزامن الشغالة، ولو ما انضبطت تجرب غيرها وتحط الأحسن',
                 'Syncs the one on screen; if it will not match, tries others and puts on the best'), icon, 'best'),
@@ -199,6 +209,21 @@ def sync_options(params, handle):
     ]
     entries[-1:-1] = fitting                    # before the upload row
     _end(handle, entries)
+
+
+def delay_to_zero():
+    """v5.10.692: OK on the delay's row. Kodi has no call that sets it, so its own steps go back to 0."""
+    import re
+    home = xbmcgui.Window(10000)
+    home.setProperty('dh.sub.quiet', '1')       # DialogSlider draws nothing
+    for _ in range(4):
+        found = re.search(r'-?\d+(?:[.,]\d+)?', xbmc.getInfoLabel('Player.SubtitleDelay') or '')
+        steps = int(round(float(found.group(0).replace(',', '.')) * 10)) if found else 0
+        if not steps:
+            return
+        for _n in range(min(abs(steps), 600)):
+            xbmc.executebuiltin('Action(SubtitleDelay%s)' % ('Minus' if steps > 0 else 'Plus'))
+        xbmc.sleep(250)
 
 
 # ------------------------------------------------------------ subtitle filter
@@ -278,6 +303,17 @@ def _style_row():
     return ('substyle://open', li, False)
 
 
+SOUND_INDEX = -9   # v5.10.692: the audio list's row that opens the sound page
+
+
+def _sound_row():
+    li = xbmcgui.ListItem(label=_t('إعدادات الصوت', 'Audio settings'),
+                          label2=_t('التأخير والتضخيم والتمرير', 'Delay, boost and passthrough'), offscreen=True)
+    li.setProperties({'index': str(SOUND_INDEX), 'isfolder': 'false', 'language': '', 'name': '',
+                      'dh_icon': 'dexhub/osd/legacy/sliders-horizontal.png'})
+    return ('sound://open', li, False)
+
+
 def _toggle_filter():
     from .. import ui_preferences
     mode = _filter_mode()
@@ -293,6 +329,9 @@ def set_stream(params):
     if index == STYLE_INDEX:
         from . import subwindow
         return subwindow.open_window({'section': 'look'})
+    if index == SOUND_INDEX:
+        from . import subwindow
+        return subwindow.open_window({'kind': 'audio', 'section': 'look'})
     if index == FILTER_INDEX:
         _toggle_filter()
         xbmc.executebuiltin('SetProperty(UID,%s)' % time.time())

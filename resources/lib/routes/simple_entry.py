@@ -2347,6 +2347,10 @@ def dispatch():
         return transflow.pick_service()
     if action == 'subtitle_sync_option':
         # v5.10.609: the Sync subtitle button's list (skin 3.28.238, window 1156)
+        if str(params.get('option') or '') == 'delay':
+            from resources.lib.skinui import osd
+            osd.delay_to_zero()
+            return True
         xbmc.executebuiltin('Dialog.Close(1156,true)')
         if str(params.get('option') or '') == 'info':
             # v5.10.669: the list's first row, in full
