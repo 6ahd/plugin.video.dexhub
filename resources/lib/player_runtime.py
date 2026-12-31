@@ -6250,6 +6250,11 @@ def _show_stream_window(entries, meta, session_key=''):
             except Exception:
                 pass
     try:
+        from .loading_art import give_up               # v5.10.689: the source is gone from the store
+        give_up()
+    except Exception:
+        pass
+    try:
         xbmcplugin.endOfDirectory(HANDLE, succeeded=True, updateListing=False, cacheToDisc=False)
     except Exception:
         pass

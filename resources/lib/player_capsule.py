@@ -232,7 +232,7 @@ def card(ctx, text, rating='', guide=None, place='top_left'):
 # v5.10.657: at the start Dex Hub's capsule (its mark drawn in a glass circle, which opens on
 # the picture and the sound, then on the age rating and what earned it, and closes); the card
 # above stays for OK. The skin (tools/start_capsule.py) draws it from dhs.cap.s.* and the
-# phase in dhs.cap.phase (mark, q, r); widths and the second column's place come in steps.
+# phase in dhs.cap.phase (ident, q, r, end); widths and the second column's place come in steps.
 _HDR_NAME = {'dolbyvision': 'Dolby Vision', 'hdr10plus': 'HDR10+', 'hdr10': 'HDR10', 'hlg': 'HLG'}
 _CODEC = {'hevc': 'HEVC', 'h265': 'HEVC', 'h264': 'H.264', 'avc1': 'H.264', 'av1': 'AV1', 'vp9': 'VP9',
           'mpeg2video': 'MPEG-2', 'vc1': 'VC-1', 'wvc1': 'VC-1'}
@@ -624,7 +624,7 @@ def _show(token):
             value('player_capsule_when') or 'start'))
         if value('player_capsule_when') == 'ok':
             return
-        win.setProperty(PREFIX + 'phase', 'mark')
+        win.setProperty(PREFIX + 'phase', 'ident')
         win.setProperty(PREFIX + 'on', '1')         # last: the skin shows it whole
         shown = True
         try:
@@ -658,13 +658,13 @@ def _show(token):
 
 
 def _animate(token, win, player, monitor, seconds):
-    """v5.10.657: the start capsule's phases: the mark drawn (about a second), the picture and
+    """v5.10.657: the start's phases (v5.10.689: Dex Hub's ident, tools/ident.py): the mark drawn and the name, the picture and
     the sound, the age rating and what earned it (when known), back to the mark, gone. Only the
     time the film is on the screen counts (the player's menu or a pause holds it)."""
     hold_q = max(2.2, min(seconds, 30.0) * 0.4)
     hold_r = max(2.6, min(seconds, 30.0) * 0.45)
     # the rating comes from IMDb's Parents Guide while the mark draws: asked when its turn comes
-    steps = [('mark', 1.0), ('q', hold_q + 0.35), ('r', hold_r + 0.35), ('mark', 0.5)]
+    steps = [('ident', 2.6), ('q', hold_q + 0.35), ('r', hold_r + 0.35), ('end', 0.6)]
     deadline = time.monotonic() + 90.0
     try:
         for phase, length in steps:

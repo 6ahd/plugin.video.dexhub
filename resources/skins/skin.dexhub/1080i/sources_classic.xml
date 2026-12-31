@@ -376,7 +376,7 @@
             <control type="list" id="2000">
                 <left>440</left><top>452</top><width>1440</width><height>610</height>
                 <onup>2300</onup><ondown>2000</ondown><onleft>2000</onleft><onright>2000</onright>
-                <scrolltime tween="cubic" easing="out">55</scrolltime>
+                <scrolltime tween="sine" easing="out">55</scrolltime>
                 <orientation>Vertical</orientation>
                 <itemlayout height="236" width="1440" condition="String.IsEqual(Window(Home).Property(dhs.pref.sources_row_style),full)">
                     <!-- v5.10.301: Nuvio's rows: the add-on's own lines, all of them -->

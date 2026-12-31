@@ -4577,7 +4577,7 @@
 						<width>1432</width>
 						<height>582</height>
 						<orientation>vertical</orientation>
-						<scrolltime tween="cubic" easing="out">320</scrolltime>
+						<scrolltime tween="sine" easing="out">320</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onright>320</onright>
 						<onleft>noop</onleft>
@@ -4852,7 +4852,7 @@
 					<onleft condition="!String.IsEmpty(Window.Property(g.vod))">450</onleft>
 					<onup condition="!String.IsEmpty(Window.Property(g.tabs)) + String.IsEmpty(Window.Property(g.vod))">331</onup><onup condition="!String.IsEmpty(Window.Property(g.tabs)) + String.IsEqual(Window.Property(g.vod),movie)">332</onup><onup condition="!String.IsEmpty(Window.Property(g.tabs)) + String.IsEqual(Window.Property(g.vod),series)">333</onup><onup condition="String.IsEmpty(Window.Property(g.tabs))">310</onup><animation effect="slide" end="-0,-64" time="0" condition="String.IsEmpty(Window.Property(g.tabs))">Conditional</animation>
 					<ondown>320</ondown>
-					<scrolltime tween="cubic" easing="out">200</scrolltime>
+					<scrolltime tween="sine" easing="out">200</scrolltime>
 					<itemlayout width="368" height="62">
 						<control type="image">
 							<left>354</left>
@@ -5255,7 +5255,7 @@
 				<onright>300</onright>
 				<onup>300</onup>
 				<ondown>300</ondown>
-				<scrolltime tween="cubic" easing="out">200</scrolltime>
+				<scrolltime tween="sine" easing="out">200</scrolltime>
 				<itemlayout width="104" height="84">
 					<control type="image">
 						<left>98</left>

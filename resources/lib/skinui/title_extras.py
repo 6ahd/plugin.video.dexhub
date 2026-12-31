@@ -71,7 +71,7 @@ def extract(data, series):
                 continue
             seen.add(key)
             studios.append({'id': str(row['id']), 'name': name, 'kind': kind,
-                            'logo': _img(row.get('logo_path'), 'w300')})
+                            'logo': _img(row.get('logo_path'), 'w500')})
     # the ones with a logo first (a name alone reads as a gap in the row)
     studios.sort(key=lambda s: 0 if s['logo'] else 1)
     return {'collection': collection, 'studios': studios[:10]}

@@ -49,7 +49,7 @@ def cancel(owner):
         return
     home = _home()
     home.clearProperty(PREFIX + 'owner')
-    for key in ('phase', 'fanart', 'logo', 'title', 'state'):
+    for key in ('phase', 'fanart', 'logo', 'title', 'sub', 'line', 'from', 'aside', 'state'):
         home.clearProperty(PREFIX + key)
 
 
@@ -72,6 +72,7 @@ def next_episode(fanart, logo, title):
     if not home.getProperty(PREFIX + 'service'):
         return ''
     cancel(_state().get('owner'))
+    page_art()
     owner = uuid.uuid4().hex
     state = {'owner': owner, 'source': '', 'previous': _playing_source(xbmc.Player()),
              'created': time.monotonic(), 'scope': profile_scope.key(), 'engaged': False, 'next': True}
@@ -90,6 +91,87 @@ def next_episode(fanart, logo, title):
     return owner
 
 
+_UNDER = [0]
+
+
+def page_art():
+    """v5.10.689: the open title page's own picture (nothing when none is open), under the search, the sources
+    and the waiting page: a server may refuse the picture they were given, and they were left with none."""
+    home = _home()
+    art = home.getProperty('dhs.tp.fanart') if xbmc.getCondVisibility('Window.IsVisible(movieinformation)') else ''
+    if home.getProperty('dhs.page.art') != art:
+        home.setProperty('dhs.page.art', art)
+
+
+def note_page():
+    """v5.10.689: the page a source search runs over (its window's id), before the search opens."""
+    try:
+        page_art()
+        _UNDER[0] = int(xbmcgui.getCurrentWindowDialogId())
+    except Exception:
+        _UNDER[0] = 0
+
+
+def chosen(fanart, logo, title, sub='', line='', glide=True):
+    """v5.10.689: a source was picked: the waiting page comes over the sources page at once, the logo
+    going from its place there to the middle; the title page no longer shows between the two while the
+    link is made (glide: only Prism has the logo where the skin's window starts it). prepare() keeps it for that source; give_up() ends it when nothing is to play."""
+    from . import ui_preferences, profile_scope
+    if (not fanart or not ui_preferences.enabled('player_loading_art') or
+            xbmc.getSkinDir() not in ('skin.dexhub', 'skin.dexhub.tvos') or xbmc.Player().isPlaying()):
+        return ''
+    home = _home()
+    if not home.getProperty(PREFIX + 'service'):
+        return ''
+    cancel(_state().get('owner'))
+    owner = uuid.uuid4().hex
+    state = {'owner': owner, 'source': '', 'previous': '', 'created': time.monotonic(),
+             'scope': profile_scope.key(), 'engaged': False, 'next': True, 'chosen': True}
+    for key, value in (('fanart', fanart), ('logo', logo), ('title', title), ('sub', sub), ('line', line), ('from', 'sources' if glide else '')):
+        home.setProperty(PREFIX + key, str(value or ''))
+    home.setProperty(PREFIX + 'state', json.dumps(state))
+    home.setProperty(PREFIX + 'phase', 'loading')
+    home.setProperty(PREFIX + 'owner', owner)
+    try:
+        import threading
+        threading.Thread(target=_step_aside, args=(owner, int(xbmcgui.getCurrentWindowDialogId())),
+                         name='DexHubLoadingAside', daemon=True).start()
+    except Exception:
+        pass
+    xbmc.log('[DexHub] loading art: shown for the chosen source', xbmc.LOGINFO)
+    return owner
+
+
+def _step_aside(owner, page):
+    """While the link is made, a question or a progress window of ours is not to be hidden under it."""
+    known = (page, _UNDER[0], 0, 9999, 10138, 10160)       # nothing, and Kodi's own two spinners
+    monitor, home = xbmc.Monitor(), _home()
+    while not monitor.waitForAbort(0.1):
+        state = _state()
+        if state.get('owner') != owner:
+            return
+        if state.get('source'):
+            home.clearProperty(PREFIX + 'aside')
+            return
+        want = '' if int(xbmcgui.getCurrentWindowDialogId()) in known else '1'
+        if home.getProperty(PREFIX + 'aside') != want:
+            home.setProperty(PREFIX + 'aside', want)
+
+
+def give_up():
+    """The chosen source came to nothing before it had a link."""
+    state = _state()
+    if state.get('chosen') and not state.get('source'):
+        cancel(state.get('owner'))
+
+
+def _episode(ctx):
+    try:
+        return 'S%d E%d' % (int(ctx.get('season')), int(ctx.get('episode')))
+    except (TypeError, ValueError):
+        return ''
+
+
 def prepare(ctx, art, stream_url, switching=False):
     from . import ui_preferences, profile_scope
     import xbmcvfs
@@ -100,7 +182,7 @@ def prepare(ctx, art, stream_url, switching=False):
         current['source'] = _identity(stream_url)
         current['created'] = time.monotonic()
         _home().setProperty(PREFIX + 'state', json.dumps(current))
-        xbmc.log('[DexHub] loading art: kept for the next episode', xbmc.LOGINFO)
+        xbmc.log('[DexHub] loading art: kept for %s' % ('the chosen source' if current.get('chosen') else 'the next episode'), xbmc.LOGINFO)
         return current['owner']
     # A replacement stream belongs to the open player. Never cover the video
     # with the initial-start artwork, even if Kodi has already stopped the
@@ -130,6 +212,7 @@ def prepare(ctx, art, stream_url, switching=False):
     # No new metadata/network request on the playback handoff.
     if not fanart:
         return _skip('the title has no backdrop')
+    page_art()
     owner = uuid.uuid4().hex
     state = {'owner':owner, 'source':_identity(stream_url),
              'previous':_playing_source(xbmc.Player()), 'created':time.monotonic(),
@@ -137,6 +220,7 @@ def prepare(ctx, art, stream_url, switching=False):
     home.setProperty(PREFIX + 'fanart', fanart)
     home.setProperty(PREFIX + 'logo', logo)
     home.setProperty(PREFIX + 'title', str(ctx.get('show_title') or ctx.get('title') or ''))
+    home.setProperty(PREFIX + 'sub', _episode(ctx))
     home.setProperty(PREFIX + 'state', json.dumps(state))
     home.setProperty(PREFIX + 'phase', 'loading')
     home.setProperty(PREFIX + 'owner', owner)  # publish last; no empty-image flash

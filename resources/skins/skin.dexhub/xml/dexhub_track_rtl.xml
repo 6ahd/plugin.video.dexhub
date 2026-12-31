@@ -222,7 +222,7 @@
 				<ondown>noop</ondown>
 				<onright>noop</onright>
 				<onleft>noop</onleft>
-				<scrolltime tween="cubic" easing="out">200</scrolltime>
+				<scrolltime tween="sine" easing="out">200</scrolltime>
 				<itemlayout width="600" height="60">
 					<control type="image">
 						<left>556</left><top>16</top><width>28</width><height>28</height>

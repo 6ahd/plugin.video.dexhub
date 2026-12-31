@@ -176,7 +176,7 @@ def remote(rev=None):
 
 def apply(cloud):
     """The account's look on this TV. Returns how many things changed."""
-    from . import cloud_take, hub_client
+    from . import cloud_take, home_preferences, hub_client
     closed = cloud_take.off()
     look = (cloud or {}).get('look') or {}
     if not isinstance(look, dict) or not look.get('v'):
@@ -187,7 +187,7 @@ def apply(cloud):
     for sid, value in (look.get('settings') or {}).items():
         if sid not in allowed or value is None or cloud_take.group('settings:s:' + sid) in closed:
             continue
-        value = str(value)
+        value = home_preferences.offered(sid, str(value))
         try:
             if addon.getSetting(sid) != value:
                 addon.setSetting(sid, value)

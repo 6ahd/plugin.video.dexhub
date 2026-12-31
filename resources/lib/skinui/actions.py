@@ -1674,18 +1674,13 @@ def _title_look_list(params, handle):
     from ..homeui import control as CT
     looks = (('poster', _tr('كلاسيكي مع البوستر'), _tr('البوستر على اليسار والمعلومات بجانبه')),
              ('plain', _tr('كلاسيكي بدون بوستر'), _tr('المعلومات تبدأ من يسار الصفحة')),
-             ('cinematic', _tr('سينمائي'), _tr('صورة العمل تملأ الصفحة، بدون بوستر')))
+             ('cinematic', _tr('سينمائي'), _tr('صورة العمل تملأ الصفحة، بدون بوستر')),
+             ('abyss', 'Abyss', _tr('بوستر كبير والأقسام تحت بعض')))
     sections = (('page', _tr('الأقسام كلها في صفحة وحدة'), _tr('الممثلون والمراجعات والمشابه تحت بعض، تنزل لها')),
                 ('tabs', _tr('الأقسام تبويبات'), _tr('قسم واحد يظهر تحت الأزرار، وكل قسم يتحمّل لما تفتحه')))
     last = -1
     while True:
-        cinematic = (xbmc.getInfoLabel('Skin.String(dh.titlelayout)') or '').strip().lower() == 'cinematic'
-        try:
-            poster = (CT._addon().getSetting('homeui_title_poster') or 'true').lower() != 'false'
-        except Exception:
-            poster = True
-        tabs = CT._skin_on('title_tabs')
-        look = 'cinematic' if cinematic else ('poster' if poster else 'plain')
+        look, tabs = current_title_look(), CT._skin_on('title_tabs')
         part = 'tabs' if tabs else 'page'
         rows = []
         for group, current, choices in ((_tr('الشكل'), look, looks), (_tr('أقسام الصفحة'), part, sections)):
@@ -1700,11 +1695,9 @@ def _title_look_list(params, handle):
         last = pick
         key = rows[pick][0]
         try:
-            if key in ('poster', 'plain', 'cinematic'):
-                if key != 'cinematic' and poster != (key == 'poster'):
-                    CT.apply_entry('title_poster', key == 'poster')
-                if cinematic != (key == 'cinematic'):
-                    CT.set_skin_string('dh.titlelayout', 'cinematic' if key == 'cinematic' else '')
+            if key in LOOK_ORDER:
+                from ..title_look import apply as apply_look
+                apply_look(key)
             elif tabs != (key == 'tabs'):
                 CT.set_skin_string('dh.titletabs', 'on' if key == 'tabs' else '')
         except Exception as exc:
@@ -1713,14 +1706,15 @@ def _title_look_list(params, handle):
 
 
 # v5.10.652: Dex Hub TV's (Android) look button: a press moves on to the next look
-LOOK_ORDER = ('cinematic', 'poster', 'plain')
-LOOK_NAMES = {'cinematic': 'سينمائي', 'poster': 'كلاسيكي مع البوستر', 'plain': 'كلاسيكي بدون بوستر'}
+LOOK_ORDER = ('cinematic', 'poster', 'plain', 'abyss')
+LOOK_NAMES = {'abyss': 'Abyss', 'cinematic': 'سينمائي', 'poster': 'كلاسيكي مع البوستر', 'plain': 'كلاسيكي بدون بوستر'}
 
 
 def current_title_look():
     from ..homeui import control as CT
-    if (xbmc.getInfoLabel('Skin.String(dh.titlelayout)') or '').strip().lower() == 'cinematic':
-        return 'cinematic'
+    layout = (xbmc.getInfoLabel('Skin.String(dh.titlelayout)') or '').strip().lower()
+    if layout in ('cinematic', 'abyss'):
+        return layout
     try:
         poster = (CT._addon().getSetting('homeui_title_poster') or 'true').lower() != 'false'
     except Exception:
@@ -1735,16 +1729,41 @@ def publish_title_look(look=None):
 
 def title_look_next(params, handle):
     """The title page's look button: the next look at once, no list (DHTPTV1)."""
-    from ..homeui import control as CT
+    from ..title_look import apply as apply_look
     look = current_title_look()
     nxt = LOOK_ORDER[(LOOK_ORDER.index(look) + 1) % len(LOOK_ORDER)]
     try:
-        if nxt != 'cinematic':
-            CT.apply_entry('title_poster', nxt == 'poster')
-        CT.set_skin_string('dh.titlelayout', 'cinematic' if nxt == 'cinematic' else '')
+        apply_look(nxt)
     except Exception as exc:
         C.log('title look: %s' % exc)
     publish_title_look(nxt)
+    if 'abyss' in (look, nxt):
+        title_reopen(params, handle)
+
+
+def title_reopen(params, handle):
+    """The open title's page again, in the look just chosen: Abyss is a page of its own, which Kodi
+    reads as the window opens (skin tools/abyss_title.py)."""
+    query = C.prop('dhs.tp.q')
+    if query and xbmc.getCondVisibility('Window.IsVisible(movieinformation)'):
+        xbmc.sleep(120)         # the choice is in the skin
+        # beside it: open_title goes on reading the title after its page is up
+        import threading
+        back = threading.Thread(target=_on_look_button)
+        back.start()
+        open_title(dict(parse_qsl(query)), handle)
+        back.join()
+
+
+def _on_look_button():
+    """The page comes up on Play: back on the look button, or a second press there would play the title."""
+    for _n in range(150):
+        if xbmc.getCondVisibility('Window.IsActive(movieinformation) + Control.HasFocus(8101)'):
+            xbmc.executebuiltin('SetFocus(8109)')
+            xbmc.sleep(60)
+            if xbmc.getCondVisibility('Control.HasFocus(8109)'):
+                return
+        xbmc.sleep(30)
 
 
 def title_look_save(params, handle):
@@ -1776,6 +1795,7 @@ ROUTES = {
     'skin_title_look': title_look,
     'skin_title_look_next': title_look_next,
     'skin_title_look_save': title_look_save,
+    'skin_title_reopen': title_reopen,
     'skin_row_shape': row_shape,
     'skin_row_follow': row_follow,
     'skin_publish': publish,

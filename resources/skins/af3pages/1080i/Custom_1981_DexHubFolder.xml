@@ -680,7 +680,7 @@
 						<orientation>horizontal</orientation>
 						<focusposition>0</focusposition>
 						<movement>3</movement>
-						<scrolltime tween="cubic" easing="out">260</scrolltime>
+						<scrolltime tween="sine" easing="out">260</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onup condition="$EXP[dhs_playing]">9500</onup>
 						<onup>noop</onup>
@@ -1614,7 +1614,7 @@
 						<orientation>horizontal</orientation>
 						<focusposition>0</focusposition>
 						<movement>3</movement>
-						<scrolltime tween="cubic" easing="out">260</scrolltime>
+						<scrolltime tween="sine" easing="out">260</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onup>7001</onup>
 						<ondown condition="![Container(7003).IsUpdating + Integer.IsEqual(Container(7003).NumItems,0)]">7003</ondown>
@@ -2550,7 +2550,7 @@
 						<orientation>horizontal</orientation>
 						<focusposition>0</focusposition>
 						<movement>3</movement>
-						<scrolltime tween="cubic" easing="out">260</scrolltime>
+						<scrolltime tween="sine" easing="out">260</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onup>7002</onup>
 						<ondown condition="![Container(7004).IsUpdating + Integer.IsEqual(Container(7004).NumItems,0)]">7004</ondown>
@@ -3488,7 +3488,7 @@
 						<orientation>horizontal</orientation>
 						<focusposition>0</focusposition>
 						<movement>3</movement>
-						<scrolltime tween="cubic" easing="out">260</scrolltime>
+						<scrolltime tween="sine" easing="out">260</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onup>7003</onup>
 						<ondown condition="![Container(7005).IsUpdating + Integer.IsEqual(Container(7005).NumItems,0)]">7005</ondown>
@@ -4428,7 +4428,7 @@
 						<orientation>horizontal</orientation>
 						<focusposition>0</focusposition>
 						<movement>3</movement>
-						<scrolltime tween="cubic" easing="out">260</scrolltime>
+						<scrolltime tween="sine" easing="out">260</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onup>7004</onup>
 						<ondown condition="![Container(7006).IsUpdating + Integer.IsEqual(Container(7006).NumItems,0)]">7006</ondown>
@@ -5370,7 +5370,7 @@
 						<orientation>horizontal</orientation>
 						<focusposition>0</focusposition>
 						<movement>3</movement>
-						<scrolltime tween="cubic" easing="out">260</scrolltime>
+						<scrolltime tween="sine" easing="out">260</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onup>7005</onup>
 						<ondown condition="![Container(7007).IsUpdating + Integer.IsEqual(Container(7007).NumItems,0)]">7007</ondown>
@@ -6314,7 +6314,7 @@
 						<orientation>horizontal</orientation>
 						<focusposition>0</focusposition>
 						<movement>3</movement>
-						<scrolltime tween="cubic" easing="out">260</scrolltime>
+						<scrolltime tween="sine" easing="out">260</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onup>7006</onup>
 						<ondown condition="![Container(7008).IsUpdating + Integer.IsEqual(Container(7008).NumItems,0)]">7008</ondown>
@@ -7260,7 +7260,7 @@
 						<orientation>horizontal</orientation>
 						<focusposition>0</focusposition>
 						<movement>3</movement>
-						<scrolltime tween="cubic" easing="out">260</scrolltime>
+						<scrolltime tween="sine" easing="out">260</scrolltime>
 						<preloaditems>2</preloaditems>
 						<onup>7007</onup>
 						<ondown>noop</ondown>

@@ -2144,6 +2144,11 @@ class SourcesWindow(RtlWindow, xbmcgui.WindowXMLDialog):
         # to empty, so we explicitly clear any leftover from a previous
         # session of the results window — this is the fix for the
         # "previous item's poster appears briefly" issue.
+        try:
+            from .loading_art import page_art
+            page_art()
+        except Exception:
+            pass
         self._set_results_backdrop(_fanart)
         self._flix_backdrop(_fanart)
         self.setProperty('dexhub.results.clearlogo', _clearlogo or '')
@@ -2187,12 +2192,12 @@ class SourcesWindow(RtlWindow, xbmcgui.WindowXMLDialog):
             log.silent('RESULTS_WIN', _silent_exc)
         self._build_filters()
         self._apply_filter(self.active_filter)
+        self.setProperty('loading_more', 'true' if self.session_key else 'false')
+        self._update_loading_state()
         if getattr(self, '_prism', False):
             self._finish_loading_window()
         self._update_play_mode_label()
         self._update_subtitle_status(force=True)
-        self.setProperty('loading_more', 'true' if self.session_key else 'false')
-        self._update_loading_state()
         self._start_session_poll()
         # v5.4.18: if the selected item is missing studio/clearlogo, enrich ONE
         # item asynchronously from TMDb Direct. This never blocks opening or
@@ -3603,6 +3608,7 @@ class SourcesWindow(RtlWindow, xbmcgui.WindowXMLDialog):
             _hq = _halo_quality(row, all_bits_up)
             li.setProperty('halo_q', {'4k': '4K', '1080': '1080p', '720': '720p', 'sd': 'SD'}.get(_hq, '–'))
             li.setProperty('halo_qk', _hq)
+            li.setProperty('halo_tint', {'4k': '26F2C26B', '1080': '268AB4FF', '720': '265FD4C4'}.get(_hq, '1AFFFFFF'))      # Prism's plate
             # v5.10.447: why TRaSH ranks it where it is
             try:
                 from .trash_guides import reason as _trash_reason
@@ -3894,6 +3900,9 @@ class SourcesWindow(RtlWindow, xbmcgui.WindowXMLDialog):
         self._decorate(visible_all, items, 0)
         try:
             control = control or self.getControl(2000)
+            if _filter_changed and getattr(self, '_prism', False):
+                # v5.10.689: another tab or filter: its sources rise in (tools/sources_look.py)
+                self.setProperty('src_turn', 'b' if self.getProperty('src_turn') == 'a' else 'a')
             control.reset()
             control.addItems(items)
             self._rendered_count = len(items)
@@ -4097,8 +4106,21 @@ class SourcesWindow(RtlWindow, xbmcgui.WindowXMLDialog):
         self.selected = stream_key
         self.play_with_subtitles = (chosen_mode == MODE_PLAY_SUBS)
         self._closing = True
+        self._to_waiting(item)
         self._shutdown()
         self.close()
+
+    def _to_waiting(self, item):
+        """v5.10.689: the waiting page comes over this one, the logo going to the middle (loading_art.chosen)."""
+        try:
+            from .loading_art import chosen
+            facts = [item.getProperty(key) for key in ('halo_q', 'prism_dr', 'nv_gb', 'nv_addon')]
+            chosen(self.getProperty('dexhub.results.fanart'), self.getProperty('dexhub.results.clearlogo'),
+                   self.getProperty('nv_title') or self.getProperty('title'),
+                   '   ·   '.join(x for x in (self.getProperty('nv_l1'), self.getProperty('nv_l2')) if x),
+                   '   ·   '.join(x for x in facts if x and x != '–'), glide=bool(getattr(self, '_prism', False)))
+        except Exception as _silent_exc:
+            log.silent('RESULTS_WIN', _silent_exc)
 
     def _line_ok(self, stream_key):
         """v5.10.612: a copy heavier than the line asks first (once for each copy): it would likely

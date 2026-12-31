@@ -4,7 +4,8 @@
 # v5.10.649: Dex Hub TV first, the default of a new install
 # v5.10.676: three only (the user's choice), each with its own Home
 # v5.10.687: Abyss, the look of CB1's Abyss skin (the user's choice, 30 Dec 2026)
-MODES = ('dexhub_tv', 'horizon', 'cinema', 'abyss')
+# v5.10.689: Horizon goes (the user, 31 Dec 2026); a device left on it goes to Abyss, its twin
+MODES = ('dexhub_tv', 'cinema', 'abyss')
 # the modes of before: a device left on one of them goes to Cinematic
 OLD_MODES = ('cinematic', 'two_rows', 'spotlight_posters', 'netflix', 'shelf', 'legacy')
 # v5.10.626: Dex Hub TV (the Android app) is a Home mode of its own beside the
@@ -14,11 +15,10 @@ TV_MODE = 'dexhub_tv'
 TV_BASE = 'cinema'
 TV_POSTERS = 0.91
 NAV_POSITIONS = ('top', 'side')
-# v5.10.676: a Home of its own in the skin (Includes_DexHorizon.xml), with its
-# own bar at the top; a skin that has no such file shows the full-screen Home
+# v5.10.676: a Home of its own in the skin, with its own bar at the top; a skin without its
+# file shows the full-screen Home. v5.10.689: only the inner name of the Home Abyss stands on
 HORIZON = 'horizon'
-# v5.10.687: to the skin Abyss is the Horizon Home with another look (Includes_DexAbyss.xml, Skin.String(dh.hzlook)):
-# the same rows, buttons and ids, so everything that asks for Horizon serves both
+# v5.10.687: Includes_DexAbyss.xml, Skin.String(dh.hzlook)
 ABYSS = 'abyss'
 
 
@@ -60,6 +60,7 @@ def publish():
     # cinematic/Spotlight layouts and restore it when they switch back.
     _tv_mode_once(addon)
     _old_mode(addon)
+    _horizon_once(addon)
     mode = addon.getSetting('homeui_layout_mode')
     if mode == 'two_rows':
         scale = min(scale, 100)
@@ -108,6 +109,7 @@ def effective(addon):
     out = []
     for key, choices in (('homeui_layout_mode', MODES), ('homeui_nav_position', NAV_POSITIONS)):
         value = addon.getSetting(key)
+        value = ABYSS if value == HORIZON else value
         value = value if value in choices else choices[0]
         out.append(value)
     if (addon.getSetting('homeui_layout_mode') or '') in OLD_MODES:
@@ -117,20 +119,20 @@ def effective(addon):
         # the skin draws the look on its full-screen Home; v5.10.627: the
         # app's bar is at the top (the side bar is the other modes')
         layout, nav = TV_BASE, 'top'
-    elif layout in (HORIZON, ABYSS):
+    elif layout == ABYSS:
         # v5.10.687: the sections at the side there too, with a skin that draws them (it held both at the top)
         layout, nav = (HORIZON if _has_horizon() else TV_BASE), (nav if not _has_horizon() or _has_horizon('Side') else 'top')
     return layout, nav
 
 
 def hz_look(addon, layout):
-    """Which of the two looks the skin's Horizon Home has; nothing in the other modes."""
+    """The look the skin is told (its colours ask for it); nothing in the other modes."""
     if layout != HORIZON:
         return ''
-    return ABYSS if addon.getSetting('homeui_layout_mode') == ABYSS and _has_horizon('Abyss') else HORIZON
+    return ABYSS
 
 
-def _has_horizon(name='Horizon'):
+def _has_horizon(name='Abyss'):
     import xbmcvfs
     try:
         return bool(xbmcvfs.exists('special://skin/xml/Includes_Dex%s.xml' % name))
@@ -222,11 +224,11 @@ def _tv_look(on):
 
 
 def _first_run(addon):
-    """v5.10.678: a new install starts on Horizon, the base of the design (the user, 25 Dec 2026). A device
+    """v5.10.689: a new install starts on Abyss (before: Horizon, which stood on the same Home). A device
     that ran Dex Hub before has these two marks and keeps its mode."""
     from .trailer_preferences import write_setting as save
     try:
-        save('homeui_layout_mode', HORIZON)
+        save('homeui_layout_mode', ABYSS)
         save('tv_mode_v626', 'true')
     except Exception:
         pass
@@ -252,12 +254,34 @@ def _tv_mode_once(addon):
         pass
 
 
+def offered(key, value):
+    """A saved value as this version knows it: Horizon, from an account, a backup or a profile of before, is Abyss."""
+    return ABYSS if key == 'homeui_layout_mode' and value == HORIZON else value
+
+
+def _horizon_once(addon):
+    """v5.10.689: Kodi drops a value its settings.xml no longer lists before any of this runs, so a TV that was on
+    Horizon reads as the default here; the skin's own copy of the mode still says it (once)."""
+    if addon.getSetting('horizon_gone_v689') == 'true':
+        return
+    import xbmc
+    from .trailer_preferences import write_setting as save
+    try:
+        if (xbmc.getSkinDir() == 'skin.dexhub' and addon.getSetting('homeui_layout_mode') in ('', TV_MODE)
+                and xbmc.getInfoLabel('Skin.String(dh.homelayout)') == HORIZON):
+            save('homeui_layout_mode', ABYSS)
+        save('horizon_gone_v689', 'true')
+    except Exception:
+        pass
+
+
 def _old_mode(addon):
-    """v5.10.676: a mode that is no longer offered is saved as Cinematic, once."""
-    if (addon.getSetting('homeui_layout_mode') or '') in OLD_MODES:
+    """v5.10.676: a mode that is no longer offered is saved as Cinematic, once (Horizon as Abyss)."""
+    mode = addon.getSetting('homeui_layout_mode') or ''
+    if mode == HORIZON or mode in OLD_MODES:
         try:
             from .trailer_preferences import write_setting as save
-            save('homeui_layout_mode', 'cinema')
+            save('homeui_layout_mode', ABYSS if mode == HORIZON else 'cinema')
         except Exception:
             pass
 
@@ -265,6 +289,8 @@ def _old_mode(addon):
 def write_setting(key, value):
     from .trailer_preferences import write_setting as save
     choices = {'homeui_layout_mode': MODES, 'homeui_nav_position': NAV_POSITIONS}
+    if key == 'homeui_layout_mode' and value == HORIZON:
+        value = ABYSS               # another device or an older backup may still say it
     if key not in choices or value not in choices[key]:
         raise ValueError('Invalid Home presentation')
     import time

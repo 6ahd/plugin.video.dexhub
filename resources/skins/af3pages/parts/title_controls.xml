@@ -664,7 +664,7 @@
 			<height>64</height>
 			<visible>$EXP[dhs_series]</visible>
 			<orientation>horizontal</orientation>
-			<scrolltime tween="cubic" easing="out">200</scrolltime>
+			<scrolltime tween="sine" easing="out">200</scrolltime>
 			<onup>8101</onup>
 			<onleft>noop</onleft>
 			<onright>noop</onright>
@@ -762,7 +762,7 @@
 			<height>400</height>
 			<visible>$EXP[dhs_series]</visible>
 			<orientation>horizontal</orientation>
-			<scrolltime tween="cubic" easing="out">240</scrolltime>
+			<scrolltime tween="sine" easing="out">240</scrolltime>
 			<preloaditems>2</preloaditems>
 			<onup>8200</onup>
 			<onleft>noop</onleft>
@@ -957,7 +957,7 @@
 				<width>1836</width>
 				<height>250</height>
 				<orientation>horizontal</orientation>
-				<scrolltime tween="cubic" easing="out">220</scrolltime>
+				<scrolltime tween="sine" easing="out">220</scrolltime>
 				<onleft>noop</onleft>
 				<onright>noop</onright>
 				<onup condition="$EXP[dhs_series]">8300</onup>
@@ -1077,7 +1077,7 @@
 					<width>1836</width>
 					<height>340</height>
 					<orientation>horizontal</orientation>
-					<scrolltime tween="cubic" easing="out">220</scrolltime>
+					<scrolltime tween="sine" easing="out">220</scrolltime>
 					<onleft>noop</onleft>
 					<onright>noop</onright>
 					<ondown>noop</ondown>

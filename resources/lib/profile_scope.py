@@ -443,9 +443,10 @@ def switch_settings(new_key):
     skin_old = {name: xbmc.getInfoLabel('Skin.String(%s)' % name) for name in skin_names}
     _write(path('skin_preferences.json'), skin_old)
     skin_new = dict(skin_old) if first else _read(path('skin_preferences.json', scope=new_key), {})
+    from . import home_preferences
     try:
         for sid, default in defaults.items():
-            value = str(incoming.get(sid, default))
+            value = home_preferences.offered(sid, str(incoming.get(sid, default)))
             if old[sid] != value:
                 xbmcaddon.Addon(ADDON_ID).setSetting(sid, value)
         for name in skin_names:

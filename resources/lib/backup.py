@@ -145,6 +145,7 @@ def _write_file(name, b64):
 
 def restore(data, parts, strict=False):
     """Write the chosen ``parts`` back; returns {part: count}."""
+    from . import home_preferences
     addon = xbmcaddon.Addon('plugin.video.dexhub')
     done = {}
     for part in parts:
@@ -152,7 +153,7 @@ def restore(data, parts, strict=False):
         count = 0
         for sid, value in (body.get('settings') or {}).items():
             try:
-                addon.setSetting(sid, '' if value is None else str(value))
+                addon.setSetting(sid, '' if value is None else home_preferences.offered(sid, str(value)))
                 count += 1
             except Exception:
                 if strict:raise

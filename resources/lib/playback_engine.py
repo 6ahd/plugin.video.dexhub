@@ -141,6 +141,12 @@ def play_with_context(api, ctx, stream_key='', fallback_keys=None, entries_meta=
     except BaseException:
         _drop_early_art()
         raise
+    finally:
+        try:
+            from .loading_art import give_up       # v5.10.689: no link came of the chosen source
+            give_up()
+        except Exception:
+            pass
 
 
 def _drop_early_art():

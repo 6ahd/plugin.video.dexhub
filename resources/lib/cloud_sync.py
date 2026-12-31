@@ -178,7 +178,7 @@ def _put(data, key, value):
 
 def apply_units(items):
     """Put the account's items on this TV: {key: value}. Returns how many."""
-    from . import backup, cloud_profile
+    from . import backup, cloud_profile, home_preferences
     addon = _addon()
     count = 0
     for key, value in items.items():
@@ -201,7 +201,7 @@ def apply_units(items):
             else:
                 kind, _sep, name = rest.partition(':')
                 if kind == 's':
-                    addon.setSetting(name, '' if value is None else str(value))
+                    addon.setSetting(name, '' if value is None else home_preferences.offered(name, str(value)))
                     count += 1
                 elif kind == 'f' and name in backup.FILES.get(head, ()):
                     if name == LAYOUT and isinstance(value, dict):

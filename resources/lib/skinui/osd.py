@@ -637,7 +637,7 @@ def _episode_guests(tmdb_id, season, episode):
         if isinstance(row, dict) and row.get('id') and row.get('name'):
             path = row.get('profile_path') or ''
             out.append({'id': str(row['id']), 'name': row['name'], 'role': row.get('character') or '',
-                        'thumb': ('https://image.tmdb.org/t/p/w185' + path) if path else ''})
+                        'thumb': ('https://image.tmdb.org/t/p/h632' + path) if path else ''})
     return out
 
 

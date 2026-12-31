@@ -434,6 +434,11 @@ class SourcesLoadingDialog(object):
         _TRACE_T0[0] = 0.0
         _trace('opening window')
         try:
+            from . import loading_art           # v5.10.689: what the waiting page may cover
+            loading_art.note_page()
+        except Exception:
+            pass
+        try:
             from . import page_guard            # v5.10.448: the page it runs over
             page_guard.note()
         except Exception:
@@ -450,6 +455,11 @@ class SourcesLoadingDialog(object):
             return self
         try:
             _file = _skin_file()
+            _home = xbmcgui.Window(10000)
+            if not _home.getProperty('dexhub.aura.tint'):
+                # v5.10.689: the first search after a start: the glows had no colour yet and came out white
+                _home.setProperty('dexhub.aura.tint', '40D6F0FF')
+                _home.setProperty('dexhub.aura.tint2', '26D6F0FF')
             from .homeui.ui_size import rtl      # v5.10.678
             self._win = _LoadingWindow(rtl(_file), _addon_path(), _SKIN_RES, _SKIN_DIMS)
             self._win._prism_backdrop = _file == 'sources_loading_prism.xml'
@@ -457,7 +467,7 @@ class SourcesLoadingDialog(object):
                 from .image_policy import cap_url
                 self._fanart = cap_url(self._fanart, 'w1280')
             if _file.startswith('sources_loading_'):
-                self._BAR_WIDTH = 520     # v5.10.440: the theme cards are narrower
+                self._BAR_WIDTH = 560 if self._win._prism_backdrop else 520     # v5.10.440: the theme cards are narrower; Prism's is the sources page's own
             # v3.9.52: feed the initial art values to the window so its
             # onInit() can clear and re-set the corresponding properties,
             # protecting against stale artwork from a previous instance.
@@ -552,7 +562,7 @@ class SourcesLoadingDialog(object):
                             ('lbl_server', 'سيرفرات', 'Servers'), ('lbl_direct', 'مباشر', 'Direct'),
                             ('halo_head', 'البحث عن المصادر', 'Finding sources'),
                             ('lbl_addons', 'إضافات', 'add-ons'), ('lbl_found', 'مصدر', 'found'),
-                            ('halo_addons_head', 'الإضافات', 'Add-ons'),
+                            ('halo_addons_head', 'الإضافات', 'Add-ons'), ('halo_streams', 'المصادر', 'Streams'),
                             ('halo_found_word', 'نتيجة', 'found')):
             self._set(key, en if english else ar)
         for idx in range(1, 13):

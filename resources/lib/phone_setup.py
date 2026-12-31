@@ -79,7 +79,7 @@ LABELS = (
     ('player_badges_brightness', ('solid', 'soft')),
 
     # v5.10.649: Dex Hub TV first (the default)
-    ('homeui_layout_mode', ('dexhub_tv', 'horizon', 'cinema', 'abyss')),
+    ('homeui_layout_mode', ('dexhub_tv', 'cinema', 'abyss')),
     ('abyss_tone', ('ink', 'slate', 'altair', 'frost', 'boreal')),
     ('homeui_nav_position', ('top', 'side')),
     ('ui_language', ('Arabic', 'English')),

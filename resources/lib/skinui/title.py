@@ -126,7 +126,12 @@ def _top_rated(rating):
         return False
 
 
-TMDB_SEASON_POSTER = 'https://image.tmdb.org/t/p/w342'
+TMDB_SEASON_POSTER = 'https://image.tmdb.org/t/p/w500'
+
+
+def sharp_face(url):
+    """v5.10.689: an actor's picture for a 4K Home: TMDb's w185 stood there at 316 pixels and more."""
+    return str(url or '').replace('image.tmdb.org/t/p/w185/', 'image.tmdb.org/t/p/h632/')
 
 
 def page_art(title_id):
@@ -1140,7 +1145,7 @@ def listing(action, params, handle):
             # v5.10.595: the actor's own page over this one (person_page.py)
             page = C.url('home_person', person_id=person_id, name=person.get('name') or '') if person_id else ''
             out.append({'label': person.get('name') or '', 'label2': person.get('role') or '', 'path': target,
-                        'folder': bool(target), 'art': {'thumb': person.get('thumb') or '', 'icon': 'DefaultActor.png'},
+                        'folder': bool(target), 'art': {'thumb': sharp_face(person.get('thumb')), 'icon': 'DefaultActor.png'},
                         'props': {'dhs.click': 'run' if page else '', 'dhs.target': page}})
         if not title.series:
             title.publish_when_up()
