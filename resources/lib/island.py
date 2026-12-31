@@ -76,8 +76,10 @@ def _json(prop):
     return value
 
 
-def _set(kind, title='', sub='', poster='', action='', kicker=''):
+def _set(kind, title='', sub='', poster='', action='', kicker='', fanart=''):
     home = _home()
+    if home.getProperty('dhs.island.fanart') != fanart:
+        home.setProperty('dhs.island.fanart', fanart)
     if home.getProperty('dhs.island.kicker') != kicker:
         home.setProperty('dhs.island.kicker', kicker)
     if home.getProperty('dhs.island.kind') == kind and home.getProperty('dhs.island.title') == title \
@@ -297,6 +299,9 @@ def _words(home):
     """v5.10.372: the island's own words, in the interface's language."""
     words = {'dhs.island.t.hint': _t('والتنبيهات، اضغط OK', 'and alerts, press OK'),
              'dhs.island.t.playing': _t('يعرض الحين', 'Now playing'),
+             # the box under the clock (skin window 1199)
+             'dhs.box.t.alerts': _t('التنبيهات', 'Alerts'), 'dhs.box.t.none': _t('ما فيه جديد', 'Nothing new'),
+             'dhs.box.t.options': _t('خيارات Dex Hub', 'Dex Hub options'), 'dhs.box.t.kodi': _t('إعدادات كودي', 'Kodi settings'),
              'dhs.island.t.party': _t('مشاهدة جماعية', 'Watch party'),
              'dhs.island.t.intro': _t('تحديد المقدمة', 'Mark intro'),
              # v5.10.581: the player bar's Disc menu button (skin 3.28.229)
@@ -326,7 +331,7 @@ def refresh(force=False):
     if items:
         first = items[0]
         _set(first['kind'], first.get('title') or '', first.get('sub') or '', first.get('poster') or '',
-             first.get('action') or '', first.get('kicker') or '')
+             first.get('action') or '', first.get('kicker') or '', first.get('fanart') or '')
     elif home.getProperty('dhs.island.kind'):
         _set('')
     # the banner: shown once for each new notice, while the Home is in front

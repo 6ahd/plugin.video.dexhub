@@ -95,6 +95,9 @@ CATALOG = (
      lambda: _has('Integer.IsGreater(System.ProfileCount,1)')),
 )
 KEYS = [row[0] for row in CATALOG]
+# their own signs: the box under the clock shows a row's name only while it is chosen (CATALOG stays word for word)
+FACES = {'systems': 'systems', 'phone': 'phone', 'headphones': 'headphones', 'windows': 'windows', 'bios': 'chip', 'android': 'tablet',
+         'minimize': 'minimize', 'tv_off': 'tv', 'tv_on': 'tv'}
 
 
 def _row(key):
@@ -169,7 +172,7 @@ def publish():
         row = _row(key)
         HOME.setProperty(P + '%d.key' % n, key)
         HOME.setProperty(P + '%d.label' % n, _t(row[1], row[2]) if row else '')
-        HOME.setProperty(P + '%d.icon' % n, ICON % row[3] if row else '')
+        HOME.setProperty(P + '%d.icon' % n, ICON % FACES.get(key, row[3]) if row else '')
     HOME.setProperty(P + 'count', str(len(keys)))
     HOME.setProperty(P + 'edit', _t('تخصيص قائمة الطاقة', 'Customise the power menu'))
 

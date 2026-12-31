@@ -71,6 +71,7 @@ LABELS = (
     ('homeui_show_row_source', ('true', 'false')),
     ('homeui_show_clock', ('true', 'false')),
     ('homeui_weather', ('true', 'false')),
+    ('homeui_quick_box', ('true', 'false')),
     ('alerts_enabled', ('true', 'false')),
     ('continue_show_provider', ('true', 'false')),
     ('homeui_title_style', ('logo', 'text')),
