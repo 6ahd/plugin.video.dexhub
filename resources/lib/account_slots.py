@@ -143,7 +143,31 @@ def linked(service, slot):
     return bool(auth.get('token'))
 
 
-def remove(service, slot):
+def hidden():
+    """v5.10.690: the DexCloud page's accounts this TV signed out of (page_accounts)."""
+    return frozenset(str(k) for k in _read().get('hidden') or ())
+
+
+def hide(auth):
+    key = str((auth or {}).get('page_key') or '')
+    if not key:
+        return
+    with _lock:
+        data = _read()
+        data['hidden'] = [k for k in data.get('hidden') or [] if k != key][-49:] + [key]
+        _write(data)
+
+
+def unhide():
+    with _lock:
+        data = _read()
+        if data.pop('hidden', None):
+            _write(data)
+
+
+def remove(service, slot, stay_out=True):
+    if stay_out:
+        hide(read(service, slot, 'auth'))
     with _lock:
         data = _read()
         data[service] = [r for r in (data.get(service) or []) if isinstance(r, dict) and r.get('slot') != slot]

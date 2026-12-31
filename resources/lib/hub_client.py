@@ -642,15 +642,18 @@ def pull_accounts(force=False, notify=True, sync=True):
     if not linked():
         return []
     mine = state().get('accounts') or {}
-    path = '/api/device/accounts' + ('' if force or not mine.get('rev') else '?rev=' + mine['rev'])
+    # v5.10.690: ('v') the first answer after this version is read whole: it has the page's servers too
+    path = '/api/device/accounts' + ('' if force or not mine.get('rev') or mine.get('v') != 2 else '?rev=' + mine['rev'])
     try:
         answer = request('GET', path, timeout=12)
     except Exception as exc:
         xbmc.log('[DexHub] accounts from the hub: %s' % exc, xbmc.LOGINFO)
         return []
-    save(accounts={'rev': answer.get('rev') or '', 'at': time.time()})
     if answer.get('unchanged'):
+        save(accounts=dict(mine, at=time.time()))
         return []
+    page, whole = _page_accounts(answer, again=force)
+    save(accounts={'rev': answer.get('rev') or '', 'at': time.time(), 'v': 2 if whole else 1})
     from .dexhub.nuvio_stremio_sync import Nuvio, Stremio
     took = []
     n = answer.get('nuvio') or {}
@@ -676,6 +679,10 @@ def pull_accounts(force=False, notify=True, sync=True):
                 Stremio.save_token({'authKey': s['authKey'], 'user_id': s.get('user_id') or '', 'email': s.get('email') or '',
                                     'created_at': int(time.time()), 'via_hub': True})
                 took.append('Stremio')
+    if page:
+        xbmc.log('[DexHub] accounts from the page: %s' % ', '.join(page), xbmc.LOGINFO)
+        if notify:
+            _note(_t('تحدّثت حساباتك من DexCloud: %s ✓', 'Your accounts from DexCloud: %s ✓') % _t('، ', ', ').join(page))
     if took:
         xbmc.log('[DexHub] accounts from the hub: %s' % ', '.join(took), xbmc.LOGINFO)
         try:
@@ -687,7 +694,35 @@ def pull_accounts(force=False, notify=True, sync=True):
             _note(_t('انسحب من حسابك: %s. الإضافات والواجهات والكوليكشن جاية الحين', 'From your account: %s. Add-ons, Home and collections are on their way') % '، '.join(took))
         if sync:
             xbmc.executebuiltin('RunPlugin(plugin://%s/?action=cloud_sync_now)' % ADDON_ID)
-    return took
+    return took + page
+
+
+def _page_accounts(answer, again=False):
+    """v5.10.690: the page's Plex, Emby and Jellyfin accounts and its DexWorld code
+    (page_accounts). ``again``: asked for by the user, so one signed out of here comes too.
+    Returns (the names of what changed here, whether all of it was taken: if not, the next
+    answer is read whole again)."""
+    from . import cloud_take
+    if cloud_take.paused() or 'accounts' in cloud_take.off():
+        return [], False
+    names, whole = [], True
+    try:
+        from . import account_slots, page_accounts, server_accounts
+        if again:
+            account_slots.unhide()
+        changed, whole = page_accounts.take(answer.get('servers'))
+        for service in changed:
+            server_accounts.changed(service)
+            names.append(page_accounts.NAMES[service])
+        # no 'dexworld' at all: an older hub; with an error: it could not read it
+        if 'dexworld' in answer and not answer.get('dexworld_error'):
+            from . import ai_search
+            if ai_search.page_dexworld((answer.get('dexworld') or {}).get('apiKey')):
+                names.append('DexWorld')
+    except Exception as exc:
+        whole = False
+        xbmc.log('[DexHub] accounts from the page: %s' % exc, xbmc.LOGWARNING)
+    return names, whole
 
 
 def _nuvio_profile(Nuvio, index):

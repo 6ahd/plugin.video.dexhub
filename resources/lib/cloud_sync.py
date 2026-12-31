@@ -26,6 +26,13 @@ Never sent, whatever the mode:
     what belongs to this screen (DEVICE: its size, its light mode...)
   * the rows a TV has seen ('known' in the Home's layout)
 
+v5.10.690:
+  * a sign-in removed on one TV (REMOVABLE, a file) is an item too: the
+    account's copy keeps a mark of what was removed ('gone'), and the TVs that
+    have that same sign-in remove it. Before, the next sync brought it back
+  * a TV names the revision it merged into: when another TV wrote meanwhile
+    the hub refuses (409) and the round runs again on the new copy
+
 The state of the last sync is kept in cloud_sync.json: the version it ran
 under, the account's revision, a hash per item and when each was changed.
 """
@@ -49,6 +56,10 @@ INTERNAL = frozenset(('welcome_seen', 'setup_done', 'homeui_nav_focus_migrated',
 DEVICE = frozenset(('homeui_debug', 'homeui_autostart', 'homeui_size', 'homeui_light_mode', 'homeui_ss_preload',
                     'player_badges_folder', 'player_badges_json_url'))
 LAYOUT = 'homeui/layout.json'
+# sign-ins kept in a file of their own, which a sign-out deletes (v5.10.690)
+REMOVABLE = ('accounts:f:easynews.json', 'accounts:f:plex_account.json', 'accounts:f:simkl_token.json',
+             'accounts:f:stremio_token.json')
+TRIES = 3
 # v5.10.676: a one-time move's mark (look_v654, badges_v613...) says what ran on this TV;
 # taken from the account, it stopped a TV's own move (box 64 kept circles, 24 Dec 2026)
 MARK = re.compile(r'_v\d+$')
@@ -176,6 +187,78 @@ def _put(data, key, value):
         body.setdefault('files', {})[name] = value
 
 
+def _drop(data, key):
+    """Take one file out of a setup body."""
+    head, _kind, name = key.split(':', 2)
+    (((data.get('parts') or {}).get(head) or {}).get('files') or {}).pop(name, None)
+
+
+def _signed_out(key):
+    """The file of a sign-in is really not there (one that could not be read is no sign-out)."""
+    from . import backup
+    name = key.split(':', 2)[2]
+    path = backup._file_path(name)
+    if not os.path.exists(path):
+        return True
+    if name != 'plex_account.json':
+        return False
+    try:
+        from .page_accounts import key_of
+        with open(path, encoding='utf-8') as fh:
+            return bool(key_of(fh.read()))          # the page's account took its place
+    except Exception:
+        return False
+
+
+def remove_units(items):
+    """Another TV signed out of these ({key: hash}): this TV signs out of the same sign-in, if it is
+    still the one in the file. Returns how many."""
+    from . import backup
+    count = 0
+    for key, was in items.items():
+        name = key.split(':', 2)[2]
+        try:
+            if digest(backup._files((name,)).get(name)) != was:
+                continue
+            if name == 'easynews.json':
+                from . import easynews_source
+                easynews_source._save('', '')
+            elif name == 'plex_account.json':
+                from . import page_accounts
+                page_accounts.empty('plex')
+            elif name == 'simkl_token.json':
+                from . import simkl
+                simkl.clear_token()
+            elif name == 'stremio_token.json':
+                from .dexhub.nuvio_stremio_sync import Stremio
+                Stremio.clear()
+            count += 1
+        except Exception as exc:
+            xbmc.log('[DexHub] device sync: %s not removed: %s' % (key, exc), xbmc.LOGWARNING)
+    return count
+
+
+AUTH = {'accounts:s:plex_auth_json': 'plex', 'accounts:s:emby_auth_json': 'emby', 'accounts:s:jellyfin_auth_json': 'jellyfin'}
+
+
+def _apply_account(service, value):
+    """v5.10.690: a server's main account from another TV, through the client, which keeps more
+    copies of it than the setting (a sign-out taken as an empty setting came back from them)."""
+    from . import page_accounts, server_accounts
+    try:
+        auth = json.loads(value or '{}') or {}
+    except Exception:
+        auth = {}
+    if not auth.get('token') and page_accounts.key_of(page_accounts.main_auth(service)):
+        return                          # none of the TVs' own: the page's stays
+    if auth.get('token'):
+        page_accounts.aside(service, auth)
+        page_accounts.save_main(service, auth)
+    else:
+        page_accounts.empty(service)
+    server_accounts.changed(service)
+
+
 def apply_units(items):
     """Put the account's items on this TV: {key: value}. Returns how many."""
     from . import backup, cloud_profile, home_preferences
@@ -200,7 +283,10 @@ def apply_units(items):
                 count += 1
             else:
                 kind, _sep, name = rest.partition(':')
-                if kind == 's':
+                if key in AUTH:
+                    _apply_account(AUTH[key], value)
+                    count += 1
+                elif kind == 's':
                     addon.setSetting(name, '' if value is None else home_preferences.offered(name, str(value)))
                     count += 1
                 elif kind == 'f' and name in backup.FILES.get(head, ()):
@@ -238,6 +324,20 @@ RESULT = {'done': False, 'sent': 0, 'refused': False}     # the last round here,
 
 
 def sync(notify=True, edited_at=0.0):
+    """A round, again at once when another TV wrote into the account meanwhile."""
+    changed = False
+    for attempt in range(TRIES):
+        CONFLICT['on'] = False
+        changed = _round(notify, edited_at) or changed
+        if not CONFLICT['on'] or xbmc.Monitor().waitForAbort(0.3 + 0.7 * attempt):
+            break
+    return changed
+
+
+CONFLICT = {'on': False}
+
+
+def _round(notify=True, edited_at=0.0):
     """One round: take what the others changed, send what this TV changed
     (``edited_at``: when this TV's change was made, if known). True when
     something changed here."""
@@ -279,6 +379,8 @@ def sync(notify=True, edited_at=0.0):
     for kept in (held, edits):
         for key in [k for k in kept if not ours(k)]:
             kept.pop(key)
+    # sign-ins removed here since the last sync (after an update: not told from what it moved, so not sent)
+    left = set(k for k in REMOVABLE if base.get(k) and k not in local_hash and ours(k) and _signed_out(k))
     for key in local_hash:
         if opened and cloud_take.group(key) in opened:
             base[key] = local_hash[key]         # not a change made here: the account's comes down
@@ -333,8 +435,6 @@ def sync(notify=True, edited_at=0.0):
             moved = [key for key in local if moves.sid_of(key) in ids and local_hash[key] != cloud_hash.get(key)
                      and (key not in cloud_hash or cloud_hash[key] == held.get(key, base.get(key)))]
             send = list(moved)
-            for key in moved:
-                held.pop(key, None)
         if cloud is not None and taker:
             for key in cloud:
                 if key in moved:
@@ -348,8 +448,8 @@ def sync(notify=True, edited_at=0.0):
                     held[key] = cloud_hash[key]         # this TV's own stays
         edits.clear()
     else:
-        for key in set(local_hash) | set(cloud_hash):
-            mine_changed = key in local_hash and local_hash[key] != base.get(key)
+        for key in set(local_hash) | set(cloud_hash) | left:
+            mine_changed = key in left or (key in local_hash and local_hash[key] != base.get(key))
             theirs_changed = key in cloud_hash and cloud_hash[key] != held.get(key, base.get(key))
             if key in held and (theirs_changed or mine_changed or local_hash.get(key) == cloud_hash.get(key)):
                 held.pop(key, None)                 # moved on: synced the usual way again
@@ -362,10 +462,19 @@ def sync(notify=True, edited_at=0.0):
                 if cloud is not None and key in cloud and local_hash.get(key) != cloud_hash[key]:
                     take[key] = cloud[key]
                 edits.pop(key, None)
+                left.discard(key)               # signed in again on another TV, later
             elif mine_changed and sender:
                 send.append(key)
 
+    # what another TV signed out of: the same sign-in goes here too (a different one stays)
+    drops = {}
+    for key, mark in ((cloud_data or {}).get('gone') or {}).items():
+        if (taker and key in REMOVABLE and ours(key) and key not in cloud_hash and key not in send
+                and local_hash.get(key) and local_hash[key] == (mark or {}).get('h')):
+            drops[key] = local_hash[key]
+
     applied = apply_units(take) if take else 0
+    applied += remove_units(drops) if drops else 0
 
     sent = False
     if send:
@@ -374,16 +483,32 @@ def sync(notify=True, edited_at=0.0):
             # parts not synced must stay as they are there)
             full = cloud_profile.remote(None) or {}
             cloud_data = cloud_profile._unpack(full['z']) if full.get('z') else {}
+            if (full.get('rev') or 0) != cloud_rev:
+                CONFLICT['on'] = True               # another TV wrote between the two answers
         merged = cloud_data if cloud_data else local_data   # an empty account: this TV starts it
         merged = json.loads(json.dumps(merged))             # a copy
         when = dict((merged.get('units') or {}))
+        gone = dict(merged.get('gone') or {})
         for key in send:
+            if key in left:
+                _drop(merged, key)
+                when.pop(key, None)
+                gone[key] = {'h': base[key], 'at': int(edits.get(key) or now)}
+                continue
             _put(merged, key, local[key])
             when[key] = edits.get(key) or now
+            gone.pop(key, None)
         merged['units'] = when
+        if gone:
+            merged['gone'] = gone
+        else:
+            merged.pop('gone', None)
         try:
+            if CONFLICT['on']:
+                raise hub_client.HubError('another TV wrote meanwhile', 409)
             reply = hub_client.request('PUT', '/api/device/profile',
                                        {'z': cloud_profile._pack(merged), 'sig': cloud_profile.signature(merged),
+                                        'base_rev': cloud_rev,
                                         'label': hub_client.state().get('label') or ''}, timeout=60)
             cloud_profile._remember(reply)
             if reply.get('refused'):
@@ -396,20 +521,27 @@ def sync(notify=True, edited_at=0.0):
                     _log('sent %d items an update moved' % len(moved))
                 for key in send:
                     edits.pop(key, None)
+                for key in moved:
+                    held.pop(key, None)
         except Exception as exc:
+            CONFLICT['on'] = getattr(exc, 'status', 0) == 409
             _log('not sent: %s' % exc)
+            if CONFLICT['on'] and not base:
+                return bool(applied)                # still a first sync: again from the start
 
     # the new synced copy: what each item is now on this TV
-    synced = dict(local_hash)
+    synced = dict((k, h) for k, h in local_hash.items() if k not in drops)
     for key, value in take.items():
         synced[key] = digest(value)
     if send and not sent:
         # not sent: these stay changes of this TV for the next round
         for key in send:
             synced[key] = base.get(key, '')
-    state.update(ver=version(), rev=cloud_rev, items=synced, edits=edits, held=held, off=sorted(closed), at=int(now))
+    again = CONFLICT['on'] and fresh            # refused while an update's moves went up: they are still to go
+    state.update(ver=state.get('ver') if again else version(), rev=cloud_rev, items=synced, edits=edits, held=held, off=sorted(closed), at=int(now))
     save_state(state)
-    moves.forget(noted)
+    if not again:
+        moves.forget(noted)
     if old:
         _log('left %d account items older than a move' % len(old))
     RESULT.update(done=sent or not send, sent=len(send) if sent else 0)

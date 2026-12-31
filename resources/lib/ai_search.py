@@ -116,6 +116,38 @@ def set_dexworld_code(code):
         pass                                # DexSubtitles not installed
 
 
+def page_dexworld(code):
+    """v5.10.690: the DexWorld code kept on the DexCloud page ('': none there). One entered on this
+    TV stays; DexSubtitles gets it only when it has none, or had the page's. True when changed."""
+    code = str(code or '').strip()
+    have = _data()['services'].get('dexworld') or {}
+    if have.get('key') and not have.get('page'):
+        return False
+    before = have.get('key') or ''
+    if before == code:
+        return False
+    if not code:
+        forget_dexworld()
+    else:
+        data = _data()
+        data['services']['dexworld'] = {'key': code, 'base': _provider('dexworld')[2], 'page': True}
+        f = data['features'].setdefault('subtitles', {})
+        if (f.get('service') or 'google') == 'google':
+            f['service'] = 'dexworld_tr'
+        _save(data)
+        _UNSAVED.pop('subtitles', None)
+    try:
+        import xbmcaddon
+        subs = xbmcaddon.Addon('service.subtitles.dexworld')
+        if (subs.getSetting('api_key') or '') in ('', before):
+            subs.setSetting('api_key', code)
+            if code:
+                subs.setSetting('server_url', 'https://dexworld.cc')
+    except Exception:
+        pass                                # DexSubtitles not installed
+    return True
+
+
 def forget_dexworld():
     """The DexWorld code removed: its translation goes back to Google."""
     data = _data()

@@ -339,6 +339,7 @@ def sign_out(backend='emby'):
         account_slots.remove(backend, account_slots.current(backend))
         _VIEWS_MEM.clear()
         return
+    account_slots.hide(account(backend))        # v5.10.690: one of the DexCloud page's: it stays out here
     _setting('%s_auth_json' % backend, '')
     try:
         xbmcgui.Window(WINDOW_ID).clearProperty('dexhub.%s.auth' % backend)
@@ -349,6 +350,19 @@ def sign_out(backend='emby'):
     nxt = account_slots.promote(backend)
     if nxt:
         _save_json_setting('%s_auth_json' % backend, nxt)
+
+
+def set_account(backend, auth):
+    """v5.10.690: the main account as given ({}: none), in the setting and its window copy."""
+    if (auth or {}).get('token'):
+        _save_json_setting('%s_auth_json' % backend, auth)
+    else:
+        _setting('%s_auth_json' % backend, '')
+        try:
+            xbmcgui.Window(WINDOW_ID).clearProperty('dexhub.%s.auth' % backend)
+        except Exception:
+            pass
+    _VIEWS_MEM.clear()
 
 
 def sign_in(url, username, password='', backend='emby'):

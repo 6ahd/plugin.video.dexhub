@@ -892,6 +892,15 @@ if __name__ == '__main__':
             pass
     threading.Thread(target=_clock_worker, name='DexHub-clock', daemon=True).start()
 
+    def _weather_worker():
+        # v5.10.690: the weather beside the clock (off by default; nothing is read while it is off)
+        try:
+            from resources.lib import weather
+            weather.run(xbmc.Monitor())
+        except Exception as exc:
+            xbmc.log('[DexHub] weather worker: %s' % exc, xbmc.LOGWARNING)
+    threading.Thread(target=_weather_worker, name='DexHub-weather', daemon=True).start()
+
     def _av_rows_worker():
         # v5.10.612: the Picture & Disc collection (FEL 7, Full Disc) on the Home, once
         if xbmc.Monitor().waitForAbort(45):

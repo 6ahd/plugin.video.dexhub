@@ -4190,6 +4190,10 @@ STRINGS.setdefault('ما قدرت أثبت سكين Dex Hub، فتحت Dex Hub �
 
 STRINGS.update({
     'الساعة في الشريط': 'Clock in the top bar',
+    'الطقس مع الساعة': 'Weather with the clock',
+    'الحرارة ورمز السماء جنب الساعة، واضغط عليها تفتح الساعات الجاية': 'The temperature and the sky beside the clock; press it for the next hours',
+    'مدينة الطقس': 'Weather city',
+    'تلقائي حسب الاتصال وتوقيت الجهاز، أو مدينة تختارها': "Automatic, from the connection and this device's time zone, or a city you pick",
     'إظهار الساعة أو إخفاؤها بدون تغيير ترتيب الأقسام': 'Show or hide the clock without changing section order',
     'التنبيهات وزر الجرس': 'Alerts and bell button',
     'إخفاء الجرس وإيقاف تنبيهات Dex Hub': 'Hide the bell and disable Dex Hub alerts',

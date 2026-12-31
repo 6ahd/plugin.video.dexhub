@@ -711,6 +711,17 @@ def sign_out():
         from . import account_slots
         account_slots.remove('plex', account_slots.current('plex'))
         return
+    from . import account_slots
+    account_slots.hide(account())       # v5.10.690: one of the DexCloud page's: it stays out here
+    _clear_main()
+    # v5.10.605: the oldest extra account becomes the main one
+    nxt = account_slots.promote('plex')
+    if nxt:
+        _save_json_setting('plex_auth_json', nxt)
+        plex_state.save_account(nxt)
+
+
+def _clear_main():
     _setting('plex_auth_json', '')
     _remove_persistent('plex_auth_json')
     try:
@@ -720,12 +731,19 @@ def sign_out():
     _setting('plex_servers_cache_json', '')
     _remove_persistent('plex_servers_cache_json')
     plex_state.clear_account()
-    # v5.10.605: the oldest extra account becomes the main one
-    from . import account_slots
-    nxt = account_slots.promote('plex')
-    if nxt:
-        _save_json_setting('plex_auth_json', nxt)
-        plex_state.save_account(nxt)
+
+
+def set_account(auth):
+    """v5.10.690: the main account as given ({}: none), in every copy account() reads. Another
+    account's list of servers goes with it."""
+    auth = dict(auth or {})
+    before = plex_state.load_account().get('token') or ''
+    if not auth.get('token') or before != auth['token']:
+        _LIBRARIES_MEM.clear()
+        _clear_main()
+    if auth.get('token'):
+        _save_json_setting('plex_auth_json', auth)
+        plex_state.save_account(auth)
 
 
 def request_pin(strong=False):

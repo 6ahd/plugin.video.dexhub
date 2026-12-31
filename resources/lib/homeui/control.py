@@ -77,13 +77,21 @@ SECTION_LIST = (('theme', 'palette', 'الثيم والمظهر', 'الثيم و
 
 # Lightweight header switches: properties change without rebuilding the skin.
 _HEADER_ROWS = (('nav_clock', 'toggle', 'clock-rotate-left', 'الساعة في الشريط', 'إظهار الساعة أو إخفاؤها بدون تغيير ترتيب الأقسام', ''),
+                ('nav_weather', 'toggle', 'cloud-sun', 'الطقس مع الساعة', 'الحرارة ورمز السماء جنب الساعة، واضغط عليها تفتح الساعات الجاية', 'skin'),
+                ('weather_city', 'open', 'location-dot', 'مدينة الطقس', 'تلقائي حسب الاتصال وتوقيت الجهاز، أو مدينة تختارها', 'skin'),
                 ('alerts', 'toggle', 'comment-dots', 'التنبيهات وزر الجرس', 'إخفاء الجرس وإيقاف تنبيهات Dex Hub', ''))
 _SOURCE_ROW = ('continue_provider', 'toggle', 'tags', 'مصدر العمل في متابعة المشاهدة', 'إظهار اسم المصدر تحت بطاقة العمل أو إخفاؤه', '')
-SECTION_LIST = tuple(row[:4] + (row[4] + (_HEADER_ROWS if row[0] == 'home' else (_SOURCE_ROW,) if row[0] == 'library' else ()),)
+def _beside_the_bar(rows):
+    """The header's own switches stand after the bar's icon order, not at the end of the page."""
+    at = next((n + 1 for n, row in enumerate(rows) if row[0] == 'bar_order'), len(rows))
+    return rows[:at] + _HEADER_ROWS + rows[at:]
+
+
+SECTION_LIST = tuple(row[:4] + (_beside_the_bar(row[4]) if row[0] == 'home' else row[4] + ((_SOURCE_ROW,) if row[0] == 'library' else ()),)
                      for row in SECTION_LIST)
 
 # open entries the callers leave to their route
-ROUTES = {'debrid': 'debrid_setup', 'usenet': 'usenet_setup', 'easynews': 'easynews_setup', 'bar_sections': 'bar_sections', 'title_look': 'skin_title_look', 'bar_order': 'bar_order', 'dexworld_rows': 'dexworld_rows', 'quick_setup': 'quick_setup', 'interface_fonts': 'interface_fonts', 'audio_tracks': 'av_settings', 'glass_focus': 'appearance_options', 'leave_dexhub': 'temporary_skin_exit', 'phone': 'phone_setup', 'add_source': 'add_provider', 'library': 'home_library', 'follow': 'home_follow', 'downloads': 'downloads', 'watching': 'simple_watching', 'nuvio': 'simple_open_page&target=nuvio_sync_menu', 'trakt': 'simple_trakt', 'playback': 'playback_mode', 'source_behavior': 'simple_source_behavior', 'source_addons': 'source_addons', 'nas': 'nas_setup', 'subtitles': 'setup_subtitles', 'subtrans': 'subtitle_trans_service', 'episodes': 'simple_episode_controls', 'posters': 'poster_pick_global', 'logos': 'simple_fanarttv', 'speed': 'setup_stability', 'diagnostics': 'setup_diagnostics', 'backup': 'backup_menu', 'hub_extra': 'hub_extra', 'party': 'party', 'clear_cache': 'clear_cache', 'osd_buttons': 'osd_buttons', 'category_player': 'preferences_player', 'category_trailers': 'preferences_trailers', 'category_theme': 'preferences_theme', 'category_home': 'preferences_home', 'category_metadata': 'preferences_metadata', 'category_sources': 'preferences_sources', 'category_subtitles': 'preferences_subtitles', 'category_accounts': 'preferences_accounts', 'category_library': 'preferences_library', 'category_live': 'preferences_live', 'category_skin': 'preferences_skin', 'category_maintenance': 'preferences_maintenance', 'category_system': 'preferences_system', 'kodi_addons': 'open_kodi_addons', 'theme': 'theme_select', 'catalogs': 'simple_nuvio_collections'}
+ROUTES = {'debrid': 'debrid_setup', 'usenet': 'usenet_setup', 'easynews': 'easynews_setup', 'bar_sections': 'bar_sections', 'title_look': 'skin_title_look', 'bar_order': 'bar_order', 'dexworld_rows': 'dexworld_rows', 'quick_setup': 'quick_setup', 'interface_fonts': 'interface_fonts', 'weather_city': 'weather_city', 'audio_tracks': 'av_settings', 'glass_focus': 'appearance_options', 'leave_dexhub': 'temporary_skin_exit', 'phone': 'phone_setup', 'add_source': 'add_provider', 'library': 'home_library', 'follow': 'home_follow', 'downloads': 'downloads', 'watching': 'simple_watching', 'nuvio': 'simple_open_page&target=nuvio_sync_menu', 'trakt': 'simple_trakt', 'playback': 'playback_mode', 'source_behavior': 'simple_source_behavior', 'source_addons': 'source_addons', 'nas': 'nas_setup', 'subtitles': 'setup_subtitles', 'subtrans': 'subtitle_trans_service', 'episodes': 'simple_episode_controls', 'posters': 'poster_pick_global', 'logos': 'simple_fanarttv', 'speed': 'setup_stability', 'diagnostics': 'setup_diagnostics', 'backup': 'backup_menu', 'hub_extra': 'hub_extra', 'party': 'party', 'clear_cache': 'clear_cache', 'osd_buttons': 'osd_buttons', 'category_player': 'preferences_player', 'category_trailers': 'preferences_trailers', 'category_theme': 'preferences_theme', 'category_home': 'preferences_home', 'category_metadata': 'preferences_metadata', 'category_sources': 'preferences_sources', 'category_subtitles': 'preferences_subtitles', 'category_accounts': 'preferences_accounts', 'category_library': 'preferences_library', 'category_live': 'preferences_live', 'category_skin': 'preferences_skin', 'category_maintenance': 'preferences_maintenance', 'category_system': 'preferences_system', 'kodi_addons': 'open_kodi_addons', 'theme': 'theme_select', 'catalogs': 'simple_nuvio_collections'}
 
 # v5.10.656: open entries whose route is a page (the centre steps aside for them)
 PAGE_ENTRIES = ('catalogs', 'library', 'follow', 'downloads', 'kodi_addons', 'leave_dexhub')
@@ -239,7 +247,7 @@ PICK_LINES = {
 }
 TOGGLES = {'spoiler_blur': ('episode_spoiler_blur', 'false'), 'title_rail': ('title_sources_rail', 'false'), 'theme_music': ('theme_music', 'true'), 'autosync_sound': ('autosync_sound', 'true'), 'sync_share': ('sync_share', 'true'), 'auto_next': ('auto_next_source', 'true'), 'follow_works': ('homeui_follow_works', 'false'), 'follow_rows': ('homeui_follow_rows', 'false'), 'metadata_refresh': ('metadata_refresh', 'true'), 'temporary_skin': ('temporary_skin_on_launch', 'true'), 'title_poster': ('homeui_title_poster', 'true'), 'library_split': ('library_split_media', 'true'), 'badges_visible': ('player_badges_visible', 'true'), 'row_source': ('homeui_show_row_source', 'true'), 'plot_scroll': ('homeui_plot_scroll', 'true'), 'hide_plot': ('homeui_hide_plot', 'false'), 'rating_inline': ('homeui_rating_inline', 'true'), 'compact_hero': ('homeui_compact_hero', 'true'), 'nav_icons': ('homeui_nav_icons_only', 'false'), 'nav_autohide': ('homeui_nav_autohide', 'false'), 'nav_focus_open': ('homeui_nav_focus_open', 'false'), 'back_exit': ('homeui_back_exit', 'true'), 'skin_back_menu': ('homeui_skin_back_menu', 'true'), 'hero_shuffle': ('homeui_hero_shuffle', 'false'), 'clean_look': ('homeui_clean_look', 'true'), 'spot_section': ('homeui_spot_section', 'true'), 'ss_preload': ('homeui_ss_preload', 'true'), 'servers': ('show_servers', 'true'), 'bg_settle': ('homeui_bg_settle', 'true'), 'trailer_clean': ('homeui_trailer_clean', 'true'), 'carousel': ('homeui_carousel', 'true'), 'trailer_sound': ('homeui_trailer_sound', 'true'), 'ratings': ('metadata_badges', 'true'), 'nav_names': ('homeui_nav_names', 'false'), 'follow_merge': ('follow_merge', 'true'), 'nextup_unaired': ('nextup_show_unaired', 'true'), 'trakt_smart': ('trakt_smart_sync', 'true'), 'season_names': ('season_names', 'true'), 'reminders': ('episode_reminders', 'true'), 'new_rows': ('home_hide_new_rows', 'false'), 'group_recs': ('home_group_recs', 'false'), 'kenburns': ('homeui_kenburns', 'true'), 'focus_gif': ('homeui_focus_gif', 'true')}
 
-TOGGLES.update({'search_modes': ('search_keyboard_modes', 'true'), 'nav_clock': ('homeui_show_clock', 'true'), 'alerts': ('alerts_enabled', 'true'), 'continue_provider': ('continue_show_provider', 'true'), 'format_imax': ('format_imax', 'true'), 'format_osd': ('format_osd', 'false')})
+TOGGLES.update({'search_modes': ('search_keyboard_modes', 'true'), 'nav_clock': ('homeui_show_clock', 'true'), 'nav_weather': ('homeui_weather', 'false'), 'alerts': ('alerts_enabled', 'true'), 'continue_provider': ('continue_show_provider', 'true'), 'format_imax': ('format_imax', 'true'), 'format_osd': ('format_osd', 'false')})
 SIZES = {'': 'عادي', 'large': 'كبير', 'xlarge': 'كبير جداً',
          'normal': 'عادي', 'extra large': 'كبير جداً'}
 _SETTINGS = ('theme_music', 'theme_music_volume', 'homeui_folder_view', 'homeui_skin_back_menu', 'temporary_skin_on_launch', 'homeui_title_poster', 'homeui_nav_icons_only', 'homeui_nav_autohide', 'homeui_nav_focus_open', 'homeui_back_exit', 'homeui_immersive_delay', 'homeui_hero_shuffle', 'homeui_clean_look', 'homeui_spot_section', 'homeui_spot_count', 'homeui_spot_source', 'homeui_ss_preload', 'show_servers', 'homeui_bg_settle', 'homeui_trailer_clean', 'ratings_shown', 'library_split_media', 'player_badges_visible', 'player_badges_brightness', 'homeui_poster_scale', 'homeui_show_row_source', 'homeui_title_style', 'homeui_background_style', 'homeui_plot_scroll', 'homeui_hide_plot', 'homeui_rating_inline', 'homeui_compact_hero', 'homeui_carousel', 'homeui_layout_mode', 'homeui_nav_position', 'homeui_metadata_language', 'server_metadata', 'homeui_card_style', 'homeui_focus_motion',
@@ -251,7 +259,7 @@ _SETTINGS = ('theme_music', 'theme_music_volume', 'homeui_folder_view', 'homeui_
              'player_osd_style', 'player_osd_dim', 'player_osd_accent', 'player_osd_shape', 'sources_row_style',
              'player_ppi_page', 'player_osd_scrim', 'player_osd_area', 'player_osd_buttons', 'player_osd_preset', 'player_osd_icons', 'title_sources_rail', 'title_sources_page')
 
-_SETTINGS += ('homeui_show_clock', 'alerts_enabled', 'continue_show_provider')
+_SETTINGS += ('homeui_show_clock', 'homeui_weather', 'alerts_enabled', 'continue_show_provider')
 _SETTINGS += ('after_play_screen', 'after_play_timeout')     # v5.10.657
 _SETTINGS += ('abyss_tone', 'format_show', 'format_style', 'format_imax', 'format_osd')     # v5.10.676
 
@@ -318,7 +326,7 @@ def launch(key):
 def write(setting, value):
     """One setting written the way the centre writes it (v5.10.286: shared
     with the phone setup page)."""
-    if setting in ('homeui_show_clock', 'alerts_enabled', 'continue_show_provider'):
+    if setting in ('homeui_show_clock', 'homeui_weather', 'alerts_enabled', 'continue_show_provider'):
         from ..ui_preferences import set_value
         set_value(setting, value)
         return

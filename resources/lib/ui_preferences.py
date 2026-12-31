@@ -8,6 +8,8 @@ from . import moves
 # key: (default, choices, Arabic label, English label)
 OPTIONS = {
     'homeui_show_clock': ('true', None, 'الساعة في الشريط', 'Clock in the top bar'),
+    # v5.10.690: the weather in one capsule with the clock (weather.py)
+    'homeui_weather': ('false', None, 'الطقس مع الساعة', 'Weather with the clock'),
     'alerts_enabled': ('true', None, 'التنبيهات وزر الجرس', 'Alerts and bell button'),
     'continue_show_provider': ('true', None, 'مصدر العمل في متابعة المشاهدة', 'Source name on Continue Watching cards'),
     'homeui_folder_view': ('catalogs', ('rows', 'catalogs'), 'طريقة فتح الكوليكشن', 'Open collections as'),
@@ -182,7 +184,7 @@ DISPLAY_ONLY = frozenset(('homeui_title_poster', 'homeui_startup_splash')) | fro
 # Source/player choices affect the next handoff, not catalog contents. The
 # service already invalidates settings and publishes player properties first.
 DISPLAY_ONLY |= frozenset(('homeui_show_row_source', 'homeui_title_style', 'homeui_background_style', 'homeui_poster_scale', 'homeui_layout_mode', 'homeui_nav_position', 'remember_last_source', 'source_resolution_mode',
-    'homeui_show_clock', 'alerts_enabled', 'continue_show_provider',
+    'homeui_show_clock', 'homeui_weather', 'alerts_enabled', 'continue_show_provider',
     'playback_open_mode', 'quick_same_source_play', 'continue_known_source_direct',
     'library_playback_mode', 'tmdbh_auto_play_first', 'tmdbh_poster_picker',
     'source_dedup_mode', 'quality_profile', 'min_quality', 'hide_cam_ts',

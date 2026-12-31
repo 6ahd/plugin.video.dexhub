@@ -125,6 +125,7 @@ def collect():
         if isinstance(files, dict):
             for name in SKIP_FILES:
                 files.pop(name, None)
+    _without_page(data)
     progress = (data.get('parts') or {}).get('progress') or {}
     if isinstance(progress.get('playback'), list):
         progress['playback'] = progress['playback'][:PROGRESS_ROWS]
@@ -138,6 +139,24 @@ def collect():
     if skin:
         data['skin'] = dict(_skin_settings(skin), id=skin)
     return data
+
+
+def _without_page(data):
+    """v5.10.690: the accounts of the DexCloud page live there and never travel in the setup
+    (page_accounts): a service whose main account is one of them has none of this TV's own."""
+    from .page_accounts import SERVICES, key_of
+    body = (data.get('parts') or {}).get('accounts') or {}
+    settings, files = body.get('settings') or {}, body.get('files') or {}
+    for service in SERVICES:
+        sid = service + '_auth_json'
+        if key_of(settings.get(sid)):
+            settings[sid] = ''
+    try:
+        if key_of(base64.b64decode(files.get('plex_account.json') or '')):
+            files.pop('plex_account.json', None)
+            files.pop('plex_servers.json', None)
+    except Exception:
+        pass
 
 
 def signature(data):

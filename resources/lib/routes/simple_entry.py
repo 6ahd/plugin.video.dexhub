@@ -2464,6 +2464,12 @@ def dispatch():
     if action == 'av_settings':
         from resources.lib import av_settings
         return av_settings.show(_ADDON, _txt)
+    if action == 'weather_city':
+        from resources.lib import weather
+        return weather.choose_city()
+    if action == 'weather_switch':
+        from resources.lib import weather
+        return weather.switch()
     if action == 'interface_fonts':
         from resources.lib import interface_fonts
         return interface_fonts.choose(_ADDON, _txt)

@@ -55,6 +55,11 @@ def _main_auth(api, service):
         return {}
 
 
+def _where(auth):
+    from ..page_accounts import key_of
+    return _txt(' • من صفحة DexCloud', ' • from the DexCloud page') if key_of(auth) else ''
+
+
 def _login(api, service):
     if service == 'plex':
         return api.plex_login()
@@ -132,10 +137,10 @@ def manage(api, service):
         rows, labels = [], []
         if _signed_in(api, service):
             rows.append(('main', ''))
-            labels.append((account_slots.label(service, _main_auth(api, service)), _txt('الحساب الأساسي', 'Main account')))
+            labels.append((account_slots.label(service, _main_auth(api, service)), _txt('الحساب الأساسي', 'Main account') + _where(_main_auth(api, service))))
         for row in account_slots.slots(service):
             rows.append(('extra', row['slot']))
-            labels.append((account_slots.label(service, row.get('auth')), _txt('حساب إضافي', 'Extra account')))
+            labels.append((account_slots.label(service, row.get('auth')), _txt('حساب إضافي', 'Extra account') + _where(row.get('auth'))))
         rows.append(('add', ''))
         labels.append((_txt('+ إضافة حساب آخر', '+ Add another account') if len(rows) > 1
                        else _txt('+ ربط حساب', '+ Connect an account'),
