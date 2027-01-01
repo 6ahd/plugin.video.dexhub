@@ -924,6 +924,9 @@ def run(params):
         return _run_page('sport', params)
     if action == 'home_discover':
         return _run_page('discover', params)
+    if action == 'home_world':
+        # the world map: what each country makes (world_page.py)
+        return _run_page('world', params)
     if action == 'home_youtube':
         # v5.10.497: YouTube, the series first (youtube_page.py)
         return _run_page('youtube', params)
@@ -1244,6 +1247,9 @@ def _run_page(page, params):
         elif page == 'collection':
             from .collection_page import open_collection
             open_collection(app, params)
+        elif page == 'world':
+            from .world_page import open_world
+            open_world(app, params)
         elif page == 'person':
             from .person_page import open_person
             open_person(app, params)

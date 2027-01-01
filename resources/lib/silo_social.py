@@ -39,8 +39,10 @@ class Client:
     def membership(self, kind, item_id, included):
         if kind not in ('watchlist', 'favorites', 'watched'):
             raise ValueError('Invalid Silo membership kind')
+        # Silo's v2 adds to the two lists with PUT, and marks watched with POST.
+        add = 'POST' if kind == 'watched' else 'PUT'
         return self.api('%s/%s' % (kind, quote(str(item_id), safe='')),
-                        method='PUT' if included else 'DELETE')
+                        method=add if included else 'DELETE')
 
     def collections(self, item_id=''):
         params = {'contains_item': item_id} if item_id and self.major == 2 else None

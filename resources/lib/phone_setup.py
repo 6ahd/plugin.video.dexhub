@@ -1145,21 +1145,26 @@ class Session(object):
             except Exception as exc:
                 raise self._silo_failed(exc)
             url = str(pairing.get('verification_uri_complete') or pairing.get('verification_uri') or '')
-            info = {'code': str(pairing.get('user_code') or ''), 'url': url, 'status': 'pending',
+            from . import silo_join
+            info = {'code': silo_join.shown(pairing.get('user_code')), 'url': url, 'status': 'pending',
                     'server': str(pairing.get('_server_url') or '')}
             with self.lock:
                 self.silo_gen += 1
                 gen = self.silo_gen
             approved = {}
+            threading.Thread(target=silo_join.ask, args=(pairing,), name='DexHubPhone-silo-ask', daemon=True).start()
 
             def poll():
                 with self.lock:
-                    if gen != self.silo_gen:
-                        return 'cancelled'
+                    left = gen != self.silo_gen
+                if left:
+                    if not approved:
+                        silo_provider.cancel_device_login(pairing)      # its code cannot be approved later
+                    return 'cancelled'
                 if not approved:
                     status, value = silo_provider.poll_device_login(pairing)
-                    if status in ('denied', 'expired', 'consumed'):
-                        return status
+                    if status in ('denied', 'expired', 'consumed', 'canceled'):
+                        return 'expired' if status == 'canceled' else status
                     if not (status == 'approved' and isinstance(value, dict) and value.get('token')):
                         return 'pending'
                     approved.update(value)

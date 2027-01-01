@@ -412,6 +412,11 @@ def tick():
                             or now - _STATE['pulled'] > PULL_EVERY):
             _STATE['pulled'], _STATE['pending'], _STATE['dirty'], _STATE['at'] = now, False, 0.0, now
             _round(edited_at=dirty)
+            try:
+                from . import servers_space
+                servers_space.tick()        # Silo and Floppy, with the other devices
+            except Exception as exc:
+                xbmc.log('[DexHub] servers: %s' % exc, xbmc.LOGWARNING)
         return
     if now - _STATE['at'] < PUSH_EVERY or playing:
         return

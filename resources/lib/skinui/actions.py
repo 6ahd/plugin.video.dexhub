@@ -1034,6 +1034,8 @@ def _set_watched(t, row, watched):
     t.publish()
     # the episodes list reads its season again; the Home's progress rows follow
     C.set_prop('dhs.tp.rev.episodes', '%d' % int(time.time() * 1000))
+    from .. import watch_marks
+    watch_marks.settle()            # this call ends here: Silo and Floppy first
 
 
 def open_title(params, handle):

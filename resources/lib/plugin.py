@@ -9053,8 +9053,9 @@ def _silo_error(exc):
     notify('Silo: %s' % exc)
 
 
-def _silo_choose_profile(pending):
-    """Choose and unlock one Silo household profile; PIN is never stored."""
+def _silo_choose_profile(pending, want=''):
+    """Choose and unlock one Silo household profile; PIN is never stored.
+    ``want``: the profile of the user's other devices, taken without asking."""
     profiles = silo_client.list_profiles(pending)
     if not profiles:
         return _silo_error('لا توجد Profiles في هذا الحساب')
@@ -9062,7 +9063,9 @@ def _silo_choose_profile(pending):
     for profile in profiles:
         suffix = '  🔒 PIN' if profile.get('has_pin') else ''
         labels.append('%s%s' % (profile.get('name') or 'Profile', suffix))
-    choice = xbmcgui.Dialog().select(tr('اختر بروفايل Silo'), labels)
+    choice = next((i for i, p in enumerate(profiles) if want and str(p.get('id') or '') == want), -1)
+    if choice < 0:
+        choice = xbmcgui.Dialog().select(tr('اختر بروفايل Silo'), labels)
     if choice < 0:
         return None
     profile = profiles[choice]
@@ -9107,16 +9110,29 @@ def silo_login():
 
 def silo_qr_login():
     """Official Silo device pairing: browser/app approval, then profile/PIN."""
-    previous = silo_client.account() or {}
-    url = _private_input(
-        tr('عنوان سيرفر Silo'), defaultt=str(previous.get('url') or ''))
-    if not url:
+    from . import silo_join
+    picked = silo_join.choose_server()          # a server of the user's other devices: no address to type
+    if picked is None:
         return
-    try:
-        pairing = silo_client.start_device_login(url)
-    except Exception as exc:
-        return _silo_error(exc)
-    code = str(pairing.get('user_code') or '')
+    urls, want_profile = picked
+    if not urls:
+        previous = silo_client.account() or {}
+        url = _private_input(
+            tr('عنوان سيرفر Silo'), defaultt=str(previous.get('url') or ''))
+        if not url:
+            return
+        urls = [url]
+    pairing, failed = None, None
+    for url in urls:
+        try:
+            pairing = silo_client.start_device_login(url)
+            break
+        except Exception as exc:
+            failed = failed or exc
+    if pairing is None:
+        return _silo_error(failed)
+    told = silo_join.ask(pairing, want_profile)
+    code = silo_join.shown(pairing.get('user_code'))
     verify_url = str(pairing.get('verification_uri') or '')
     scan_url = str(pairing.get('verification_uri_complete') or verify_url)
     qr_path = plex_qr.qr_png(scan_url) if scan_url else ''
@@ -9126,7 +9142,7 @@ def silo_qr_login():
         window = plex_qr.QRLinkWindow(
             qr_path=qr_path, code=code, title='ربط Silo',
             verification_url=verify_url,
-            body_text=tr('امسح الباركود من الجوال لفتح Silo، ثم وافق على ربط Dex Hub.\n\n'
+            body_text=silo_join.qr_text(told, verify_url, code) or tr('امسح الباركود من الجوال لفتح Silo، ثم وافق على ربط Dex Hub.\n\n'
                          'أو افتح:\n%s\n\nالرمز: [B]%s[/B]\n\n'
                          'بعد الموافقة ستختار البروفايل هنا.\n(رجوع للإلغاء)') %
                       (verify_url, code))
@@ -9137,22 +9153,25 @@ def silo_qr_login():
         progress.create('Silo', tr('افتح %s\nالرمز: %s\nبانتظار الموافقة…') %
                         (verify_url, code))
     linked = None
+    waiting = True          # while the request can still be approved
     try:
         monitor = xbmc.Monitor()
         interval = max(2, min(int(pairing.get('interval') or 5), 10))
-        expires = max(60, min(int(pairing.get('expires_in') or 300), 900))
-        attempts = max(1, expires // interval)
-        for tick in range(attempts):
+        begun = time.time()
+        end = begun + max(60, min(int(pairing.get('expires_in') or 300), 900))
+        while time.time() < end:
             if (window is not None and window.cancelled) or (progress is not None and progress.iscanceled()):
                 return
             status, value = silo_client.poll_device_login(pairing)
             if status == 'approved':
-                linked = value
+                linked, waiting = value, False
                 break
-            if status in ('denied', 'expired', 'consumed'):
+            if status in ('denied', 'expired', 'consumed', 'canceled'):
+                waiting = False
                 return _silo_error('انتهى أو رُفض طلب الربط (%s)' % status)
+            end = min(silo_client.pairing_end(value, end), begun + 1800)     # Silo holds a code someone is approving
             if progress is not None:
-                progress.update(min(99, int((tick + 1) * 100 / attempts)),
+                progress.update(min(99, int((time.time() - begun) * 100 / max(1, end - begun))),
                                 tr('بانتظار موافقة Silo…\nالرمز: %s') % code)
             if monitor.waitForAbort(interval):
                 return
@@ -9166,10 +9185,12 @@ def silo_qr_login():
                 progress.close()
         except Exception:
             pass
+        if waiting:
+            silo_client.cancel_device_login(pairing)
     if not linked:
         return _silo_error('انتهت مهلة الربط')
     try:
-        auth = _silo_choose_profile(linked)
+        auth = _silo_choose_profile(linked, want_profile)
     except Exception as exc:
         return _silo_error(exc)
     if auth:
@@ -20587,7 +20608,8 @@ def _continue_rows(limit=500, stages=None):
         from . import continue_nextup
         nextup = _nextup_items_cached(limit=60, cached_only=True)
         finished = playback_store.list_finished_items(limit=400)
-        rows = continue_nextup.merge(rows, nextup, finished, _work_keys)
+        # (the finished ones first: a service's copy of one must not hold its show's place)
+        rows = continue_nextup.merge(_drop_finished(rows, finished), nextup, finished, _work_keys)
     except Exception as exc:
         xbmc.log('[DexHub] continue next episode: %s' % exc, xbmc.LOGDEBUG)
     mark('nextup')
@@ -21673,21 +21695,57 @@ def cw_mark_watched(media_type='', canonical_id='', video_id='', refresh=True, o
         if not playback_store.mark_watched(media_type, canonical_id, video_id, season=season, episode=episode,
                                            title=title, imdb_id=imdb_id, show_tmdb_id=show_tmdb_id):
             raise ValueError(tr('تعذر حفظ حالة المشاهدة'))
-        _invalidate_nextup_cache()
-        _cw_progress_changed()
         notify(tr('تم وسمه كمشاهد'))
     except Exception as exc:
         error(tr('تعذّر الوسم: %s') % exc)
         return False
+    from . import watch_marks
+    try:
+        from .nextup_state import coordinate
+        # the card of Continue Watching carries no ids of its own: the saved row has them
+        row = playback_store.saved(media_type, canonical_id, video_id) or {}
+        series = media_type in _RECENT_SERIES_TYPES
+        point = (coordinate(dict(row, video_id=video_id, season=season if season not in (None, '') else row.get('season'),
+                                 episode=episode if episode not in (None, '') else row.get('episode')))
+                 if series else None) or (0, 0)
+        # (an episode saved from a server holds the episode's ids, not the show's)
+        server = series and bool(row.get('native_server_id') or
+                                 re.match(r'(?:plex|emby|jellyfin|silo):', str(canonical_id or '').lower()))
+        watch_marks.push(True, media_type, canonical=canonical_id, imdb=imdb_id or ('' if server else row.get('imdb_id')),
+                         tmdb=(show_tmdb_id or row.get('show_tmdb_id')) if series else row.get('tmdb_id'),
+                         tvdb='' if series else row.get('tvdb_id'),
+                         title=title or (row.get('show_title') if series else '') or row.get('title') or '',
+                         season=point[0], episode=point[1], duration=row.get('duration') or 0, video_id=video_id)
+    except Exception as exc:
+        xbmc.log('[DexHub] mark not told: %s' % exc, xbmc.LOGWARNING)
+    nextup_marked(media_type, canonical_id, video_id)
     if refresh:
         xbmc.executebuiltin('Container.Refresh')
     if on_local:
         on_local()
+    elif refresh:
+        watch_marks.settle()        # an add-on call of its own ends here
     return True
 
 
 
 _RECENT_SERIES_TYPES = ('series', 'anime', 'tv', 'show', 'episode')
+
+
+def nextup_marked(media_type, canonical_id, video_id):
+    """An episode was marked watched: its show moves on to the next one, and the rows are drawn again."""
+    moved = False
+    if media_type in _RECENT_SERIES_TYPES:
+        try:
+            from .nextup_logic import advance
+            row = playback_store.saved(media_type, canonical_id, video_id)
+            moved = bool(row) and advance(row, window=xbmcgui.Window(WINDOW_ID), playback_store_mod=playback_store,
+                                          series_videos_loader=_series_videos_cached)
+        except Exception as exc:
+            xbmc.log('[DexHub] next episode after a mark: %s' % exc.__class__.__name__, xbmc.LOGINFO)
+    from . import progress_events
+    progress_events.changed(nextup=not moved)
+    return moved
 
 
 def recently_watched(media='movie', page='0'):

@@ -769,6 +769,18 @@ def mark_watched(media_type, canonical_id, video_id, season=None, episode=None,
 
 
 @_scope.bound
+def saved(media_type, canonical_id, video_id):
+    """One title's (or episode's) own row as it is saved, or None."""
+    _ensure_db();conn = _connect()
+    try:
+        conn.row_factory = sqlite3.Row
+        row = conn.execute('SELECT * FROM playback WHERE media_type=? AND canonical_id=? AND video_id=?',
+                           (media_type or '', canonical_id or '', video_id or '')).fetchone()
+        return dict(row) if row else None
+    finally:conn.close()
+
+
+@_scope.bound
 def reconcile_simkl_up_next(entries):
     """Replace only Simkl's synthetic zero-position suggestions atomically.
 

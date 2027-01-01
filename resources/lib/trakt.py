@@ -1196,6 +1196,7 @@ def fetch_next_up(limit=40):
     the home screen snappy.
     """
     cache_key = 'next_up_v1'
+    _drop_if_heard()
     cached = _PUBLIC_CACHE.get(cache_key)
     if cached and cached[0] > time.time():
         return cached[1]
@@ -1595,6 +1596,90 @@ def _authed(path, payload=None, method='GET', timeout=20):
         if not fresh.get('access_token') or fresh.get('access_token') == before:
             raise
         return _request(path, payload=payload, method=method, auth=True, timeout=timeout)
+
+
+def _row_is(row, job):
+    """True when a Trakt row (history, playback) is the title of a manual mark (marks_out)."""
+    node = (row.get('show') if job['series'] else row.get('movie')) or {}
+    ids, mine = node.get('ids') or {}, job.get('ids') or {}
+    if not any(mine.get(k + '_id') and str(ids.get(k) or '').lower() == str(mine[k + '_id']).lower()
+               for k in ('imdb', 'tmdb', 'tvdb')):
+        return False
+    episode = row.get('episode') or {}
+    return not job['series'] or (episode.get('season'), episode.get('number')) == (job['season'], job['episode'])
+
+
+def mark(job):
+    """A mark made by hand (marks_out): into Trakt's history, or out of it. Trakt counts a play
+    for every time it is told, so a title it has just heard of (played to its end here, or this
+    very mark whose answer was lost) is not told again."""
+    from . import marks_out
+    kind = 'episodes' if job['series'] else 'movies'
+    if job['watched']:
+        since = marks_out.stamp(job['at'] - 6 * 3600).replace(':', '%3A')
+        recent = _authed('/sync/history/%s?start_at=%s&limit=100' % (kind, since), timeout=12)
+        heard_of = [r for r in recent if isinstance(r, dict) and _row_is(r, job)] if isinstance(recent, list) else []
+        if not heard_of:
+            marks_out.check(_authed('/sync/history', payload=marks_out.body(job), method='POST', timeout=12))
+        try:
+            # the place it was left at goes too, or other apps keep it in Continue Watching
+            for row in _authed('/sync/playback/%s' % kind, timeout=12) or []:
+                if isinstance(row, dict) and row.get('id') and _row_is(row, job):
+                    _authed('/sync/playback/%d' % int(row['id']), method='DELETE', timeout=10)
+        except Exception as exc:
+            _note('trakt mark: resume point not removed: %s' % exc.__class__.__name__)
+    else:
+        marks_out.check(_authed('/sync/history/remove', payload=marks_out.body(job), method='POST', timeout=12))
+    heard()
+    return True
+
+
+def heard():
+    """Trakt was just told something: what it says is read again, in every Kodi process."""
+    try:
+        win = xbmcgui.Window(10000)
+        win.clearProperty(_ACT_PROP)
+        win.setProperty(_HEARD_PROP, '%.3f' % time.time())
+    except Exception:
+        pass
+    _PROGRESS_LOOKUP_CACHE.clear()
+
+
+_HEARD_PROP = 'dexhub.trakt.heard'
+_HEARD = ['']
+
+
+def _drop_if_heard():
+    """The 10-minute Next Up kept in this process goes when another one told Trakt something."""
+    try:
+        now = xbmcgui.Window(10000).getProperty(_HEARD_PROP) or ''
+    except Exception:
+        return
+    if now != _HEARD[0]:
+        _HEARD[0] = now
+        invalidate_cache('next_up_v1')
+
+
+def forget_episode(ids, season, episode):
+    """Un-marked by hand: out of the copy of Trakt's watched list kept here, so the title page does
+    not tick it again before Trakt has heard (that copy is read whole again once it has)."""
+    imdb, tmdb = str(ids.get('imdb_id') or ''), str(ids.get('tmdb_id') or '')
+    held = _read_json(SNAP_PATH, {})
+    row = _snapshot_show(held, imdb, tmdb)
+    if row:
+        for part in row.get('seasons') or []:
+            if part.get('number') == season:
+                part['episodes'] = [e for e in part.get('episodes') or [] if e.get('number') != episode]
+        _write_json(SNAP_PATH, held)
+    data = _read_json(ACT_PATH, {})
+    shows, changed = data.get('shows') if isinstance(data.get('shows'), dict) else {}, False
+    for key in (imdb, 'tmdb:%s' % tmdb):
+        hit = shows.get(key) or {}
+        kept = [e for e in hit.get('eps') or [] if list(e) != [season, episode]]
+        if len(kept) != len(hit.get('eps') or []):
+            hit['eps'], changed = kept, True
+    if changed:
+        _write_json(ACT_PATH, data)
 
 
 def linked():

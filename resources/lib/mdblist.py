@@ -136,6 +136,20 @@ def _request(path, params=None, timeout=20):
                            code='network_error', details=str(exc))
 
 
+def mark(job):
+    """A mark made by hand (marks_out): into MDBList's watched list, or out of it."""
+    from . import marks_out
+    url = '%s%s?%s' % (API, '/sync/watched' if job['watched'] else '/sync/watched/remove',
+                       urllib.parse.urlencode({'apikey': api_key()}))
+    request = urllib.request.Request(url, data=json.dumps(marks_out.body(job, title=False)).encode('utf-8'),
+                                     headers=dict(_headers(), **{'Content-Type': 'application/json'}), method='POST')
+    with urllib.request.urlopen(request, timeout=12) as answer:
+        said = json.loads(answer.read().decode('utf-8', 'ignore') or '{}')
+    marks_out.check(said)
+    clear_cache()
+    return True
+
+
 def api_key():
     return (_setting('mdblist_api_key', '') or '').strip()
 

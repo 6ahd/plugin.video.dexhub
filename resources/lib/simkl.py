@@ -490,6 +490,21 @@ def mark_watched_from_ctx(ctx, position_ms=0, force=False):
         return False
 
 
+def mark(job):
+    """A mark made by hand (marks_out): into Simkl's history, or out of it."""
+    from . import marks_out
+    path = '/sync/history' if job['watched'] else '/sync/history/remove'
+    answer = _request(path, payload=marks_out.body(job), method='POST', auth=True, timeout=12)
+    if isinstance(answer, dict) and answer.get('error'):
+        raise RuntimeError('Simkl: %s' % str(answer['error'])[:60])
+    marks_out.check(answer)
+    if not job['watched']:
+        _MARKED_THIS_SESSION.clear()        # played again it is watched again
+    invalidate_cache('/sync/all-items')
+    invalidate_cache('/sync/activities')
+    return True
+
+
 # ─── lists ──────────────────────────────────────────────────────────────────
 
 def _node_from_row(row, kind):

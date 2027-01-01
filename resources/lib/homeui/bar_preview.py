@@ -28,7 +28,7 @@ NAMES = {'home_discover': ('اكتشف', 'Discover'), 'home_live': ('IPTV', 'IPT
          'home_dexworld': ('DexWorld', 'DexWorld'), 'home_youtube': ('YouTube', 'YouTube'), 'home_sport': ('الرياضة', 'Sport')}
 WIDTH, HEIGHT = 620, 72
 # each page's top controls, for one entered before its rows are in
-FIRST = {'home_discover': (101,), 'home_my': (453, 406), 'home_dexworld': (120,), 'home_youtube': (120,), 'home_sport': (101,)}
+FIRST = {'home_discover': (300, 101), 'home_my': (453, 406), 'home_dexworld': (120,), 'home_youtube': (120,), 'home_sport': (101,)}
 SINK = 9990             # holds the cursor while the bar has it
 HOME = 10000
 

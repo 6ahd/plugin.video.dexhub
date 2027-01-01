@@ -557,11 +557,19 @@ def refresh(auth=None):
             return _renewed_auth(requested, latest)
 
 
+def device_name():
+    """Shown to the person who approves: which of their devices is asking."""
+    import xbmc
+    name = (xbmc.getInfoLabel('System.FriendlyName') or '').strip()
+    name = '' if name.lower() in ('kodi', 'busy', 'libreelec', 'coreelec') else name
+    return ('Dex Hub • %s' % name if name else 'Dex Hub on Kodi')[:128]
+
+
 def start_device_login(url):
     def attempt(root):
         seed = {'url': root, 'backend': 'silo'}
         value = _api('auth/device/start', method='POST', data={
-            'device_name': 'Dex Hub on Kodi', 'device_platform': 'kodi'
+            'device_name': device_name(), 'device_platform': 'kodi'
         }, auth=seed, profile=False)
         value['_server_url'] = root
         return value
@@ -577,6 +585,39 @@ def poll_device_login(pairing):
     if status == 'approved' and value.get('access_token'):
         return status, _account_tokens(seed, value)
     return status, value
+
+
+def cancel_device_login(pairing):
+    """Withdraw a request this device gave up on, so its code cannot be approved later."""
+    try:
+        _api('auth/device/cancel', method='POST', data={'device_code': str(pairing.get('device_code') or '')},
+             auth={'url': pairing.get('_server_url') or '', 'backend': 'silo'}, profile=False, retry=False)
+    except Exception:
+        pass
+
+
+def end_session(auth):
+    """Revoke a session this device was given and does not keep."""
+    try:
+        _api('auth/logout', method='POST', auth=auth, profile=False, retry=False)
+    except Exception:
+        pass
+
+
+def pairing_end(value, end):
+    """When a request ends (epoch seconds): a pending answer moves it while someone is approving."""
+    from ..silo_join import _when
+    return _when((value or {}).get('expires_at')) or end
+
+
+def device_request(code):
+    """A waiting sign-in, as Silo describes it to the person who approves it."""
+    return _api('auth/device', params={'code': str(code)}, auth=account(), profile=False)
+
+
+def approve_device(code):
+    """Approve it with this device's own session: the new device gets a session of its own."""
+    return _api('auth/device/approve', method='POST', data={'code': str(code)}, auth=account(), profile=False)
 
 
 def list_profiles(auth=None):

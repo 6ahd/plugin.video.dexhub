@@ -44,14 +44,22 @@ def watched(row):
 class Snapshot:
     def __init__(self, rows):
         self.finished = {}
+        self.latest = {}          # a show's last finished episode: when
         for row in rows or []:
             point = coordinate(row)
             if not point or not watched(row):continue
-            for key in show_keys(row):self.finished.setdefault(key, set()).add(point)
+            at = int(float(row.get('updated_at') or 0))
+            for key in show_keys(row):
+                self.finished.setdefault(key, set()).add(point)
+                self.latest[key] = max(at, self.latest.get(key, 0))
 
     def watched(self, row):
         point = coordinate(row)
         return bool(point and any(point in self.finished.get(key, ()) for key in show_keys(row)))
+
+    def done_at(self, row):
+        """When an episode of this show was last finished here (0: never)."""
+        return max((self.latest.get(key, 0) for key in show_keys(row)), default=0)
 
     def furthest(self, row):
         return max((point for key in show_keys(row) for point in self.finished.get(key, ()) if point[0] > 0), default=(0, 0))

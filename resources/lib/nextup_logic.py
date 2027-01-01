@@ -128,6 +128,37 @@ def series_videos_cached(canonical_id, *, window, prop_prefix, provider_order_fo
     return videos
 
 
+def _next_row(canonical, row, videos, state):
+    """The episode after the last one finished of this show, as a Next Up row; None when there is none."""
+    mt = (row.get('media_type') or '').lower() or 'series'
+    anchor = max(coordinate(row) or (0,0), state.furthest(row))
+    videos = sorted((v for v in videos if coordinate(v) and coordinate(v)[0] > 0), key=coordinate)
+    picked = next((v for v in videos if coordinate(v) > anchor and
+                   not state.watched(dict(row, season=coordinate(v)[0], episode=coordinate(v)[1]))), None)
+    if not picked:return None
+    next_s, next_e = coordinate(picked)
+    return {
+        'media_type': mt,
+        'canonical_id': canonical,
+        'video_id': picked.get('id') or canonical,
+        'title': row.get('title') or canonical,
+        'episode_title': picked.get('title') or '',
+        # v5.10.374: when it comes out (the Next episode row shows it)
+        'aired': picked.get('released') or picked.get('firstAired') or '',
+        'show_tmdb_id': str(row.get('show_tmdb_id') or ''),
+        'imdb_id': str(row.get('imdb_id') or ''),
+        'season': next_s,
+        'episode': next_e,
+        'plot': picked.get('overview') or '',
+        'poster': row.get('poster') or '',
+        'background': row.get('background') or '',
+        'clearlogo': row.get('clearlogo') or '',
+        'provider_name': row.get('provider_name') or '',
+        'last_watched_at': int(row.get('updated_at') or 0),
+        'done_at': state.done_at(row),
+    }
+
+
 def _build_nextup_items(limit, trakt_mod, playback_store_mod, series_videos_loader, log_prefix='[DexHub]'):
     items = []
     seen = set()
@@ -156,7 +187,9 @@ def _build_nextup_items(limit, trakt_mod, playback_store_mod, series_videos_load
         point = coordinate(row)
         if not point or point[0] <= 0 or state.watched(row) or keys & (hidden | seen_shows):continue
         seen.add((row.get('canonical_id') or '',)+point)
-        seen_shows.update(keys);items.append(row)
+        # its time is Trakt's, seconds apart from the one kept here: continue_nextup knows the row
+        # by the time of the episode finished here
+        seen_shows.update(keys);items.append(dict(row, done_at=state.done_at(row)))
 
     latest_by_show = {}
     for row in activity_rows:
@@ -224,38 +257,15 @@ def _build_nextup_items(limit, trakt_mod, playback_store_mod, series_videos_load
         if index % 8 == 0:
             _lists_for(wanted[index:index + 8])
         try:
-            mt = (row.get('media_type') or '').lower() or 'series'
-            anchor = max(coordinate(row) or (0,0), state.furthest(row))
-            videos = sorted((v for v in lists.get(canonical) or [] if coordinate(v) and coordinate(v)[0] > 0),
-                            key=coordinate)
-            picked = next((v for v in videos if coordinate(v) > anchor and
-                           not state.watched(dict(row, season=coordinate(v)[0], episode=coordinate(v)[1]))), None)
-            if not picked:continue
-            next_s, next_e = coordinate(picked)
+            fresh = _next_row(canonical, row, lists.get(canonical) or [], state)
+            if not fresh:continue
+            next_s, next_e = fresh['season'], fresh['episode']
             key = (canonical, next_s, next_e)
             if key in seen or show_keys(row) & seen_shows:
                 continue
             seen.add(key)
             seen_shows.update(show_keys(row))
-            items.append({
-                'media_type': mt or 'series',
-                'canonical_id': canonical,
-                'video_id': picked.get('id') or canonical,
-                'title': row.get('title') or canonical,
-                'episode_title': picked.get('title') or '',
-                # v5.10.374: when it comes out (the Next episode row shows it)
-                'aired': picked.get('released') or picked.get('firstAired') or '',
-                'show_tmdb_id': str(row.get('show_tmdb_id') or ''),
-                'imdb_id': str(row.get('imdb_id') or ''),
-                'season': next_s,
-                'episode': next_e,
-                'plot': picked.get('overview') or '',
-                'poster': row.get('poster') or '',
-                'background': row.get('background') or '',
-                'clearlogo': row.get('clearlogo') or '',
-                'provider_name': row.get('provider_name') or '',
-                'last_watched_at': int(row.get('updated_at') or 0),
-            })
+            items.append(fresh)
             if len(items) >= limit:
                 break
         except Exception:
@@ -264,8 +274,8 @@ def _build_nextup_items(limit, trakt_mod, playback_store_mod, series_videos_load
     return sorted(items, key=lambda r: int(r.get('last_watched_at') or 0), reverse=True)[:limit]
 
 
-@_scope.bound
-def nextup_items_cached(limit=40, *, window, trakt_mod, playback_store_mod, series_videos_loader, log_prefix='[DexHub]', cached_only=False):
+def _read_cache(window):
+    """(the saved rows or None, when they were made)."""
     try:
         cached_ts = int(window.getProperty(NEXTUP_CACHE_TS_KEY) or '0')
     except Exception:
@@ -293,7 +303,39 @@ def nextup_items_cached(limit=40, *, window, trakt_mod, playback_store_mod, seri
                 window.setProperty(NEXTUP_CACHE_REV_KEY, str(NEXTUP_CACHE_REV))
             except Exception:
                 pass
+    return cached, cached_ts
 
+
+@_scope.bound
+def advance(row, *, window, playback_store_mod, series_videos_loader):
+    """An episode was just marked watched: its show's place in the saved list moves to the next
+    episode at once. Throwing the list away left Continue Watching without any next episode until
+    every show had been asked again. False when there is no list to move in (it is built whole)."""
+    cached, made = _read_cache(window)
+    if cached is None:
+        return False
+    keys = show_keys(row)
+    hidden_reader = getattr(playback_store_mod, 'hidden_nextup_keys', None)
+    hidden = hidden_reader() if callable(hidden_reader) else set()
+    fresh = None
+    if not keys & set(hidden):
+        canonical = row.get('canonical_id') or ''
+        videos = series_videos_loader(canonical, media_type='series', title=row.get('title') or canonical) or []
+        if not videos:
+            return False
+        fresh = _next_row(canonical, row, videos, Snapshot(history(playback_store_mod, [row])))
+    _scope.require_current()
+    items = ([fresh] if fresh else []) + [i for i in cached if not show_keys(i) & keys]
+    window.setProperty(NEXTUP_CACHE_KEY, json.dumps(items))
+    window.setProperty(NEXTUP_CACHE_TS_KEY, str(int(made)))
+    window.setProperty(NEXTUP_CACHE_REV_KEY, str(NEXTUP_CACHE_REV))
+    _write_file_cache(items)
+    return True
+
+
+@_scope.bound
+def nextup_items_cached(limit=40, *, window, trakt_mod, playback_store_mod, series_videos_loader, log_prefix='[DexHub]', cached_only=False):
+    cached, cached_ts = _read_cache(window)
     age = time.time() - cached_ts if cached_ts else 999999
     if cached is not None and age <= NEXTUP_CACHE_TTL:
         return visible(cached, playback_store_mod)[:limit]

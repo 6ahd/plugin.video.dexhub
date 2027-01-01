@@ -457,7 +457,7 @@ def _upload_round():
 
 def menu():
     """DexCloud: link, the cloud look, the shared cache, watch parties."""
-    from . import cloud_take
+    from . import cloud_take, silo_join
     from .homeui.options import choose
     while True:
         if not linked():
@@ -487,6 +487,7 @@ def menu():
             ('pause', _t('مزامنة هذا الجهاز: %s', 'Sync of this device: %s') % (_t('موقفة', 'Off') if cloud_take.paused() else _t('شغّالة', 'On')),
              _t('إذا وقفتها ما يرسل لأجهزتك ولا ياخذ منها', 'Off: it sends nothing to your TVs and takes nothing from them')),
             ('take', _t('وش ياخذ هذا التلفزيون', 'What this TV takes'), cloud_take.summary()),
+            ('silo',) + silo_join.row(),
             ('push', _t('ارفع شكلي الحين', 'Upload my look now'), ''),
             ('pull', _t('رجّع الشكل من حسابي', 'Bring my look back from my account'), ''),
             ('cache', _t('كاش الصفوف المشترك: %s', 'Shared row cache: %s') % (_t('شغّال', 'On') if cache else _t('موقف', 'Off')),
@@ -519,6 +520,8 @@ def menu():
             cloud_take.pause_menu()
         elif key == 'take':
             cloud_take.menu()
+        elif key == 'silo':
+            silo_join.toggle()
         elif key == 'push':
             from . import cloud_look
             if _syncing():

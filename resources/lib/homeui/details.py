@@ -1402,25 +1402,24 @@ class DetailsWindow(W._BaseWindow):
                                imdb_id='' if self.series else (self.hero.get('imdb_id') or ''),
                                show_tmdb_id=self.tmdb_id if self.series else '')
                 from .. import progress_events
-                progress_events.changed()
-                # v5.10.171: Floppy hears it too (playback reaches it through
-                # the Floppy service add-on; a mark by hand never played)
-                try:
-                    from .. import floppy_watched
-                    canon = str(self.canonical or '')
-                    floppy_watched.push_watched(
-                        media, title=(self.hero.get('title') or title) if not self.series else title,
-                        imdb=self.hero.get('imdb_id') or (canon.split(':')[0] if canon.startswith('tt') else ''),
-                        tmdb=self.tmdb_id or '', series_title=(self.hero.get('title') or '') if self.series else '',
-                        season=season, episode=episode,
-                        duration=float((existing or {}).get('duration') or 0))
-                except Exception:
-                    pass
+                progress_events.changed(nextup=not self.series)
             elif existing:
                 P.delete_entry(existing.get('media_type') or media, existing.get('canonical_id') or self.canonical,
                                existing.get('video_id') or video_id)
                 from .. import progress_events
                 progress_events.changed()
+            # every linked tracker hears a mark by hand too, and its removal
+            from .. import watch_marks
+            watch_marks.push(watched, media, canonical=self.canonical, imdb=self.hero.get('imdb_id') or '',
+                             tmdb=self.tmdb_id or '', title=self.hero.get('title') or title,
+                             titles=(self.hero.get('original_title') or '',), season=season, episode=episode,
+                             episode_title=title if self.series else '',
+                             duration=float((existing or {}).get('duration') or 0),
+                             video_id=(existing or {}).get('video_id') or video_id)
+            if watched and self.series:
+                # the show moves to its next episode in Next Up and Continue Watching
+                saved = (media, self.canonical, (existing or {}).get('video_id') or video_id)
+                watch_marks.later(lambda: self.app.api().nextup_marked(*saved))
         except Exception:
             self.app.log('watched failed:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
         self._load_progress()

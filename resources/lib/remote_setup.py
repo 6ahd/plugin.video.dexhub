@@ -171,6 +171,23 @@ def _serve(remote, req):
             except Exception as exc:
                 _log('open: %s' % exc)
             return
+        if isinstance(notice, dict) and notice.get('kind') == 'silo-approve':
+            # a device of the user's wants into Silo (silo_join.py)
+            try:
+                from . import silo_join
+                silo_join.on_notice(notice)
+            except Exception as exc:
+                _log('silo: %s' % exc)
+            return
+        if isinstance(notice, dict) and notice.get('kind') == 'items':
+            # an item of the other devices changed; only the accounts are read here
+            if notice.get('space') == 'servers':
+                try:
+                    from . import servers_space
+                    servers_space.tick()
+                except Exception as exc:
+                    _log('servers: %s' % exc)
+            return
         try:
             from . import cloud_profile
             cloud_profile.on_notice(notice)

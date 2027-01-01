@@ -63,7 +63,7 @@ class SimklWatched(unittest.TestCase):
         state=importlib.util.module_from_spec(spec);spec.loader.exec_module(state)
         env={name:getattr(state,name)for name in ('Snapshot','history','show_keys','coordinate')}
         loader=Mock(return_value=[{'season':1,'episode':n,'id':'ep'+str(n)}for n in (1,2,3)])
-        m=functions('nextup_logic.py',['_build_nextup_items'],
+        m=functions('nextup_logic.py',['_next_row','_build_nextup_items'],
                     xbmc=NS(log=Mock(),LOGDEBUG=0),_scope=NS(capture=lambda f:f),**env)
         self.m.nextup_history=lambda rows:self.m.list_recent_items(limit=0)
         return m._build_nextup_items(10,NS(sync_enabled=lambda:False),self.m,loader),loader
@@ -110,7 +110,7 @@ class SimklWatched(unittest.TestCase):
         props={'items':json.dumps([{'title':'Old suggestion'}]),'ts':str(int(time.time()))}
         window=NS(getProperty=lambda k:props.get(k,''),setProperty=props.__setitem__)
         build=Mock(return_value=[{'title':'Current suggestion'}])
-        m=functions('nextup_logic.py',['nextup_items_cached'],
+        m=functions('nextup_logic.py',['_read_cache','nextup_items_cached'],
             NEXTUP_CACHE_KEY='items',NEXTUP_CACHE_TS_KEY='ts',NEXTUP_CACHE_REV_KEY='rev',NEXTUP_CACHE_REV=2,
             NEXTUP_CACHE_TTL=600,NEXTUP_STALE_TTL=604800,json=json,time=time,
             _read_file_cache=lambda:(None,0),_write_file_cache=Mock(),_build_nextup_items=build,

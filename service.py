@@ -1609,6 +1609,9 @@ if __name__ == '__main__':
         # v5.10.366: DexCloud (cloud look, watch party); sleeps when not linked
         _thr.Thread(target=_hub_worker, args=(monitor,), name='DexHub-hub', daemon=True).start()
         _thr.Thread(target=_cloud_sync_loop, args=(monitor,), name='DexHubCloudLoop', daemon=True).start()
+        # titles marked watched by hand, told to Trakt, Simkl, MDBList and Nuvio
+        from resources.lib import marks_out as _marks_out
+        _thr.Thread(target=_marks_out.run, args=(monitor,), name='DexHub-marks', daemon=True).start()
         _thr.Thread(target=_tmdbh_player_maintenance, name='DexHubTMDbHMaintenance', daemon=True).start()
         _thr.Thread(target=_bytecode_warm_job, name='DexHubBytecodeWarm', daemon=True).start()
     except Exception as exc:

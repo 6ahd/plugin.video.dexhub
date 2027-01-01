@@ -474,3 +474,48 @@ def weekend(pools, today=None):
     ahead = [(today + datetime.timedelta(days=n)) for n in range(0, 7)]
     days = [d for d in ahead if d.weekday() in (3, 4, 5)][:3]
     return list(zip(days, picks[:3]))
+
+
+# ---------------------------------------------------------------- a title's own lettering (v5.10.693)
+def _logo_key(row):
+    return 'discover3:logo:%s:%s:%s' % (row.get('kind'), row.get('tmdb'), 'en' if english() else 'ar')
+
+
+def kept_logo(row):
+    """The lettering read before, or ''."""
+    from . import tmdb_direct as T
+    return (T._cache_get(_logo_key(row)) or {}).get('u') or '' if row.get('tmdb') else ''
+
+
+def _logo(row):
+    from . import tmdb_direct as T
+    key = _logo_key(row)
+    known = T._cache_get(key)
+    if known is not None:
+        return known.get('u') or ''
+    lang = 'en' if english() else 'ar'
+    try:
+        raw = T._request('/%s/%s/images' % ('tv' if row['kind'] == 'series' else 'movie', row['tmdb']),
+                         {'include_image_language': '%s,en,null' % lang}, timeout=8, max_attempts=1) or {}
+    except Exception:
+        return ''
+    if 'logos' not in raw:
+        return ''
+    found = [one for one in raw['logos'] if str(one.get('file_path') or '').endswith('.png')]
+    url = T._image_url((T._nuvio_logo_image(found, lang) or {}).get('file_path') or '', kind='logo')
+    T._cache_set(key, {'u': url}, 30 * 86400 if url else 3 * 86400)
+    return url
+
+
+def logos(rows, gone=lambda: False):
+    """(place, address) of each title's lettering as it comes, those on the screen first."""
+    from concurrent.futures import ThreadPoolExecutor
+    for start in range(0, len(rows), 4):
+        part = [(n, row) for n, row in enumerate(rows[start:start + 4], start) if row.get('tmdb')]
+        if gone() or not part:
+            return
+        with ThreadPoolExecutor(max_workers=4, thread_name_prefix='DexHub-logos') as pool:
+            found = list(pool.map(lambda one: _logo(one[1]), part))
+        for (n, _row_), url in zip(part, found):
+            if url:
+                yield n, url

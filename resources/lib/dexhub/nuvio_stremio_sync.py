@@ -1453,6 +1453,37 @@ class Nuvio:
         return merged
 
     @staticmethod
+    def mark(job):
+        """A mark made by hand (marks_out): the progress row finished and the title in Nuvio's
+        watched list, as its own apps do; an un-mark takes both away."""
+        ids = job.get('ids') or {}
+        cid = ids.get('imdb_id') or ('tmdb:%s' % ids['tmdb_id'] if ids.get('tmdb_id') else '')
+        if not cid:
+            return False
+        season, episode = (job['season'], job['episode']) if job['series'] else (None, None)
+        pid, origin = Nuvio._profile_id(), _nuvio_client_id()
+        video = str(job.get('video_id') or '')
+        if not video.startswith(('tt', 'tmdb:')):       # a server's own number: Nuvio cannot open it
+            video = '%s:%s:%s' % (cid, season, episode) if job['series'] else cid
+        if job['watched']:
+            row = {'imdb_id': ids.get('imdb_id') or '', 'tmdb_id': ids.get('tmdb_id') or '', 'canonical_id': cid,
+                   'media_type': 'series' if job['series'] else 'movie', 'video_id': video,
+                   'season': season, 'episode': episode, 'position': job['duration'], 'duration': job['duration'],
+                   'updated_at': int(job['at']), 'finished': True}
+            Nuvio.sync_progress([row], direction='push')
+            Nuvio._rpc('sync_push_watched_items', {'p_profile_id': pid, 'p_origin_client_id': origin, 'p_items': [
+                {'content_id': cid, 'content_type': 'series' if job['series'] else 'movie', 'title': job.get('title') or '',
+                 'season': season, 'episode': episode, 'watched_at': int(job['at'] * 1000)}]})
+            return True
+        names = [cid] + (['tmdb:%s' % ids['tmdb_id']] if ids.get('tmdb_id') and ids.get('imdb_id') else [])
+        Nuvio._rpc('sync_delete_watch_progress', {
+            'p_keys': [_nuvio_key(n, job['series'], season, episode) for n in names],
+            'p_profile_id': pid, 'p_origin_client_id': origin})
+        Nuvio._rpc('sync_delete_watched_items', {'p_profile_id': pid, 'p_origin_client_id': origin, 'p_keys': [
+            dict({'content_id': n}, **({'season': season, 'episode': episode} if job['series'] else {})) for n in names]})
+        return True
+
+    @staticmethod
     def sync_progress(rows, direction='both'):
         pid = Nuvio._profile_id()
         remote, old_keys = [], []
