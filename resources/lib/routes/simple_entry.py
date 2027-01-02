@@ -115,6 +115,8 @@ def _add(label, action='', asset='settings.png', plot='', folder=True,
     if action:
         q['action'] = action
     path = _url(**q)
+    from resources.lib.dialog_direction import aright
+    label = aright(label)            # "Nuvio • متصل" from the right
     item = xbmcgui.ListItem(label=label)
     try:
         # Kodi 20+: the info tag (setInfo is deprecated and logs a warning)

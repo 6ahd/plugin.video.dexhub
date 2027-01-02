@@ -224,7 +224,7 @@ class EditorWindow(xbmcgui.WindowXMLDialog):
             'ob.subtitle': txt('اختر الأزرار التي تظهر في شريط المشغل وترتيبها', 'Choose which buttons the player bar shows, and their order'),
             'ob.preview': txt('شريط المشغل كما سيظهر', 'The player bar as it will look'),
             'ob.hidden': txt('مخفي، ليس في الشريط', 'hidden, not in the bar'),
-            'ob.hint': txt('OK إظهار أو إخفاء   ·   ◀ ▶ تحريك في الشريط', 'OK show or hide   ·   ◀ ▶ move in the bar'),
+            'ob.hint': txt('\u200fOK إظهار أو إخفاء   ·   ◀ ▶ تحريك في الشريط', 'OK show or hide   ·   ◀ ▶ move in the bar'),
             'ob.restore': txt('الترتيب الافتراضي', 'Restore default'),
             'ob.done': txt('تم', 'Done'),
         }
@@ -248,6 +248,8 @@ class EditorWindow(xbmcgui.WindowXMLDialog):
         fanart = (xbmc.getInfoLabel('Player.Art(fanart)') or xbmc.getInfoLabel('Player.Art(tvshow.fanart)')
                   or xbmcgui.Window(10000).getProperty('dexhub.source.fanart')
                   or '%s/resources/media/bp_popular_movie.jpg' % self.root)
+        def brief(name):        # "a capsule named like the button · like Dex Hub TV": its first part fits
+            return name.split(' · ')[0].split(' (')[0]
         values = {
             'ob.style': style,
             'ob.fanart': fanart,
@@ -256,13 +258,13 @@ class EditorWindow(xbmcgui.WindowXMLDialog):
             'ob.c.accent': props.get('dhs.osd.focus') or props['dhs.osd.accent'],
             'ob.c.onaccent': props['dhs.osd.on_accent'],
             'ob.c.shape': '%s/resources/media/osdshape/osdfocus_%s.png' % (self.root, props.get('dhs.osd.shape') or 'circle'),
-            'ob.look.shape': '%s:  [B]%s[/B]' % (txt('المؤشر', 'Cursor'), osd_look.label(osd_look.SHAPE, shape, txt)),
-            'ob.look.style': '%s:  [B]%s[/B]' % (txt('النمط', 'Style'), osd_look.label(osd_look.STYLE, style, txt)),
-            'ob.look.dim': '%s:  [B]%s[/B]' % (txt('التعتيم', 'Darkness'), osd_look.label(osd_look.DIM, dim, txt)),
-            'ob.look.accent': '%s:  [B]%s[/B]' % (txt('اللون', 'Colour'), osd_look.label(osd_look.ACCENT, accent, txt)),
-            'ob.look.names': '%s:  [B]%s[/B]' % (txt('الاسم في الكبسولة', 'Name in pill'), osd_look.label(osd_look.NAMES, osd_look.value(osd_look.NAMES), txt)),
-            'ob.look.design': '%s:  [B]%s[/B]' % (txt('التصميم', 'Design'), osd_look.label(osd_look.DESIGN, osd_look.value(osd_look.DESIGN), txt)),
-            'ob.look.title': '%s:  [B]%s[/B]' % (txt('أزرار صفحة العمل', 'Title buttons'), osd_look.label(osd_look.TITLE, osd_look.value(osd_look.TITLE), txt)),
+            'ob.look.shape': '%s:  [B]%s[/B]' % (txt('المؤشر', 'Cursor'), brief(osd_look.label(osd_look.SHAPE, shape, txt))),
+            'ob.look.style': '%s:  [B]%s[/B]' % (txt('النمط', 'Style'), brief(osd_look.label(osd_look.STYLE, style, txt))),
+            'ob.look.dim': '%s:  [B]%s[/B]' % (txt('التعتيم', 'Darkness'), brief(osd_look.label(osd_look.DIM, dim, txt))),
+            'ob.look.accent': '%s:  [B]%s[/B]' % (txt('اللون', 'Colour'), brief(osd_look.label(osd_look.ACCENT, accent, txt))),
+            'ob.look.names': '%s:  [B]%s[/B]' % (txt('الاسم في الكبسولة', 'Name in pill'), brief(osd_look.label(osd_look.NAMES, osd_look.value(osd_look.NAMES), txt))),
+            'ob.look.design': '%s:  [B]%s[/B]' % (txt('التصميم', 'Design'), brief(osd_look.label(osd_look.DESIGN, osd_look.value(osd_look.DESIGN), txt))),
+            'ob.look.title': '%s:  [B]%s[/B]' % (txt('أزرار صفحة العمل', 'Title buttons'), brief(osd_look.label(osd_look.TITLE, osd_look.value(osd_look.TITLE), txt))),
         }
         for prop, value in values.items():
             self.setProperty(prop, value)
@@ -371,7 +373,8 @@ def edit(txt=None):
     txt = txt or _txt
     try:
         root = _addon().getAddonInfo('path')
-        window = EditorWindow('dexhub_osd_buttons.xml', root, 'Default', '1080i', txt=txt, root=root)
+        from .homeui import ui_size          # v5.10.694: from the right in Arabic (the bar it draws stays as the player's)
+        window = EditorWindow(ui_size.one_size('dexhub_osd_buttons.xml'), root, 'Default', '1080i', txt=txt, root=root)
         window.doModal()
         del window
         return True

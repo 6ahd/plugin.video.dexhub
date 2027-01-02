@@ -6,6 +6,7 @@ Collections are the active set's folders with the posters of their first
 catalog (kept a day in homeui/discover.json); Calendar is the calendar's own
 list. Only the page on screen is read.
 """
+import re
 import datetime
 import json
 import os
@@ -519,3 +520,66 @@ def logos(rows, gone=lambda: False):
         for (n, _row_), url in zip(part, found):
             if url:
                 yield n, url
+
+
+def story(row):
+    """{'plot', 'genres', 'runtime'} of a title whose list brought its name only."""
+    from . import tmdb_direct as T
+    if not row.get('tmdb'):
+        return {}
+    lang = 'en' if english() else 'ar'
+    key = 'dh_story_%s_%s_%s' % (lang, row.get('kind'), row['tmdb'])
+    known = T._cache_get(key)
+    if known is not None:
+        return known
+    path = '/%s/%s' % ('tv' if row.get('kind') == 'series' else 'movie', row['tmdb'])
+    found = {}
+    for tongue in ('ar-SA', 'en-US') if lang == 'ar' else ('en-US',):
+        try:
+            raw = T._request(path, {'language': tongue}, timeout=8, max_attempts=1) or {}
+        except Exception:
+            return found
+        found.setdefault('genres', [one.get('name') or '' for one in raw.get('genres') or []][:1])
+        found.setdefault('runtime', raw.get('runtime') or 0)
+        found['plot'] = raw.get('overview') or ''
+        if found['plot']:
+            break
+    T._cache_set(key, found, 14 * 86400)
+    return found
+
+
+RLM = '\u200f'
+
+
+def lines(text, width=72, most=3):
+    """A story as lines of its own: Kodi measures an Arabic line before its letters are joined, and a line
+    it breaks itself can come out wider than its box with the first word cut."""
+    if not re.search('[\u0600-\u06ff]', str(text or '')):          # Kodi breaks Latin letters well
+        text = ' '.join(str(text or '').split())
+        return text if len(text) <= width * most else text[:width * most].rsplit(' ', 1)[0].rstrip(' .,·') + '…'
+    out = []
+    for word in str(text or '').split():
+        if out and len(out[-1]) + len(word) < width:
+            out[-1] += ' ' + word
+        elif len(out) == most:
+            out[-1] = out[-1].rstrip(' .,،؛') + '…'
+            break
+        else:
+            out.append(word)
+    return '\n'.join(toward(line) for line in out)
+
+
+def toward(text):
+    """Right to left from its start when it has Arabic, also when a Latin name opens it."""
+    return RLM + text if re.search('[\u0600-\u06ff]', text or '') else text
+
+
+def short(text, width=64):
+    """One line, ended at a word (Kodi cuts a long Arabic line at its start)."""
+    text = ' '.join(str(text or '').split())
+    return toward(text if len(text) <= width else text[:width].rsplit(' ', 1)[0].rstrip(' .,،:؛') + '…')
+
+
+def readable(text):
+    """A name our fonts can draw (they have no Japanese, Chinese or Korean letters), else ''."""
+    return '' if re.search('[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]', text or '') else text

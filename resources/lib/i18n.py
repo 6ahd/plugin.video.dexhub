@@ -4225,3 +4225,19 @@ STRINGS.update({
     'أزرار اللغات في كيبورد البحث': "Language buttons on the search keyboard",
     'EN وعربي و123 جنب الحروف؛ بدونها تجي الأرقام آخر الصف': 'EN, Arabic and 123 next to the letters; without them the digits come at the end of the row',
 })
+# v5.10.694: the settings centre and its panels
+STRINGS.update({
+    'مربع واحد تحت الساعة': 'One box under the clock',
+    'اضغط على الساعة يفتح لك الطقس والتنبيهات والحساب والخيارات والطاقة سوا، وتختفي أزرارها من الشريط':
+        'Press the clock for the weather, alerts, account, options and power together; their own buttons leave the bar',
+    'بوستر كبير، والأقسام تحت بعض': 'A large poster, the sections under one another',
+    'الألوان': 'Colours', 'التحديد': 'Focus', 'الواجهة': 'Interface', 'الشريط': 'Bar', 'الصفوف': 'Rows', 'البطاقات': 'Cards',
+    'البانر': 'Banner', 'الصور': 'Pictures', 'التقييمات': 'Ratings', 'السلوك': 'Behaviour', 'الجوال': 'Phone', 'المتابعة': 'Watching',
+    'التحميلات': 'Downloads', 'تابع التحميلات وشغّلها واحذفها': 'Follow your downloads, play them or delete them',
+    'زجاج غامق فضي': 'Dark silver glass', 'كبسولة باسم الزر · مثل Dex Hub TV': "A pill with the button's name · like Dex Hub TV",
+    'قرص زجاجي · مثل Dex Hub TV': 'A glass disc · like Dex Hub TV', 'غير مربوط': 'Not linked', '%d إضافة': '%d add-ons',
+    '%d مزود · %d مفهرس': 'Providers %d · Indexers %d', 'شاشة كودي': "Kodi's screen", 'فتح أو تغيير': 'Open', 'مطوّل': 'Hold',
+    'للافتراضي': 'Default', 'للأقسام': 'Sections', 'غيّرتها': 'You changed', 'فيه': 'Inside', 'الاختيارات': 'Choices',
+    'اضغط OK للفتح': 'Press OK to open', 'أهم الخيارات في أقسام قصيرة': 'The main options in short sections',
+    'اضغط OK واكتب كلمة. وتحت اللي غيّرته عن الافتراضي': 'Press OK and type a word. Below: what you changed from its default',
+})

@@ -30,6 +30,13 @@ if lib_path not in sys.path:
 from resources.lib.thread_registry import install as _no_dangling
 _no_dangling()
 
+# v5.10.694: Arabic lines opened by a Latin name, from the right in Kodi's dialogs (dialog_direction.py)
+try:
+    from resources.lib.dialog_direction import install as _aright
+    _aright()
+except Exception:
+    pass
+
 from resources.lib.tvos_compat import install as install_tvos_compat
 install_tvos_compat()
 

@@ -1340,6 +1340,10 @@ class SetupWindow(xbmcgui.WindowXMLDialog):
     PROVIDERS, INDEXERS, ENGINE = 100, 110, 120
     BACK = {9, 10, 92, 216, 247, 257, 275, 61448, 61467}
 
+    def setProperty(self, name, value):
+        from .dialog_direction import aright
+        super(SetupWindow, self).setProperty(name, aright(value))
+
     def __init__(self, *args, **kwargs):
         super(SetupWindow, self).__init__(*args)
         self._inited = False
@@ -1447,7 +1451,8 @@ def setup():
     try:
         import xbmcaddon
         path = xbmcaddon.Addon('plugin.video.dexhub').getAddonInfo('path')
-        window = SetupWindow('dexhub_usenet.xml', path, 'Default', '1080i')
+        from .homeui import ui_size
+        window = SetupWindow(ui_size.one_size('dexhub_usenet.xml'), path, 'Default', '1080i')
         try:
             window.doModal()
         finally:

@@ -580,7 +580,7 @@ class DiscoverWindow(RtlWindow, xbmcgui.WindowXMLDialog):
             return
         heading = self.getProperty('dw.s%d.heading' % (cid - 400))
         for name, value in (('fanart', row.get('fanart') or row.get('cover') or row.get('poster') or ''), ('title', row.get('title') or ''),
-                            ('logo', '' if key == 'collections' else F.kept_logo(row)), ('plot', row.get('plot') or ''),
+                            ('logo', '' if key == 'collections' else F.kept_logo(row)), ('plot', F.lines(row.get('plot'))),
                             ('place', _t('اكتشف  ›  %s', 'Discover  ›  %s') % heading),
                             ('meta', row.get('group') or '' if key == 'collections' else
                              '  ·  '.join(p for p in (_date_words(datetime.date.fromisoformat(row['date'])), row.get('code'), row.get('sub')) if p)

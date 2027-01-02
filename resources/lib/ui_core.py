@@ -97,6 +97,10 @@ def _menu_command(command):
 def add_item(label, path, is_folder=True, info=None, art=None, properties=None, label2=None, ids=None, context_menu=None, is_favorite=None, cast=None):
     label = tr(label)
     label2 = tr(label2 or '') if label2 else ''
+    if not ids and not (info or {}).get('mediatype'):
+        # v5.10.694: a menu's row ("Trakt • متصل"), from the right; a title's name stays as it is
+        from .dialog_direction import aright
+        label = aright(label)
     # v5.10.117: offscreen. A listing's items go to Kodi (or to a Home row)
     # finished; without it every setter of every item waits for Kodi's GUI
     # lock, which the skin holds while it draws (twenty waits per title,

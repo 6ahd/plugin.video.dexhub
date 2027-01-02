@@ -19,9 +19,12 @@ Values are read from one settings snapshot as the centre opens; the few
 that need more (the linked accounts, an add-on's name) are read on a thread
 and fill their cards a moment later.
 
-Layout: dexhub_control.xml (gen_control_xml.py).
+v5.10.694: dexhub_centre.xml (tools/settings/page_xml.py). Every section has its colour, the long ones
+show their options in groups under tabs (GROUPS), the panel lists the choices, the switch between Basic
+and All stands under the sections, and the search row lists what was changed.
 """
 import os
+import re
 import threading
 import time
 
@@ -29,8 +32,10 @@ import xbmc
 import xbmcaddon
 import xbmcgui
 
+from .rtl_lists import RtlWindow
+
 ADDON_ID = 'plugin.video.dexhub'
-SECTIONS, ENTRIES = 100, 200
+SECTIONS, TABS, ENTRIES = 100, 150, 200
 A_BACK = {9, 10, 92, 216, 247, 257, 275, 61448, 61467}
 LAST_PROP = 'dexhub.control.section'
 ENTRY_PROP = 'dexhub.control.entry'     # v5.10.358: the entry last opened
@@ -73,7 +78,7 @@ def install_route_hook(argv):
 # (key, kind, icon, title, line, where); where: '' everywhere, 'skin' in
 # skin.dexhub, 'addon' outside it, 'player' in skin.dexhub or Arctic Fuse 3,
 # 'coreelec' on CoreELEC
-SECTION_LIST = (('theme', 'palette', 'الثيم والمظهر', 'الثيم والألوان والزجاج والتحديد', (('interface_fonts', 'open', 'tags', 'خط الواجهة وحجمه', 'من إعدادات كودي، أو خط من ملفاتك', ''), ('screensaver', 'open', 'moon', 'شاشة التوقف', 'سينما أو سبوتلايت أو قائمتك أو أخبار السينما، مع معاينة', ''), ('glass_focus', 'open', 'sliders', 'الزجاج والتحديد', 'تشغيل الزجاج ولون التحديد وحركته', ''), ('theme', 'open', 'palette', 'أشكال الثيمات والألوان', 'معاينة الثيمات واختيار الألوان', ''), ('focus_colour', 'run', 'palette', 'لون التحديد', 'لون المؤشر في السكين ونوافذ كودي', 'skin'), ('focus_text', 'pick', 'tags', 'الكتابة على التحديد', 'تلقائي حسب اللون أو أبيض أو داكن', 'skin'), ('kodi_focus', 'pick', 'sliders', 'شكل التحديد', 'داخله وحلقته: داخل داكن وحلقة ملونة في الشريط مثل البروفايل، أو تعبئة بلون التحديد أو أبيض أو لون العمل', 'skin'), ('header_look', 'pick', 'sliders', 'شكل الهيدر', 'كبسولات، أو نظيف بدون كبسولات، أو شريط زجاجي واحد بظل وحافة مضيئة', 'skin'), ('ui_motion', 'pick', 'wand-magic-sparkles', 'حركة الواجهة', 'غنية: الرئيسية تفتح بتكبير خفيف، الهيدر ينزل بعدها، والتبويب المحدد يرتد', 'skin'), ('amoled', 'toggle', 'moon', 'أسود كامل AMOLED', 'خلفية الصفحات سوداء تمامًا', 'skin'), ('glow', 'pick', 'wand-magic-sparkles', 'إضاءة الصفحات', 'هادئة أو قوية أو بدون', 'skin'), ('page_tone', 'pick', 'palette', 'لون خلفية الصفحات', 'يتبع لون العمل، أو كحلي أو أسود أو لون ثيمك أو غيرها، لصفحة الكوليكشن وصفحة العمل', 'skin'), ('art_rotate', 'pick', 'images', 'تبديل البوسترات والخلفيات', 'صور مختلفة من TMDb لكل عمل كل فترة، مثل Apple TV ونتفلكس', ''), ('focus_glow', 'toggle', 'wand-magic-sparkles', 'إضاءة حول البطاقة المحددة', 'هالة خفيفة بلون التحديد', 'skin'), ('background_style', 'pick', 'display', 'نمط الخلفية', 'خلفية كاملة أو سينمائية أو هادئة أو داكنة', ''), ('clean_look', 'toggle', 'wand-magic-sparkles', 'مظهر نظيف', 'تحديد أبيض، سطر المعلومات كلام بدون كبسولات ملونة، وأسماء الصفوف مختصرة', 'skin'), ('focus_motion', 'pick', 'wand-magic-sparkles', 'حركة التحديد', 'تكبير أو رفع أو قفزة أو إضاءة', ''), ('category_theme', 'open', 'sliders', 'كل خيارات الثيم والمظهر', 'الخيارات التفصيلية لهذا القسم', ''))), ('home', 'house', 'الرئيسية والصفوف', 'التخطيط والتنقّل والبطاقات والبانر', (('home_layout_mode', 'pick', 'display', 'وضع الواجهة', 'Dex Hub أو Cinematic أو Abyss، بصورة لكل واحد', 'skin'), ('abyss_tone', 'pick', 'palette', 'ألوان Abyss', 'Ink وSlate وAltair وFrost وBoreal، تتغير على طول', 'abyss'), ('ui_direction', 'pick', 'display', 'اتجاه الواجهة', 'تلقائي حسب لغة Dex Hub، أو من اليمين أو من اليسار: الشريط والهيرو والصفوف', 'tv'), ('nav_position', 'pick', 'list-ul', 'مكان تبويبات الأقسام', 'شريط علوي أو قائمة جانبية', 'classic'), ('nav_icons', 'toggle', 'list-ul', 'القائمة الجانبية أيقونات فقط', 'ما تنفتح بالكلمات لما تروح لها', 'classic'), ('nav_autohide', 'toggle', 'circle-xmark', 'إخفاء القائمة عند التمرير', 'الشريط العلوي أو القائمة الجانبية تختفي لما تنزل للصفوف وترجع لما تطلع أو تروح يسار', 'classic'), ('nav_focus_open', 'toggle', 'circle-dot', 'فتح الأقسام بالتمرير', 'القسم ينفتح لما توقف على أيقونته ثانية، بدون ضغط', 'skin'), ('nav_names', 'toggle', 'list-ul', 'أسماء الأقسام', 'أسماء بجانب أيقونات الشريط', 'classic'), ('bar_sections', 'open', 'list-ul', 'أقسام الشريط', 'إخفاء أي قسم، أو قسم جديد باسمك وكتالوجاتك', ''), ('bar_order', 'open', 'sliders', 'ترتيب أيقونات الشريط', 'فوق وتحت في القائمة الجانبية، ونفس الترتيب في الشريط العلوي', ''), ('bar_addons', 'toggle', 'shapes', 'زر الإضافات في الشريط', 'يفتح إضافات كودي بضغطة؛ يظهر لما يكون قسم الإضافات مخفي من الشريط، عشان ما يتكرر', 'skin'), ('bar_skin_back', 'toggle', 'arrow-rotate-left', 'زر الرجوع للسكين الثاني في الشريط', 'بجانب زر الطاقة، يرجعك لسكينك الثاني بضغطة', 'skin'), ('bar_weather', 'toggle', 'clock-rotate-left', 'الطقس في لوحة التنبيهات', 'يظهر لما تفتح الجرس، إذا فيه إضافة طقس مفعّلة في إعدادات كودي', 'skin'), ('bar_sysinfo', 'toggle', 'gauge-high', 'حرارة المعالج والرام', 'تظهر في لوحة التنبيهات لما تفتح الجرس', 'skin'), ('folder_view', 'pick', 'sliders', 'طريقة فتح الكوليكشن', 'تبويبات (الكل، Top 10…) وصف واحد مثل المنصات، أو صفوف بوسترات', ''), ('follow_rows', 'toggle', 'layer-group', 'الصفوف التابعة عند الوقوف', 'فتح الكوليكشن المحدد في صف تحته؛ التحكم متاح لكل صف', ''), ('follow_works', 'toggle', 'film', 'توصيات الأعمال في صف تابع', 'للأفلام والمسلسلات؛ معطّل افتراضيًا ويمكن تفعيله لكل صف', ''), ('search', 'open', 'search', 'بحث', 'أفلام ومسلسلات وأشخاص من كل مصادرك', ''), ('search_modes', 'toggle', 'search', 'أزرار اللغات في كيبورد البحث', 'EN وعربي و123 جنب الحروف؛ بدونها تجي الأرقام آخر الصف', ''), ('layout', 'open', 'table-cells-large', 'أشكال الصفوف والكتالوجات', 'شكل كل صف وترتيبه وحجمه', ''), ('catalogs', 'open', 'layer-group', 'إدارة الكتالوجات والمجموعات', 'اختيار الكتالوجات وترتيب المجموعات', ''), ('new_rows', 'toggle', 'circle-xmark', 'صفوف جديدة مخفية', 'تنتظرك في ترتيب الصفحة', ''), ('group_recs', 'toggle', 'layer-group', 'تجميع التوصيات', '«لأنك شاهدت» في صف واحد', ''), ('community', 'open', 'users', 'Dex Community', 'كتالوجات جاهزة تضيفها بضغطة', ''), ('dexworld_rows', 'open', 'layer-group', 'صفوف DexWorld', 'شبكات ومنصات واستوديوهات في الرئيسية والأفلام والمسلسلات، أو بدون', ''), ('refresh', 'open', 'arrows-rotate', 'تحديث الرئيسية', 'جلب الصفوف من جديد', ''), ('bg_settle', 'toggle', 'image', 'الخلفية تتبع التحديد بعد التوقف', 'خلفية الرئيسية تتغير لما توقف على العمل، فالتنقل أخف', 'skin'), ('card_style', 'pick', 'layer-group', 'عناوين البطاقات', 'على الصورة أو تحتها أو بدون', ''), ('poster_logo', 'toggle', 'image', 'بوسترات بشعار العمل', 'البوستر أغمق شوي وشعار العمل واضح عليه من تحت، مثل Apple TV', 'skin'), ('title_look', 'open', 'clapperboard', 'شكل صفحة العمل', 'كلاسيكي بالبوستر أو بدونه أو سينمائي، والأقسام صفحة وحدة أو تبويبات', 'skin'), ('title_style', 'pick', 'image', 'عنوان العمل', 'شعار العمل أو نص', ''), ('spotlight', 'run', 'clapperboard', 'أعمال السبوت لايت', 'الصف اللي تجي منه أعمال السبوت لايت في هذا القسم، أو بدون', 'skin'), ('spot_count', 'run', 'clapperboard', 'عدد أعمال السبوت لايت', 'من 5 إلى 20 عمل', 'skin'), ('spot_section', 'toggle', 'display', 'سبوت لايت كامل', 'لما تطلع للسبوت لايت تنزل الصفوف تحت ويصير العمل قدامك مثل Arctic Fuse 3', 'skin'), ('row_dim', 'pick', 'display', 'تعتيم الصفوف', 'الصفوف غير المحددة', ''), ('watched_titles', 'pick', 'circle-xmark', 'الأفلام اللي شفتها', 'عادية أو باهتة أو مخفية في صفوف الرئيسية؛ متابعة المشاهدة والمكتبة والبحث ما تتأثر', ''), ('row_source', 'toggle', 'tags', 'إظهار مصدر الصف', 'From بجانب عنوان الصف', ''), ('season_names', 'toggle', 'tags', 'أسماء المواسم', 'الموسم 1: Murder House بدل الموسم 1', ''), ('rating_inline', 'toggle', 'star', 'التقييم في سطر التفاصيل', 'بعد التصنيفات والسنة والمدة بدل سطر لحاله', ''), ('compact_hero', 'toggle', 'display', 'هيرو الصفين أصغر', 'أزرار وأسماء صفوف أصغر ونبذة أعرض في وضع الصفين', 'classic'), ('kenburns', 'toggle', 'image', 'تحريك الخلفيات', 'حركة بطيئة للصورة خلف العمل', ''), ('focus_gif', 'toggle', 'film', 'الصور المتحركة', 'صور GIF للأعمال اللي فيها', ''), ('carousel', 'toggle', 'clapperboard', 'تدوير البانر', 'التنقل التلقائي بين الأعمال', ''), ('plot_scroll', 'toggle', 'sliders', 'تحريك النبذة', 'تمرير النبذة الطويلة', ''), ('hide_plot', 'toggle', 'circle-xmark', 'إخفاء النبذة', 'واجهة أبسط مع عنوان العمل وتفاصيله', ''), ('hero_shuffle', 'toggle', 'clapperboard', 'خلط أعمال البانر', 'ترتيب جديد كل يوم من نفس الكتالوج', ''), ('category_home', 'open', 'sliders', 'كل خيارات الرئيسية والصفوف', 'الخيارات التفصيلية لهذا القسم', ''))), ('trailers', 'clapperboard', 'التريلر', 'التشغيل التلقائي والصوت والجودة وملء الشاشة', (('trailers', 'pick', 'clapperboard', 'التريلرات', 'متى يبدأ تريلر العمل المحدد', ''), ('trailer_sound', 'toggle', 'film', 'صوت التريلر', 'التريلر بصوته أو صامت', ''), ('theme_music', 'toggle', 'film', 'الموسيقى الخلفية', 'موسيقى العمل تشتغل بهدوء في صفحته، وتوقف مع التريلر والتشغيل', ''), ('theme_music_volume', 'pick', 'film', 'مستوى الموسيقى الخلفية', 'صوت كودي ينزل لهذا المستوى وقت الموسيقى ويرجع بعدها', ''), ('trailer_volume', 'pick', 'film', 'مستوى صوت التريلر', 'من 0 إلى 100؛ يرجع صوت المشاهدة بعد التريلر', ''), ('trailer_place', 'pick', 'clapperboard', 'مكان التريلر', 'خلف الصفحة، أو داخل البطاقة المحددة وهي مفتوحة في صفها', ''), ('trailer_clean', 'toggle', 'circle-xmark', 'تريلر بدون كتابة', 'الشعار والتصنيفات والتقييمات تختفي وقت التريلر وترجع مع أي زر', ''), ('immersive_after', 'pick', 'clapperboard', 'ملء الشاشة بعد', 'بعد كم ثانية يملأ التريلر الشاشة وتختفي الصفوف', 'classic'), ('category_trailers', 'open', 'sliders', 'كل خيارات التريلر', 'الخيارات التفصيلية لهذا القسم', ''))), ('player', 'circle-play', 'المشغّل', 'التشغيل وأزرار المشغّل وشكله والحلقة التالية', (('audio_tracks', 'open', 'sliders', 'الصوت والفيديو', 'مسارات الصوت والصورة والترجمة وتفضيلات التشغيل', ''), ('ppi_page', 'pick', 'gauge-high', 'زر PPI في المشغل', 'يفتح صفحة Dex Hub أو TinyPPI', 'player'), ('player_element_capsule', 'run', 'sliders', 'التصنيف الرقابي عند بداية التشغيل', 'تفعيل بطاقة التصنيف ووقت ظهورها ومكانها ومدتها', ''), ('player_element_loading', 'run', 'image', 'خلفية وشعار أثناء التحميل', 'انتقال ناعم للفيديو عند توفر أول إطار؛ يحتاج سكين Dex Hub المحدث', 'skin'), ('player_element_logo', 'run', 'image', 'شعار العمل · Clear logo', 'إظهار الشعار وحجمه ومكانه', 'player'), ('player_element_studio', 'run', 'image', 'شعار الاستديو', 'إظهار الشعار وحجمه وزاوية عرضه', 'player'), ('player_element_plot', 'run', 'list-ul', 'الوصف · Plot', 'حجم الخط وعرض الوصف والتمرير', 'player'), ('player_element_badges', 'run', 'tags', 'شارات الجودة · Badges', 'الحجم والمكان والشفافية والوضوح', 'player'), ('player', 'open', 'circle-play', 'خيارات المشغل', 'الشعار والتقييمات وسطر المعلومات', 'player'), ('osd_buttons', 'open', 'circle-play', 'أزرار المشغل وشكله', 'الأزرار وترتيبها مع معاينة النمط واللون', 'player'), ('format_show', 'pick', 'tags', 'شعارات الصيغ', 'شعار الصورة والصوت والطبقة: مطفية، أو في صفحة المعلومات، أو أول الفيلم', 'player'), ('format_style', 'pick', 'palette', 'شكل شعارات الصيغ', 'زجاجي أو معدني', 'player'), ('format_imax', 'toggle', 'film', 'شعار IMAX', 'يظهر مع الشعارات إذا اسم الملف فيه IMAX', 'player'), ('format_osd', 'toggle', 'film', 'شعارات الصيغ مع قائمة المشغل', 'شريط الشعارات تحت الساعة كل ما فتحت القائمة', 'player'), ('player_element_format', 'open', 'sliders', 'شعارات الصيغ أول الفيلم', 'مكانها وحجمها وكم ثانية تجلس', 'player'), ('osd_preset', 'pick', 'wand-magic-sparkles', 'شكل جاهز للمشغل', 'Nuvio وApple TV وNetflix وغيرها بضغطة', 'player'), ('osd_style', 'pick', 'display', 'نمط شريط المشغل', 'كلاسيكي أو زجاجي أو سينمائي أو بسيط', 'player'), ('osd_dim', 'pick', 'sliders', 'تعتيم خلفية المشغل', 'من شفاف بدون ظل إلى 95%', 'player'), ('osd_area', 'pick', 'sliders', 'مكان ظل المشغل', 'تحت الشريط أو فوق وتحت أو بدون', 'player'), ('osd_scrim', 'pick', 'palette', 'لون ظل المشغل', 'أسود أو لون الثيم أو العمل أو لون تختاره', 'player'), ('osd_buttons_bg', 'pick', 'circle-dot', 'خلفية أزرار المشغل', 'بدون أو شكل خفيف أو إطار', 'player'), ('osd_shape', 'pick', 'circle-dot', 'شكل المؤشر في المشغل', 'دائرة أو مربع أو حلقة أو خط أو نقطة أو شفاف', 'player'), ('osd_icons', 'pick', 'shapes', 'أيقونات المشغل', 'ممتلئة أو لونين أو عريضة أو رفيعة', 'player'), ('osd_accent', 'pick', 'palette', 'لون المشغل', 'أبيض أو لون الثيم أو يتبع العمل المشغّل', 'player'), ('badges_visible', 'toggle', 'sliders', 'إظهار رموز الجودة في المشغّل', 'إخفاؤها أو إرجاعها دون تغيير حزمة الرموز', ''), ('badges_brightness', 'pick', 'sliders', 'وضوح رموز الجودة', 'واضح بلا تعتيم أو هادئ', ''), ('badges', 'open', 'tags', 'رموز الجودة', 'في المشغل والسيرفرات والروابط', ''), ('episodes', 'open', 'forward-step', 'الحلقات والتخطي', 'الحلقة التالية وتخطي المقدمة', ''), ('credits_panel', 'pick', 'forward-step', 'شاشة نهاية الحلقة', 'الحلقة التالية أو أعمال مشابهة مع بداية التترات', ''), ('after_play', 'pick', 'circle-play', 'شاشة بعد التشغيل', 'متى تطلع: وين وقفت، وحفظ مشاهدتك، والتقييم والحلقة التالية', ''), ('after_play_time', 'pick', 'clock-rotate-left', 'مدة شاشة بعد التشغيل', 'تظل لين تقفلها، أو تختفي لحالها بعد وقت', ''), ('category_player', 'open', 'sliders', 'كل خيارات المشغّل', 'الخيارات التفصيلية لهذا القسم', ''))), ('metadata', 'image', 'الميتاداتا والصور', 'المصادر واللغة والبوسترات والشعارات والتقييمات', (('metadata_refresh', 'toggle', 'arrows-rotate', 'تحديث الميتاداتا تلقائيًا', 'استكمال البيانات وتحديث التقييم وحالة المسلسل دوريًا', ''), ('image_quality', 'run', 'image', 'جودة الصور', 'الخلفيات والبوسترات: عادية، أو عالية 1080 للأجهزة القوية', ''), ('meta_source', 'run', 'database', 'مصدر الميتاداتا والصور', 'للكتالوجات وصفحات الأعمال', ''), ('meta_lang', 'pick', 'language', 'لغة الميتاداتا', 'لغة القصص والشعارات', ''), ('server_meta', 'pick', 'server', 'ميتاداتا السيرفرات', 'Plex وEmby وJellyfin وSilo', ''), ('tmdb_key', 'run', 'key', 'مفتاح TMDb', 'مفتاحك الخاص يسرّع الصفحات', ''), ('mdblist_key', 'run', 'key', 'مفتاح MDBList', 'التقييمات كاملة: IMDb وRotten Tomatoes وMetacritic وTrakt وLetterboxd', ''), ('posters', 'open', 'images', 'مصدر البوسترات', 'بوسترات الكتالوجات كلها', ''), ('logos', 'open', 'image', 'الشعارات والخلفيات', 'Fanart.tv وClearLogo', ''), ('ratings', 'toggle', 'star', 'تعزيز التقييمات', 'التقييمات وشعار الشبكة', ''), ('ratings_pick', 'run', 'star', 'التقييمات الظاهرة', 'اختار اللي يظهر: IMDb وRotten Tomatoes وMetacritic وغيرها', ''), ('meta_refresh', 'run', 'arrows-rotate', 'مسح كاش الميتاداتا', 'البيانات والصور من جديد', ''), ('category_metadata', 'open', 'sliders', 'كل خيارات الميتاداتا والصور', 'الخيارات التفصيلية لهذا القسم', ''))), ('sources', 'server', 'مصادر التشغيل', 'إضافات البحث والفلترة وترتيب روابط التشغيل', (('title_rail', 'toggle', 'list-ul', 'المصادر في صفحة العمل مثل Flix', 'بطاقات تحت زر التشغيل بشعار الإضافة والجودة، وتفتح المصادر على إضافتها', ''), ('title_rail_page', 'pick', 'layer-group', 'صفحة نسخ البطاقة', 'Dex Glass الجديدة فوق صفحة العمل، أو صفحة المصادر السابقة', ''), ('sources_style', 'pick', 'list-ul', 'ثيم البحث والمصادر', 'Prism أو مختصرة أو Halo أو كلاسيكي أو Aura أو Flix أو Dex Glass', ''), ('playback', 'open', 'gauge-high', 'طريقة التشغيل', 'أول رابط أو قائمة المصادر', ''), ('source_behavior', 'open', 'list-check', 'المصادر وسلوك التشغيل', 'الترتيب والفلترة والاستئناف', ''), ('auto_next', 'toggle', 'arrows-rotate', 'جرّب المصدر اللي بعده', 'لو الرابط ما اشتغل يجرب لين 3 مصادر، مع نافذة إلغاء', ''), ('source_addons', 'open', 'list-check', 'إضافات البحث عن المصادر', 'الإضافات اللي يسألها البحث، ومنها Fen Light وUmbrella', ''), ('nas', 'open', 'server', 'الـNAS وروابط SMB', 'أفلامك ومسلسلاتك في الـNAS أو SMB تطلع مع المصادر', ''), ('usenet', 'open', 'server', 'Usenet: مزودك ومفهرساتك', 'مزود NNTP ومفهرسات Newznab، والتشغيل من المزود مباشرة', ''), ('debrid', 'open', 'server', 'Debrid: Real-Debrid وAllDebrid وTorBox وPremiumize', 'اربط حسابك بالباركود والتورنت يشتغل منه مباشرة', ''), ('easynews', 'open', 'server', 'EasyNews', 'سجّل دخول حسابك وملفاته تطلع مع المصادر', ''), ('add_source', 'open', 'circle-plus', 'إضافة مصدر', 'رابط إضافة Stremio أو Nuvio', ''), ('category_sources', 'open', 'sliders', 'كل خيارات مصادر التشغيل', 'الخيارات التفصيلية لهذا القسم', ''))), ('subtitles', 'comment-dots', 'الترجمة', 'البحث واللغة والتصفية والمزامنة', (('subtitles', 'open', 'closed-captioning', 'الترجمة', 'اللغة والمزامنة التلقائية', ''), ('autosync_sound', 'toggle', 'closed-captioning', 'المزامنة على كلام الفيلم', 'لما ما فيه ترجمة داخل الفيديو نطابق على صوته', ''), ('sync_share', 'toggle', 'closed-captioning', 'المزامنة المشتركة', 'ترجمة انضبطت عند غيرك لنفس النسخة تنضبط عندك، وتشارك تصحيحاتك (التوقيت بس)', ''), ('category_subtitles', 'open', 'sliders', 'كل خيارات الترجمة', 'الخيارات التفصيلية لهذا القسم', ''))), ('ai_section', 'wand-magic-sparkles', 'الذكاء الاصطناعي', 'البحث والمقترحات وترجمة الترجمة، ولكل وحدة خدمتها ونموذجها', (('ai_search', 'run', 'search', 'البحث بالذكاء الاصطناعي', 'تكتب وصف في البحث وتطلع لك أعمال تناسبه', ''), ('ai_lists', 'run', 'wand-magic-sparkles', 'المقترحات وقوائم AI', '«مقترحات لك» من اللي شفته، وصفوف من وصف تكتبه', ''), ('ai_subtitles', 'run', 'language', 'ترجمة الترجمة', 'زر «ترجمة آلية»: Google Translate أو DexWorld أو خدمة AI', ''), ('ai_ocr', 'run', 'images', 'ترجمة من PGS', 'ترجمة الصور (PGS) تنقرا نص على جهازك ثم تنترجم', ''), ('ai_metadata', 'run', 'language', 'ترجمة الميتاداتا', 'قصة العمل بلغتك لما TMDb ما عنده ترجمتها', ''), ('ai_services', 'run', 'key', 'الخدمات والمفاتيح', 'Groq وGemini وOpenAI وClaude وDexWorld وأي عنوان', ''), ('ai_sent', 'run', 'circle-dot', 'وش ينرسل لكل خدمة', 'البيانات اللي تطلع من جهازك لكل ميزة', ''))), ('accounts', 'user-gear', 'الحسابات والمزامنة', 'الربط وإدارة الحسابات والمزامنة والمشاهدة الجماعية', (('quick_setup', 'open', 'wand-magic-sparkles', 'الإعداد السريع', 'أربع خطوات: الحسابات والتشغيل والشكل وجهازك', ''), ('phone', 'open', 'mobile', 'إعداد من الجوال', 'امسح الباركود وجهّز كل شي من جوالك', ''), ('phone_remote', 'run', 'mobile', 'الجوال كريموت', 'امسح الباركود: جوالك يصير ريموت ولوحة كتابة للتلفزيون', ''), ('phone_list', 'run', 'mobile', 'جوالاتك', 'الجوالات اللي تتحكم بالتلفزيون، وانسَ أي واحد منها', ''), ('setup', 'open', 'user-gear', 'الحسابات', 'Nuvio وStremio وTrakt والسيرفرات', ''), ('sources', 'open', 'link', 'صفحة المصادر', 'كل مصدر وحالته في صفحة وحدة', ''), ('nuvio', 'open', 'id-card', 'مزامنة Nuvio', 'الهوم والمجموعات ومتابعة المشاهدة', ''), ('trakt', 'open', 'clock-rotate-left', 'Trakt', 'سجل المشاهدة والمزامنة', ''), ('hub_extra', 'open', 'star', 'DexCloud', 'شكلك في حسابك، صفوف أسرع، ومشاهدة جماعية', ''), ('party', 'open', 'users', 'مشاهدة جماعية', 'تتفرجون مع بعض، كل واحد على تلفزيونه', ''), ('category_accounts', 'open', 'sliders', 'كل خيارات الحسابات والمزامنة', 'الخيارات التفصيلية لهذا القسم', ''))), ('library', 'list-check', 'المكتبة والمتابعة', 'المفضلة والقوائم وسجل المشاهدة والحلقات', (('library', 'open', 'list-check', 'فتح مكتبتي', 'كل المحفوظات وقوائم المشاهدة حسب المصدر', ''), ('follow', 'open', 'clock-rotate-left', 'نشاط المشاهدة', 'متابعة المشاهدة والحلقة التالية والقادم', ''), ('my_opens', 'pick', 'list-check', 'زر «مكتبتي» في الشريط', 'الصفحة اللي يفتحها: اللوحة أو المكتبة كاملة أو نشاط المشاهدة', ''), ('downloads', 'open', 'download', 'التحميلات', 'تابع التحميلات وشغّلها واحذفها', ''), ('library_split', 'toggle', 'table-cells-large', 'فصل الأفلام والمسلسلات في المكتبة', 'صف للأفلام وصف للمسلسلات لكل مصدر', ''), ('watching', 'open', 'clock-rotate-left', 'متابعة المشاهدة والحلقة التالية', 'المصدر وحسابات التقدم وشكل البطاقات', ''), ('continue_split', 'run', 'table-cells-large', 'متابعة المشاهدة في الرئيسية', 'صف واحد للكل أو صفين: أفلام ومسلسلات', ''), ('follow_order', 'pick', 'sliders', 'ترتيب متابعة المشاهدة', 'في الرئيسية وفي متابعتي', ''), ('episode_art', 'pick', 'image', 'صور الحلقات', 'صورة الحلقة نفسها بدل صورة المسلسل', ''), ('spoiler_blur', 'toggle', 'images', 'تمويه الحلقات اللي ما شفتها', 'صور الحلقات الجاية في صفحة العمل تطلع مموّهة عشان ما تحرق الأحداث', ''), ('episode_titles', 'pick', 'tags', 'أسماء الحلقات', 'اسم الحلقة بدل «الحلقة 3»', ''), ('follow_merge', 'toggle', 'layer-group', 'دمج الخدمات', 'العمل مرة وحدة ولو كان في أكثر من خدمة', ''), ('nextup_unaired', 'toggle', 'clock-rotate-left', 'الحلقات اللي ما نزلت', 'في الحلقة التالية مع يوم نزولها، أو تختفي لين تنزل', ''), ('lib_sort', 'pick', 'list-ul', 'ترتيب المفضلة وقوائم المشاهدة', 'في المكتبة وفي متابعتي', ''), ('trakt_smart', 'toggle', 'arrows-rotate', 'مزامنة Trakt الذكية', 'يجلب من Trakt بس لما يتغير شي فيه', ''), ('reminders', 'toggle', 'clock-rotate-left', 'تذكير بالحلقات الجديدة', 'إشعار يوم ما تنزل حلقة من مسلسل تتابعه', ''), ('category_library', 'open', 'sliders', 'كل خيارات المكتبة والمتابعة', 'الخيارات التفصيلية لهذا القسم', ''))), ('live', 'display', 'IPTV والسيرفرات', 'القنوات وVOD ودليل البرامج ومكتبات السيرفرات', (('servers', 'toggle', 'server', 'قسم السيرفرات', 'Plex وEmby وJellyfin وSilo في الرئيسية', ''), ('category_live', 'open', 'sliders', 'كل خيارات IPTV والسيرفرات', 'الخيارات التفصيلية لهذا القسم', ''))), ('skin', 'brush', 'السكين واللغة', 'السكين المؤقت والتبديل واللغة والحجم والأصوات', (('temporary_skin', 'toggle', 'brush', 'سكين Dex Hub مؤقت', 'يتغير عند فتح الإضافة ويرجع لسكينك عند الخروج', ''), ('ss_preload', 'toggle', 'moon', 'تجهيز الرئيسية وقت شاشة التوقف', 'الصفوف والصور تتجهز والجهاز فاضي، فترجع للرئيسية وهي جاهزة', 'skin'), ('back_exit', 'toggle', 'power-off', 'الرجوع من القائمة يسأل عن الخروج', 'زر الرجوع على الشريط العلوي أو القائمة الجانبية يسألك تطلع من كودي', 'skin_exit'), ('size', 'open', 'up-right-and-down-left-from-center', 'حجم الواجهة والبطاقات', 'من 50% إلى 200%؛ وضع Dex Hub TV يعرض البوسترات أصغر شوي مثل التطبيق', ''), ('ui_sounds', 'run', 'sliders', 'أصوات التنقل', 'نقرة ناعمة مثل Apple TV، أو أصوات كودي، أو بدون', ''), ('skin_pick', 'open', 'brush', 'تغيير السكين', 'أي سكين مثبت على طول', ''), ('skin_back', 'open', 'arrow-rotate-left', 'الرجوع للسكين السابق', 'السكين اللي كان قبل Dex Hub', 'skin'), ('skin_back_menu', 'toggle', 'arrow-rotate-left', 'الرجوع للسكين السابق في قائمة الطاقة', 'زر في قائمة الإيقاف يرجعك لسكينك السابق بضغطة', 'skin'), ('skin', 'open', 'brush', 'سكين Dex Hub', 'يصير Dex Hub سكين كودي', 'addon'), ('category_skin', 'open', 'sliders', 'كل خيارات السكين واللغة', 'الخيارات التفصيلية لهذا القسم', ''))), ('maintenance', 'gears', 'الصيانة والنسخ الاحتياطي', 'الأداء والكاش والتشخيص والنسخ والاستعادة', (('speed', 'open', 'bolt', 'وضع السرعة', 'إعداد الخفة للبحث والتشغيل بضغطة', ''), ('diagnostics', 'open', 'stethoscope', 'التشخيص', 'حالة المصادر والاتصال', ''), ('report_problem', 'run', 'stethoscope', 'بلّغ عن مشكلة', 'سجل كودي بدون بياناتك، برابط ترسله لنا', ''), ('backup', 'open', 'box-archive', 'النسخ الاحتياطي', 'كل الإعداد أو أجزاء منه، وترجّعه متى ما تبي', ''), ('clear_cache', 'open', 'broom', 'مسح الكاش', 'كاش الصفحات والطلبات', ''), ('category_maintenance', 'open', 'sliders', 'كل خيارات الصيانة والنسخ الاحتياطي', 'الخيارات التفصيلية لهذا القسم', ''))), ('system', 'power-off', 'كودي والخروج', 'إضافات كودي وإعداداته والخروج وإعادة التشغيل', (('kodi_addons', 'open', 'shapes', 'إضافات كودي', 'فتح قسم الإضافات من كودي', ''), ('leave_dexhub', 'open', 'arrow-rotate-left', 'الخروج من Dex Hub والرجوع لسكيني', 'استعادة السكين الأصلي', 'temporary'), ('classic', 'open', 'list-ul', 'قائمة Dex Hub', 'كل أقسام الإضافة في قائمة', ''), ('kodi', 'open', 'kodi', 'إعدادات كودي', 'النظام والصوت والشاشة', ''), ('power', 'open', 'power-off', 'إيقاف التشغيل', 'إطفاء أو إعادة تشغيل الجهاز', ''), ('android', 'open', 'circle-dot', 'إعادة التشغيل إلى أندرويد', 'تشغيل أندرويد الجهاز', 'coreelec'), ('category_system', 'open', 'sliders', 'كل خيارات كودي والخروج', 'الخيارات التفصيلية لهذا القسم', ''))))
+SECTION_LIST = (('theme', 'palette', 'الثيم والمظهر', 'الثيم والألوان والزجاج والتحديد', (('interface_fonts', 'open', 'tags', 'خط الواجهة وحجمه', 'من إعدادات كودي، أو خط من ملفاتك', ''), ('screensaver', 'open', 'moon', 'شاشة التوقف', 'سينما أو سبوتلايت أو قائمتك أو أخبار السينما، مع معاينة', ''), ('glass_focus', 'open', 'sliders', 'الزجاج والتحديد', 'تشغيل الزجاج ولون التحديد وحركته', ''), ('theme', 'open', 'palette', 'أشكال الثيمات والألوان', 'معاينة الثيمات واختيار الألوان', ''), ('focus_colour', 'run', 'palette', 'لون التحديد', 'لون المؤشر في السكين ونوافذ كودي', 'skin'), ('focus_text', 'pick', 'tags', 'الكتابة على التحديد', 'تلقائي حسب اللون أو أبيض أو داكن', 'skin'), ('kodi_focus', 'pick', 'sliders', 'شكل التحديد', 'داخله وحلقته: داخل داكن وحلقة ملونة في الشريط مثل البروفايل، أو تعبئة بلون التحديد أو أبيض أو لون العمل', 'skin'), ('header_look', 'pick', 'sliders', 'شكل الهيدر', 'كبسولات، أو نظيف بدون كبسولات، أو شريط زجاجي واحد بظل وحافة مضيئة', 'skin'), ('ui_motion', 'pick', 'wand-magic-sparkles', 'حركة الواجهة', 'غنية: الرئيسية تفتح بتكبير خفيف، الهيدر ينزل بعدها، والتبويب المحدد يرتد', 'skin'), ('amoled', 'toggle', 'moon', 'أسود كامل AMOLED', 'خلفية الصفحات سوداء تمامًا', 'skin'), ('glow', 'pick', 'wand-magic-sparkles', 'إضاءة الصفحات', 'هادئة أو قوية أو بدون', 'skin'), ('page_tone', 'pick', 'palette', 'لون خلفية الصفحات', 'يتبع لون العمل، أو كحلي أو أسود أو لون ثيمك أو غيرها، لصفحة الكوليكشن وصفحة العمل', 'skin'), ('art_rotate', 'pick', 'images', 'تبديل البوسترات والخلفيات', 'صور مختلفة من TMDb لكل عمل كل فترة، مثل Apple TV ونتفلكس', ''), ('focus_glow', 'toggle', 'wand-magic-sparkles', 'إضاءة حول البطاقة المحددة', 'هالة خفيفة بلون التحديد', 'skin'), ('background_style', 'pick', 'display', 'نمط الخلفية', 'خلفية كاملة أو سينمائية أو هادئة أو داكنة', ''), ('clean_look', 'toggle', 'wand-magic-sparkles', 'مظهر نظيف', 'تحديد أبيض، سطر المعلومات كلام بدون كبسولات ملونة، وأسماء الصفوف مختصرة', 'skin'), ('focus_motion', 'pick', 'wand-magic-sparkles', 'حركة التحديد', 'تكبير أو رفع أو قفزة أو إضاءة', ''), ('category_theme', 'open', 'sliders', 'كل خيارات الثيم والمظهر', 'الخيارات التفصيلية لهذا القسم', ''))), ('home', 'house', 'الرئيسية والصفوف', 'التخطيط والتنقّل والبطاقات والبانر', (('home_layout_mode', 'pick', 'display', 'وضع الواجهة', 'Dex Hub أو Cinematic أو Abyss، بصورة لكل واحد', 'skin'), ('abyss_tone', 'pick', 'palette', 'ألوان Abyss', 'Ink وSlate وAltair وFrost وBoreal، تتغير على طول', 'abyss'), ('ui_direction', 'pick', 'display', 'اتجاه الواجهة', 'تلقائي حسب لغة Dex Hub، أو من اليمين أو من اليسار: الشريط والهيرو والصفوف', 'tv'), ('nav_position', 'pick', 'list-ul', 'مكان تبويبات الأقسام', 'شريط علوي أو قائمة جانبية', 'classic'), ('nav_icons', 'toggle', 'list-ul', 'القائمة الجانبية أيقونات فقط', 'ما تنفتح بالكلمات لما تروح لها', 'classic'), ('nav_autohide', 'toggle', 'circle-xmark', 'إخفاء القائمة عند التمرير', 'الشريط العلوي أو القائمة الجانبية تختفي لما تنزل للصفوف وترجع لما تطلع أو تروح يسار', 'classic'), ('nav_focus_open', 'toggle', 'circle-dot', 'فتح الأقسام بالتمرير', 'القسم ينفتح لما توقف على أيقونته ثانية، بدون ضغط', 'skin'), ('nav_names', 'toggle', 'list-ul', 'أسماء الأقسام', 'أسماء بجانب أيقونات الشريط', 'classic'), ('bar_sections', 'open', 'list-ul', 'أقسام الشريط', 'إخفاء أي قسم، أو قسم جديد باسمك وكتالوجاتك', ''), ('bar_order', 'open', 'sliders', 'ترتيب أيقونات الشريط', 'فوق وتحت في القائمة الجانبية، ونفس الترتيب في الشريط العلوي', ''), ('bar_addons', 'toggle', 'shapes', 'زر الإضافات في الشريط', 'يفتح إضافات كودي بضغطة؛ يظهر لما يكون قسم الإضافات مخفي من الشريط، عشان ما يتكرر', 'skin'), ('bar_skin_back', 'toggle', 'arrow-rotate-left', 'زر الرجوع للسكين الثاني في الشريط', 'بجانب زر الطاقة، يرجعك لسكينك الثاني بضغطة', 'skin'), ('bar_weather', 'toggle', 'clock-rotate-left', 'الطقس في لوحة التنبيهات', 'يظهر لما تفتح الجرس، إذا فيه إضافة طقس مفعّلة في إعدادات كودي', 'skin'), ('bar_sysinfo', 'toggle', 'gauge-high', 'حرارة المعالج والرام', 'تظهر في لوحة التنبيهات لما تفتح الجرس', 'skin'), ('folder_view', 'pick', 'sliders', 'طريقة فتح الكوليكشن', 'تبويبات (الكل، Top 10…) وصف واحد مثل المنصات، أو صفوف بوسترات', ''), ('follow_rows', 'toggle', 'layer-group', 'الصفوف التابعة عند الوقوف', 'فتح الكوليكشن المحدد في صف تحته؛ التحكم متاح لكل صف', ''), ('follow_works', 'toggle', 'film', 'توصيات الأعمال في صف تابع', 'للأفلام والمسلسلات؛ معطّل افتراضيًا ويمكن تفعيله لكل صف', ''), ('search', 'open', 'search', 'بحث', 'أفلام ومسلسلات وأشخاص من كل مصادرك', ''), ('search_modes', 'toggle', 'search', 'أزرار اللغات في كيبورد البحث', 'EN وعربي و123 جنب الحروف؛ بدونها تجي الأرقام آخر الصف', ''), ('layout', 'open', 'table-cells-large', 'أشكال الصفوف والكتالوجات', 'شكل كل صف وترتيبه وحجمه', ''), ('catalogs', 'open', 'layer-group', 'إدارة الكتالوجات والمجموعات', 'اختيار الكتالوجات وترتيب المجموعات', ''), ('new_rows', 'toggle', 'circle-xmark', 'صفوف جديدة مخفية', 'تنتظرك في ترتيب الصفحة', ''), ('group_recs', 'toggle', 'layer-group', 'تجميع التوصيات', '«لأنك شاهدت» في صف واحد', ''), ('community', 'open', 'users', 'Dex Community', 'كتالوجات جاهزة تضيفها بضغطة', ''), ('dexworld_rows', 'open', 'layer-group', 'صفوف DexWorld', 'شبكات ومنصات واستوديوهات في الرئيسية والأفلام والمسلسلات، أو بدون', ''), ('refresh', 'open', 'arrows-rotate', 'تحديث الرئيسية', 'جلب الصفوف من جديد', ''), ('bg_settle', 'toggle', 'image', 'الخلفية تتبع التحديد بعد التوقف', 'خلفية الرئيسية تتغير لما توقف على العمل، فالتنقل أخف', 'skin'), ('card_style', 'pick', 'layer-group', 'عناوين البطاقات', 'على الصورة أو تحتها أو بدون', ''), ('poster_logo', 'toggle', 'image', 'بوسترات بشعار العمل', 'البوستر أغمق شوي وشعار العمل واضح عليه من تحت، مثل Apple TV', 'skin'), ('title_look', 'open', 'clapperboard', 'شكل صفحة العمل', 'كلاسيكي بالبوستر أو بدونه أو سينمائي، والأقسام صفحة وحدة أو تبويبات', 'skin'), ('title_style', 'pick', 'image', 'عنوان العمل', 'شعار العمل أو نص', ''), ('spotlight', 'run', 'clapperboard', 'أعمال السبوت لايت', 'الصف اللي تجي منه أعمال السبوت لايت في هذا القسم، أو بدون', 'skin'), ('spot_count', 'run', 'clapperboard', 'عدد أعمال السبوت لايت', 'من 5 إلى 20 عمل', 'skin'), ('spot_section', 'toggle', 'display', 'سبوت لايت كامل', 'لما تطلع للسبوت لايت تنزل الصفوف تحت ويصير العمل قدامك مثل Arctic Fuse 3', 'skin'), ('row_dim', 'pick', 'display', 'تعتيم الصفوف', 'الصفوف غير المحددة', ''), ('watched_titles', 'pick', 'circle-xmark', 'الأفلام اللي شفتها', 'عادية أو باهتة أو مخفية في صفوف الرئيسية؛ متابعة المشاهدة والمكتبة والبحث ما تتأثر', ''), ('row_source', 'toggle', 'tags', 'إظهار مصدر الصف', 'From بجانب عنوان الصف', ''), ('season_names', 'toggle', 'tags', 'أسماء المواسم', 'الموسم 1: Murder House بدل الموسم 1', ''), ('rating_inline', 'toggle', 'star', 'التقييم في سطر التفاصيل', 'بعد التصنيفات والسنة والمدة بدل سطر لحاله', ''), ('compact_hero', 'toggle', 'display', 'هيرو الصفين أصغر', 'أزرار وأسماء صفوف أصغر ونبذة أعرض في وضع الصفين', 'classic'), ('kenburns', 'toggle', 'image', 'تحريك الخلفيات', 'حركة بطيئة للصورة خلف العمل', ''), ('focus_gif', 'toggle', 'film', 'الصور المتحركة', 'صور GIF للأعمال اللي فيها', ''), ('carousel', 'toggle', 'clapperboard', 'تدوير البانر', 'التنقل التلقائي بين الأعمال', ''), ('plot_scroll', 'toggle', 'sliders', 'تحريك النبذة', 'تمرير النبذة الطويلة', ''), ('hide_plot', 'toggle', 'circle-xmark', 'إخفاء النبذة', 'واجهة أبسط مع عنوان العمل وتفاصيله', ''), ('hero_shuffle', 'toggle', 'clapperboard', 'خلط أعمال البانر', 'ترتيب جديد كل يوم من نفس الكتالوج', ''), ('category_home', 'open', 'sliders', 'كل خيارات الرئيسية والصفوف', 'الخيارات التفصيلية لهذا القسم', ''))), ('trailers', 'clapperboard', 'التريلر', 'التشغيل التلقائي والصوت والجودة وملء الشاشة', (('trailers', 'pick', 'clapperboard', 'التريلرات', 'متى يبدأ تريلر العمل المحدد', ''), ('trailer_sound', 'toggle', 'film', 'صوت التريلر', 'التريلر بصوته أو صامت', ''), ('theme_music', 'toggle', 'film', 'الموسيقى الخلفية', 'موسيقى العمل تشتغل بهدوء في صفحته، وتوقف مع التريلر والتشغيل', ''), ('theme_music_volume', 'pick', 'film', 'مستوى الموسيقى الخلفية', 'صوت كودي ينزل لهذا المستوى وقت الموسيقى ويرجع بعدها', ''), ('trailer_volume', 'pick', 'film', 'مستوى صوت التريلر', 'من 0 إلى 100؛ يرجع صوت المشاهدة بعد التريلر', ''), ('trailer_place', 'pick', 'clapperboard', 'مكان التريلر', 'خلف الصفحة، أو داخل البطاقة المحددة وهي مفتوحة في صفها', ''), ('trailer_clean', 'toggle', 'circle-xmark', 'تريلر بدون كتابة', 'الشعار والتصنيفات والتقييمات تختفي وقت التريلر وترجع مع أي زر', ''), ('immersive_after', 'pick', 'clapperboard', 'ملء الشاشة بعد', 'بعد كم ثانية يملأ التريلر الشاشة وتختفي الصفوف', 'classic'), ('category_trailers', 'open', 'sliders', 'كل خيارات التريلر', 'الخيارات التفصيلية لهذا القسم', ''))), ('player', 'circle-play', 'المشغّل', 'التشغيل وأزرار المشغّل وشكله والحلقة التالية', (('audio_tracks', 'open', 'sliders', 'الصوت والفيديو', 'مسارات الصوت والصورة والترجمة وتفضيلات التشغيل', ''), ('ppi_page', 'pick', 'gauge-high', 'زر PPI في المشغل', 'يفتح صفحة Dex Hub أو TinyPPI', 'player'), ('player_element_capsule', 'run', 'sliders', 'التصنيف الرقابي عند بداية التشغيل', 'تفعيل بطاقة التصنيف ووقت ظهورها ومكانها ومدتها', ''), ('player_element_loading', 'run', 'image', 'خلفية وشعار أثناء التحميل', 'انتقال ناعم للفيديو عند توفر أول إطار؛ يحتاج سكين Dex Hub المحدث', 'skin'), ('player_element_logo', 'run', 'image', 'شعار العمل · Clear logo', 'إظهار الشعار وحجمه ومكانه', 'player'), ('player_element_studio', 'run', 'image', 'شعار الاستديو', 'إظهار الشعار وحجمه وزاوية عرضه', 'player'), ('player_element_plot', 'run', 'list-ul', 'الوصف · Plot', 'حجم الخط وعرض الوصف والتمرير', 'player'), ('player_element_badges', 'run', 'tags', 'شارات الجودة · Badges', 'الحجم والمكان والشفافية والوضوح', 'player'), ('player', 'open', 'circle-play', 'خيارات المشغل', 'الشعار والتقييمات وسطر المعلومات', 'player'), ('osd_buttons', 'open', 'circle-play', 'أزرار المشغل وشكله', 'الأزرار وترتيبها مع معاينة النمط واللون', 'player'), ('format_show', 'pick', 'tags', 'شعارات الصيغ', 'شعار الصورة والصوت والطبقة: مطفية، أو في صفحة المعلومات، أو أول الفيلم', 'player'), ('format_style', 'pick', 'palette', 'شكل شعارات الصيغ', 'زجاجي أو معدني', 'player'), ('format_imax', 'toggle', 'film', 'شعار IMAX', 'يظهر مع الشعارات إذا اسم الملف فيه IMAX', 'player'), ('format_osd', 'toggle', 'film', 'شعارات الصيغ مع قائمة المشغل', 'شريط الشعارات تحت الساعة كل ما فتحت القائمة', 'player'), ('player_element_format', 'run', 'sliders', 'شعارات الصيغ أول الفيلم', 'مكانها وحجمها وكم ثانية تجلس', 'player'), ('osd_preset', 'pick', 'wand-magic-sparkles', 'شكل جاهز للمشغل', 'Nuvio وApple TV وNetflix وغيرها بضغطة', 'player'), ('osd_style', 'pick', 'display', 'نمط شريط المشغل', 'كلاسيكي أو زجاجي أو سينمائي أو بسيط', 'player'), ('osd_dim', 'pick', 'sliders', 'تعتيم خلفية المشغل', 'من شفاف بدون ظل إلى 95%', 'player'), ('osd_area', 'pick', 'sliders', 'مكان ظل المشغل', 'تحت الشريط أو فوق وتحت أو بدون', 'player'), ('osd_scrim', 'pick', 'palette', 'لون ظل المشغل', 'أسود أو لون الثيم أو العمل أو لون تختاره', 'player'), ('osd_buttons_bg', 'pick', 'circle-dot', 'خلفية أزرار المشغل', 'بدون أو شكل خفيف أو إطار', 'player'), ('osd_shape', 'pick', 'circle-dot', 'شكل المؤشر في المشغل', 'دائرة أو مربع أو حلقة أو خط أو نقطة أو شفاف', 'player'), ('osd_icons', 'pick', 'shapes', 'أيقونات المشغل', 'ممتلئة أو لونين أو عريضة أو رفيعة', 'player'), ('osd_accent', 'pick', 'palette', 'لون المشغل', 'أبيض أو لون الثيم أو يتبع العمل المشغّل', 'player'), ('badges_visible', 'toggle', 'sliders', 'إظهار رموز الجودة في المشغّل', 'إخفاؤها أو إرجاعها دون تغيير حزمة الرموز', ''), ('badges_brightness', 'pick', 'sliders', 'وضوح رموز الجودة', 'واضح بلا تعتيم أو هادئ', ''), ('badges', 'open', 'tags', 'رموز الجودة', 'في المشغل والسيرفرات والروابط', ''), ('episodes', 'open', 'forward-step', 'الحلقات والتخطي', 'الحلقة التالية وتخطي المقدمة', ''), ('credits_panel', 'pick', 'forward-step', 'شاشة نهاية الحلقة', 'الحلقة التالية أو أعمال مشابهة مع بداية التترات', ''), ('after_play', 'pick', 'circle-play', 'شاشة بعد التشغيل', 'متى تطلع: وين وقفت، وحفظ مشاهدتك، والتقييم والحلقة التالية', ''), ('after_play_time', 'pick', 'clock-rotate-left', 'مدة شاشة بعد التشغيل', 'تظل لين تقفلها، أو تختفي لحالها بعد وقت', ''), ('category_player', 'open', 'sliders', 'كل خيارات المشغّل', 'الخيارات التفصيلية لهذا القسم', ''))), ('metadata', 'image', 'الميتاداتا والصور', 'المصادر واللغة والبوسترات والشعارات والتقييمات', (('metadata_refresh', 'toggle', 'arrows-rotate', 'تحديث الميتاداتا تلقائيًا', 'استكمال البيانات وتحديث التقييم وحالة المسلسل دوريًا', ''), ('image_quality', 'run', 'image', 'جودة الصور', 'الخلفيات والبوسترات: عادية، أو عالية 1080 للأجهزة القوية', ''), ('meta_source', 'run', 'database', 'مصدر الميتاداتا والصور', 'للكتالوجات وصفحات الأعمال', ''), ('meta_lang', 'pick', 'language', 'لغة الميتاداتا', 'لغة القصص والشعارات', ''), ('server_meta', 'pick', 'server', 'ميتاداتا السيرفرات', 'Plex وEmby وJellyfin وSilo', ''), ('tmdb_key', 'run', 'key', 'مفتاح TMDb', 'مفتاحك الخاص يسرّع الصفحات', ''), ('mdblist_key', 'run', 'key', 'مفتاح MDBList', 'التقييمات كاملة: IMDb وRotten Tomatoes وMetacritic وTrakt وLetterboxd', ''), ('posters', 'open', 'images', 'مصدر البوسترات', 'بوسترات الكتالوجات كلها', ''), ('logos', 'open', 'image', 'الشعارات والخلفيات', 'Fanart.tv وClearLogo', ''), ('ratings', 'toggle', 'star', 'تعزيز التقييمات', 'التقييمات وشعار الشبكة', ''), ('ratings_pick', 'run', 'star', 'التقييمات الظاهرة', 'اختار اللي يظهر: IMDb وRotten Tomatoes وMetacritic وغيرها', ''), ('meta_refresh', 'run', 'arrows-rotate', 'مسح كاش الميتاداتا', 'البيانات والصور من جديد', ''), ('category_metadata', 'open', 'sliders', 'كل خيارات الميتاداتا والصور', 'الخيارات التفصيلية لهذا القسم', ''))), ('sources', 'server', 'مصادر التشغيل', 'إضافات البحث والفلترة وترتيب روابط التشغيل', (('title_rail', 'toggle', 'list-ul', 'المصادر في صفحة العمل مثل Flix', 'بطاقات تحت زر التشغيل بشعار الإضافة والجودة، وتفتح المصادر على إضافتها', ''), ('title_rail_page', 'pick', 'layer-group', 'صفحة نسخ البطاقة', 'Dex Glass الجديدة فوق صفحة العمل، أو صفحة المصادر السابقة', ''), ('sources_style', 'pick', 'list-ul', 'ثيم البحث والمصادر', 'Prism أو مختصرة أو Halo أو كلاسيكي أو Aura أو Flix أو Dex Glass', ''), ('playback', 'open', 'gauge-high', 'طريقة التشغيل', 'أول رابط أو قائمة المصادر', ''), ('source_behavior', 'open', 'list-check', 'المصادر وسلوك التشغيل', 'الترتيب والفلترة والاستئناف', ''), ('auto_next', 'toggle', 'arrows-rotate', 'جرّب المصدر اللي بعده', 'لو الرابط ما اشتغل يجرب لين 3 مصادر، مع نافذة إلغاء', ''), ('source_addons', 'open', 'list-check', 'إضافات البحث عن المصادر', 'الإضافات اللي يسألها البحث، ومنها Fen Light وUmbrella', ''), ('nas', 'open', 'server', 'الـNAS وروابط SMB', 'أفلامك ومسلسلاتك في الـNAS أو SMB تطلع مع المصادر', ''), ('usenet', 'open', 'server', 'Usenet: مزودك ومفهرساتك', 'مزود NNTP ومفهرسات Newznab، والتشغيل من المزود مباشرة', ''), ('debrid', 'open', 'server', 'Debrid: Real-Debrid وAllDebrid وTorBox وPremiumize', 'اربط حسابك بالباركود والتورنت يشتغل منه مباشرة', ''), ('easynews', 'open', 'server', 'EasyNews', 'سجّل دخول حسابك وملفاته تطلع مع المصادر', ''), ('add_source', 'open', 'circle-plus', 'إضافة مصدر', 'رابط إضافة Stremio أو Nuvio', ''), ('category_sources', 'open', 'sliders', 'كل خيارات مصادر التشغيل', 'الخيارات التفصيلية لهذا القسم', ''))), ('subtitles', 'comment-dots', 'الترجمة', 'البحث واللغة والتصفية والمزامنة', (('subtitles', 'open', 'closed-captioning', 'الترجمة', 'اللغة والمزامنة التلقائية', ''), ('autosync_sound', 'toggle', 'closed-captioning', 'المزامنة على كلام الفيلم', 'لما ما فيه ترجمة داخل الفيديو نطابق على صوته', ''), ('sync_share', 'toggle', 'closed-captioning', 'المزامنة المشتركة', 'ترجمة انضبطت عند غيرك لنفس النسخة تنضبط عندك، وتشارك تصحيحاتك (التوقيت بس)', ''), ('category_subtitles', 'open', 'sliders', 'كل خيارات الترجمة', 'الخيارات التفصيلية لهذا القسم', ''))), ('ai_section', 'wand-magic-sparkles', 'الذكاء الاصطناعي', 'البحث والمقترحات وترجمة الترجمة، ولكل وحدة خدمتها ونموذجها', (('ai_search', 'run', 'search', 'البحث بالذكاء الاصطناعي', 'تكتب وصف في البحث وتطلع لك أعمال تناسبه', ''), ('ai_lists', 'run', 'wand-magic-sparkles', 'المقترحات وقوائم AI', '«مقترحات لك» من اللي شفته، وصفوف من وصف تكتبه', ''), ('ai_subtitles', 'run', 'language', 'ترجمة الترجمة', 'زر «ترجمة آلية»: Google Translate أو DexWorld أو خدمة AI', ''), ('ai_ocr', 'run', 'images', 'ترجمة من PGS', 'ترجمة الصور (PGS) تنقرا نص على جهازك ثم تنترجم', ''), ('ai_metadata', 'run', 'language', 'ترجمة الميتاداتا', 'قصة العمل بلغتك لما TMDb ما عنده ترجمتها', ''), ('ai_services', 'run', 'key', 'الخدمات والمفاتيح', 'Groq وGemini وOpenAI وClaude وDexWorld وأي عنوان', ''), ('ai_sent', 'run', 'circle-dot', 'وش ينرسل لكل خدمة', 'البيانات اللي تطلع من جهازك لكل ميزة', ''))), ('accounts', 'user-gear', 'الحسابات والمزامنة', 'الربط وإدارة الحسابات والمزامنة والمشاهدة الجماعية', (('quick_setup', 'open', 'wand-magic-sparkles', 'الإعداد السريع', 'أربع خطوات: الحسابات والتشغيل والشكل وجهازك', ''), ('phone', 'open', 'mobile', 'إعداد من الجوال', 'امسح الباركود وجهّز كل شي من جوالك', ''), ('phone_remote', 'run', 'mobile', 'الجوال كريموت', 'امسح الباركود: جوالك يصير ريموت ولوحة كتابة للتلفزيون', ''), ('phone_list', 'run', 'mobile', 'جوالاتك', 'الجوالات اللي تتحكم بالتلفزيون، وانسَ أي واحد منها', ''), ('setup', 'open', 'user-gear', 'الحسابات', 'Nuvio وStremio وTrakt والسيرفرات', ''), ('sources', 'open', 'link', 'صفحة المصادر', 'كل مصدر وحالته في صفحة وحدة', ''), ('nuvio', 'open', 'id-card', 'مزامنة Nuvio', 'الهوم والمجموعات ومتابعة المشاهدة', ''), ('trakt', 'open', 'clock-rotate-left', 'Trakt', 'سجل المشاهدة والمزامنة', ''), ('hub_extra', 'open', 'star', 'DexCloud', 'شكلك في حسابك، صفوف أسرع، ومشاهدة جماعية', ''), ('party', 'open', 'users', 'مشاهدة جماعية', 'تتفرجون مع بعض، كل واحد على تلفزيونه', ''), ('category_accounts', 'open', 'sliders', 'كل خيارات الحسابات والمزامنة', 'الخيارات التفصيلية لهذا القسم', ''))), ('library', 'list-check', 'المكتبة والمتابعة', 'المفضلة والقوائم وسجل المشاهدة والحلقات', (('library', 'open', 'list-check', 'فتح مكتبتي', 'كل المحفوظات وقوائم المشاهدة حسب المصدر', ''), ('follow', 'open', 'clock-rotate-left', 'نشاط المشاهدة', 'متابعة المشاهدة والحلقة التالية والقادم', ''), ('my_opens', 'pick', 'list-check', 'زر «مكتبتي» في الشريط', 'الصفحة اللي يفتحها: اللوحة أو المكتبة كاملة أو نشاط المشاهدة', ''), ('downloads', 'open', 'download', 'التحميلات', 'تابع التحميلات وشغّلها واحذفها', ''), ('library_split', 'toggle', 'table-cells-large', 'فصل الأفلام والمسلسلات في المكتبة', 'صف للأفلام وصف للمسلسلات لكل مصدر', ''), ('watching', 'open', 'clock-rotate-left', 'متابعة المشاهدة والحلقة التالية', 'المصدر وحسابات التقدم وشكل البطاقات', ''), ('continue_split', 'run', 'table-cells-large', 'متابعة المشاهدة في الرئيسية', 'صف واحد للكل أو صفين: أفلام ومسلسلات', ''), ('follow_order', 'pick', 'sliders', 'ترتيب متابعة المشاهدة', 'في الرئيسية وفي متابعتي', ''), ('episode_art', 'pick', 'image', 'صور الحلقات', 'صورة الحلقة نفسها بدل صورة المسلسل', ''), ('spoiler_blur', 'toggle', 'images', 'تمويه الحلقات اللي ما شفتها', 'صور الحلقات الجاية في صفحة العمل تطلع مموّهة عشان ما تحرق الأحداث', ''), ('episode_titles', 'pick', 'tags', 'أسماء الحلقات', 'اسم الحلقة بدل «الحلقة 3»', ''), ('follow_merge', 'toggle', 'layer-group', 'دمج الخدمات', 'العمل مرة وحدة ولو كان في أكثر من خدمة', ''), ('nextup_unaired', 'toggle', 'clock-rotate-left', 'الحلقات اللي ما نزلت', 'في الحلقة التالية مع يوم نزولها، أو تختفي لين تنزل', ''), ('lib_sort', 'pick', 'list-ul', 'ترتيب المفضلة وقوائم المشاهدة', 'في المكتبة وفي متابعتي', ''), ('trakt_smart', 'toggle', 'arrows-rotate', 'مزامنة Trakt الذكية', 'يجلب من Trakt بس لما يتغير شي فيه', ''), ('reminders', 'toggle', 'clock-rotate-left', 'تذكير بالحلقات الجديدة', 'إشعار يوم ما تنزل حلقة من مسلسل تتابعه', ''), ('category_library', 'open', 'sliders', 'كل خيارات المكتبة والمتابعة', 'الخيارات التفصيلية لهذا القسم', ''))), ('live', 'display', 'IPTV والسيرفرات', 'القنوات وVOD ودليل البرامج ومكتبات السيرفرات', (('servers', 'toggle', 'server', 'قسم السيرفرات', 'Plex وEmby وJellyfin وSilo في الرئيسية', ''), ('category_live', 'open', 'sliders', 'كل خيارات IPTV والسيرفرات', 'الخيارات التفصيلية لهذا القسم', ''))), ('skin', 'brush', 'السكين واللغة', 'السكين المؤقت والتبديل واللغة والحجم والأصوات', (('temporary_skin', 'toggle', 'brush', 'سكين Dex Hub مؤقت', 'يتغير عند فتح الإضافة ويرجع لسكينك عند الخروج', ''), ('ss_preload', 'toggle', 'moon', 'تجهيز الرئيسية وقت شاشة التوقف', 'الصفوف والصور تتجهز والجهاز فاضي، فترجع للرئيسية وهي جاهزة', 'skin'), ('back_exit', 'toggle', 'power-off', 'الرجوع من القائمة يسأل عن الخروج', 'زر الرجوع على الشريط العلوي أو القائمة الجانبية يسألك تطلع من كودي', 'skin_exit'), ('size', 'open', 'up-right-and-down-left-from-center', 'حجم الواجهة والبطاقات', 'من 50% إلى 200%؛ وضع Dex Hub TV يعرض البوسترات أصغر شوي مثل التطبيق', ''), ('ui_sounds', 'run', 'sliders', 'أصوات التنقل', 'نقرة ناعمة مثل Apple TV، أو أصوات كودي، أو بدون', ''), ('skin_pick', 'open', 'brush', 'تغيير السكين', 'أي سكين مثبت على طول', ''), ('skin_back', 'open', 'arrow-rotate-left', 'الرجوع للسكين السابق', 'السكين اللي كان قبل Dex Hub', 'skin'), ('skin_back_menu', 'toggle', 'arrow-rotate-left', 'الرجوع للسكين السابق في قائمة الطاقة', 'زر في قائمة الإيقاف يرجعك لسكينك السابق بضغطة', 'skin'), ('skin', 'open', 'brush', 'سكين Dex Hub', 'يصير Dex Hub سكين كودي', 'addon'), ('category_skin', 'open', 'sliders', 'كل خيارات السكين واللغة', 'الخيارات التفصيلية لهذا القسم', ''))), ('maintenance', 'gears', 'الصيانة والنسخ الاحتياطي', 'الأداء والكاش والتشخيص والنسخ والاستعادة', (('speed', 'open', 'bolt', 'وضع السرعة', 'إعداد الخفة للبحث والتشغيل بضغطة', ''), ('diagnostics', 'open', 'stethoscope', 'التشخيص', 'حالة المصادر والاتصال', ''), ('report_problem', 'run', 'stethoscope', 'بلّغ عن مشكلة', 'سجل كودي بدون بياناتك، برابط ترسله لنا', ''), ('backup', 'open', 'box-archive', 'النسخ الاحتياطي', 'كل الإعداد أو أجزاء منه، وترجّعه متى ما تبي', ''), ('clear_cache', 'open', 'broom', 'مسح الكاش', 'كاش الصفحات والطلبات', ''), ('category_maintenance', 'open', 'sliders', 'كل خيارات الصيانة والنسخ الاحتياطي', 'الخيارات التفصيلية لهذا القسم', ''))), ('system', 'power-off', 'كودي والخروج', 'إضافات كودي وإعداداته والخروج وإعادة التشغيل', (('kodi_addons', 'open', 'shapes', 'إضافات كودي', 'فتح قسم الإضافات من كودي', ''), ('leave_dexhub', 'open', 'arrow-rotate-left', 'الخروج من Dex Hub والرجوع لسكيني', 'استعادة السكين الأصلي', 'temporary'), ('classic', 'open', 'list-ul', 'قائمة Dex Hub', 'كل أقسام الإضافة في قائمة', ''), ('kodi', 'open', 'kodi', 'إعدادات كودي', 'النظام والصوت والشاشة', ''), ('power', 'open', 'power-off', 'إيقاف التشغيل', 'إطفاء أو إعادة تشغيل الجهاز', ''), ('android', 'open', 'circle-dot', 'إعادة التشغيل إلى أندرويد', 'تشغيل أندرويد الجهاز', 'coreelec'), ('category_system', 'open', 'sliders', 'كل خيارات كودي والخروج', 'الخيارات التفصيلية لهذا القسم', ''))))
 
 # Lightweight header switches: properties change without rebuilding the skin.
 _HEADER_ROWS = (('nav_clock', 'toggle', 'clock-rotate-left', 'الساعة في الشريط', 'إظهار الساعة أو إخفاؤها بدون تغيير ترتيب الأقسام', ''),
@@ -91,11 +96,63 @@ def _beside_the_bar(rows):
 SECTION_LIST = tuple(row[:4] + (_beside_the_bar(row[4]) if row[0] == 'home' else row[4] + ((_SOURCE_ROW,) if row[0] == 'library' else ()),)
                      for row in SECTION_LIST)
 
+# v5.10.694: a section's colour
+TINTS = {'cc_search': '64748B', 'cc_more': '475569', 'theme': '8B5CF6', 'home': '3B82F6', 'trailers': 'E5484D', 'player': 'E08A1E', 'metadata': '12A594',
+         'sources': '30A46C', 'subtitles': '0E9BB8', 'ai_section': 'A144AF', 'accounts': '5B6CFF', 'library': 'D6409F', 'live': '0284C7',
+         'skin': 'EA6A2A', 'maintenance': '6B7A90', 'system': 'B4434F',
+         'b_start': '5B6CFF', 'b_ai': 'A144AF', 'b_look': '8B5CF6', 'b_rows': '3B82F6', 'b_sources': '30A46C', 'b_play': 'E08A1E', 'b_system': '6B7A90'}
+# the groups of a long section: (tab, the keys it holds); a key named in none goes to the last one
+GROUPS = {
+    'theme': (('الألوان', ('theme', 'focus_colour', 'page_tone', 'background_style', 'amoled', 'glow', 'clean_look')),
+              ('التحديد', ('kodi_focus', 'focus_text', 'focus_glow', 'focus_motion', 'glass_focus')),
+              ('الواجهة', ('header_look', 'ui_motion', 'interface_fonts', 'art_rotate', 'screensaver'))),
+    'home': (('الواجهة', ('home_layout_mode', 'abyss_tone', 'ui_direction', 'nav_position', 'nav_icons', 'nav_autohide', 'nav_names', 'nav_focus_open',
+                          'folder_view', 'search', 'search_modes', 'refresh', 'category_home')),
+             ('الشريط', ('bar_sections', 'bar_order', 'nav_clock', 'nav_weather', 'nav_box', 'weather_city', 'alerts', 'bar_addons', 'bar_skin_back',
+                         'bar_weather', 'bar_sysinfo')),
+             ('الصفوف', ('layout', 'catalogs', 'new_rows', 'group_recs', 'dexworld_rows', 'community', 'follow_rows', 'follow_works', 'row_source', 'row_dim')),
+             ('البطاقات', ('card_style', 'poster_logo', 'watched_titles', 'season_names', 'focus_gif')),
+             ('البانر', ('spotlight', 'spot_count', 'spot_section', 'hero_shuffle', 'carousel', 'kenburns', 'bg_settle', 'compact_hero', 'rating_inline',
+                         'plot_scroll', 'hide_plot')),
+             ('صفحة العمل', ('title_look', 'title_style'))),
+    'player': (('التشغيل', ('audio_tracks', 'player', 'episodes', 'credits_panel', 'after_play', 'after_play_time', 'ppi_page', 'category_player')),
+               ('الشكل', ('osd_preset', 'osd_style', 'osd_buttons', 'osd_icons', 'osd_accent', 'osd_shape', 'osd_buttons_bg', 'osd_dim', 'osd_area', 'osd_scrim')),
+               ('أول الفيلم', ('player_element_loading', 'player_element_logo', 'player_element_studio', 'player_element_plot', 'player_element_badges',
+                               'player_element_capsule')),
+               ('الشعارات', ('format_show', 'format_style', 'format_imax', 'format_osd', 'player_element_format', 'badges_visible', 'badges', 'badges_brightness'))),
+    'metadata': (('المصدر', ('meta_source', 'meta_lang', 'server_meta', 'metadata_refresh', 'meta_refresh', 'category_metadata')),
+                 ('الصور', ('image_quality', 'posters', 'logos')), ('التقييمات', ('ratings', 'ratings_pick', 'mdblist_key', 'tmdb_key'))),
+    'sources': (('المصادر', ('source_addons', 'debrid', 'usenet', 'easynews', 'nas', 'add_source')),
+                ('السلوك', ('playback', 'source_behavior', 'auto_next', 'category_sources')), ('الشكل', ('sources_style', 'title_rail', 'title_rail_page'))),
+    'accounts': (('الحسابات', ('quick_setup', 'setup', 'trakt', 'nuvio', 'hub_extra', 'sources', 'party', 'category_accounts')),
+                 ('الجوال', ('phone', 'phone_remote', 'phone_list'))),
+    'library': (('المكتبة', ('library', 'follow', 'downloads', 'my_opens', 'library_split', 'lib_sort', 'follow_merge', 'trakt_smart', 'category_library')),
+                ('المتابعة', ('watching', 'continue_split', 'follow_order', 'continue_provider', 'nextup_unaired', 'reminders')),
+                ('الحلقات', ('episode_art', 'spoiler_blur', 'episode_titles'))),
+}
+
+
+def groups(sid, entries):
+    """[(tab, its entries)] of a section: one without a name for a short section. Every entry is in one."""
+    named = GROUPS.get(sid)
+    if not named:
+        return [('', list(entries))]
+    by_key = dict((e[0], e) for e in entries)
+    out = [(tab, [by_key.pop(k) for k in keys if k in by_key]) for tab, keys in named]
+    if by_key:
+        out[-1][1].extend(e for e in entries if e[0] in by_key)
+    out = [row for row in out if row[1]]
+    return out if len(out) > 1 else [('', list(entries))]
+
+
 # open entries the callers leave to their route
 ROUTES = {'debrid': 'debrid_setup', 'usenet': 'usenet_setup', 'easynews': 'easynews_setup', 'bar_sections': 'bar_sections', 'title_look': 'skin_title_look', 'bar_order': 'bar_order', 'dexworld_rows': 'dexworld_rows', 'quick_setup': 'quick_setup', 'interface_fonts': 'interface_fonts', 'weather_city': 'weather_city', 'audio_tracks': 'av_settings', 'glass_focus': 'appearance_options', 'leave_dexhub': 'temporary_skin_exit', 'phone': 'phone_setup', 'add_source': 'add_provider', 'library': 'home_library', 'follow': 'home_follow', 'downloads': 'downloads', 'watching': 'simple_watching', 'nuvio': 'simple_open_page&target=nuvio_sync_menu', 'trakt': 'simple_trakt', 'playback': 'playback_mode', 'source_behavior': 'simple_source_behavior', 'source_addons': 'source_addons', 'nas': 'nas_setup', 'subtitles': 'setup_subtitles', 'subtrans': 'subtitle_trans_service', 'episodes': 'simple_episode_controls', 'posters': 'poster_pick_global', 'logos': 'simple_fanarttv', 'speed': 'setup_stability', 'diagnostics': 'setup_diagnostics', 'backup': 'backup_menu', 'hub_extra': 'hub_extra', 'party': 'party', 'clear_cache': 'clear_cache', 'osd_buttons': 'osd_buttons', 'category_player': 'preferences_player', 'category_trailers': 'preferences_trailers', 'category_theme': 'preferences_theme', 'category_home': 'preferences_home', 'category_metadata': 'preferences_metadata', 'category_sources': 'preferences_sources', 'category_subtitles': 'preferences_subtitles', 'category_accounts': 'preferences_accounts', 'category_library': 'preferences_library', 'category_live': 'preferences_live', 'category_skin': 'preferences_skin', 'category_maintenance': 'preferences_maintenance', 'category_system': 'preferences_system', 'kodi_addons': 'open_kodi_addons', 'theme': 'theme_select', 'catalogs': 'simple_nuvio_collections'}
 
 # v5.10.656: open entries whose route is a page (the centre steps aside for them)
 PAGE_ENTRIES = ('catalogs', 'library', 'follow', 'downloads', 'kodi_addons', 'leave_dexhub')
+
+# v5.10.694: entries of the Menu (skinui/actions.py) that show dialogs: they too open over the centre
+OVER_ENTRIES = ('layout', 'community', 'setup', 'player', 'badges', 'size', 'screensaver', 'power', 'skin_pick')
 
 TRAILER_STEPS = ((0, 'فوري'), (1, 'بعد ثانية'), (2, 'بعد ثانيتين'), (3, 'بعد 3 ثوانٍ'),
                  (5, 'بعد 5 ثوانٍ'), (8, 'بعد 8 ثوانٍ'))
@@ -267,6 +324,14 @@ _SETTINGS += ('abyss_tone', 'format_show', 'format_style', 'format_imax', 'forma
 
 def _addon():
     return xbmcaddon.Addon(ADDON_ID)
+
+
+def in_order(options):
+    """A choice of numbers from the least to the most (its default stands first where it is written)."""
+    try:
+        return tuple(sorted(options, key=lambda one: float(one[0]))) if len(options) > 2 else options
+    except ValueError:
+        return options
 
 
 def _where():
@@ -489,10 +554,10 @@ def apply_entry(key, value):
     raise ValueError('unknown entry')
 
 
-class ControlCentre(xbmcgui.WindowXMLDialog):
+class ControlCentre(RtlWindow, xbmcgui.WindowXMLDialog):
     def __init__(self, *args, **kwargs):
         super(ControlCentre, self).__init__(*args)
-        # the sections stand on the right of the options right to left (dexhub_control_rtl.xml)
+        # the sections stand on the right of the options right to left (dexhub_centre_rtl.xml)
         self.rtl = bool(args) and '_rtl' in str(args[0])
         self.tr = kwargs.get('tr') or (lambda text: text)
         self.media = kwargs.get('media') or ''
@@ -508,6 +573,7 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         self._lock = threading.Lock()
         self._closing = False
         self._shown = -1
+        self.groups, self.tab, self.query = [], 0, ''
         self.refresh_after = False
         try:
             self.advanced = xbmcaddon.Addon(ADDON_ID).getSetting(ADVANCED_SETTING) == 'true'
@@ -533,12 +599,14 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
     def _value(self, key):
         """(value, switch) of an entry: switch 'on', 'off' or ''."""
         tr, snap = self.tr, self.snap
-        if key == MORE:
-            return '', ''          # v5.10.452: the card says where it goes
+        if key == 'title_look':
+            return self._value('title_layout')
         if key.startswith('player_element_'):
             from .. import player_controls, ui_preferences
             group = key[len('player_element_'):]
             keys = player_controls.GROUPS[group][2]
+            if group == 'format':                  # the rest of it has entries of its own beside this one
+                return ' · '.join(player_controls.label(ui_preferences.value(k), k) for k in ('format_place', 'format_size')), ''
             return ' · '.join(player_controls.label(ui_preferences.value(k)) for k in keys[:3]), ''
         if key in PICKS:
             setting, options = PICKS[key]
@@ -635,7 +703,7 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             if not name or name.lower() in ('skindefault', 'default', 'defaults'):
                 return tr('الافتراضي'), ''
             return name.replace('_', ' ').replace('-', ' ').strip().title(), ''
-        return '', ''
+        return self.slow.get(key, ''), ''
 
     def _slow_values(self):
         """The values that need more than a setting (on a thread)."""
@@ -654,7 +722,7 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             found['ai'] = _ai.label()
             # v5.10.588: each AI feature's service and model, and the services set up
             for fid in ('search', 'lists', 'subtitles', 'ocr', 'metadata'):
-                found['ai_' + fid] = _ai.feature_label(fid)
+                found['ai_' + fid] = re.sub(r'[\w.-]+/', '', _ai.feature_label(fid))     # the model without its maker
             found['ai_services'] = _ai.label()
         except Exception:
             pass
@@ -675,11 +743,76 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         poster = (snap.get('global_poster_source_id') or 'same').strip()
         found['posters'] = tr('مثل مصدر الميتاداتا') if poster in ('', 'same') else self._source_name(poster, 'true')
         found['setup'] = self._linked_line()
+        found.update(self._standing())
         if self._closing:
             return
         with self._lock:
             self.slow.update(found)
         self._paint(only_values=True)
+
+    def _standing(self):
+        """v5.10.694: how the entries that open a page of their own stand now: linked, set up, how many
+        (local reads; one that fails says nothing)."""
+        tr, addon = self.tr, _addon()
+        yes, no = tr('مربوط ✓'), tr('غير مربوط')
+
+        def account(key):
+            from .setup import _linked
+            return yes if _linked(key) else no
+
+        def hub():
+            from .. import hub_client
+            return yes if hub_client.linked() else no
+
+        def debrid():
+            from ..debrid import services
+            return ' · '.join(s.name for s in services.linked()) or no
+
+        def usenet():
+            from .. import usenet_source
+            held = usenet_source.config()
+            count = len([p for p in held['providers'] if not p.get('off')]), len([i for i in held['indexers'] if not i.get('off')])
+            return tr('%d مزود · %d مفهرس') % count if any(count) else no
+
+        def easynews():
+            from .. import easynews_source
+            return yes if easynews_source.is_set_up() else no
+
+        def addons():
+            from .setup import _addon_count
+            return tr('%d إضافة') % _addon_count()
+
+        def city():
+            from .. import weather
+            from ..i18n import is_english
+            picked = weather.load().get('picked') or {}
+            return (picked.get('name_en') if is_english() else picked.get('name')) or tr('تلقائي')
+
+        def font():
+            name = (addon.getSetting('interface_font') or '').strip()
+            return name if name and name.lower() != 'default' else tr('الافتراضي')
+
+        def saver():
+            from .screensaver import current_mode
+            mode = current_mode()
+            return 'Dex Hub' if mode == ADDON_ID else tr('شاشة كودي') if mode else tr('بدون')
+
+        def spoken():
+            names = {'ar': 'العربية', 'en': 'English', 'fr': 'Français', 'tr': 'Türkçe', 'es': 'Español', 'de': 'Deutsch', 'fa': 'فارسی', 'ur': 'اردو'}
+            codes = [c.strip().lower()[:2] for c in (addon.getSetting('preferred_subtitle_langs') or 'ar,en').split(',') if c.strip()]
+            return ' · '.join(names.get(c, c.upper()) for c in codes[:3])
+
+        out = {}
+        for key, read in (('trakt', lambda: account('trakt')), ('nuvio', lambda: account('nuvio')), ('hub_extra', hub), ('debrid', debrid), ('usenet', usenet),
+                          ('easynews', easynews), ('source_addons', addons), ('weather_city', city), ('interface_fonts', font), ('screensaver', saver),
+                          ('subtitles', spoken)):
+            if self._closing:
+                break
+            try:
+                out[key] = read()
+            except Exception as exc:
+                xbmc.log('[DexHub] control standing %s: %s' % (key, type(exc).__name__), xbmc.LOGDEBUG)
+        return out
 
     def _source_name(self, selected, apply_all):
         tr = self.tr
@@ -718,16 +851,10 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
     # ------------------------------------------------------------- drawing
     def onInit(self):
         tr = self.tr
-        self.setProperty('cc.caption', tr('مركز التحكم'))
         self.setProperty('cc.version', 'Dex Hub %s' % self.version if self.version else 'Dex Hub')
-        # v5.10.545: Left/Right change a value on its row; Back goes to the sections, then closes
-        self.setProperty('cc.hint', tr('OK للفتح  \u2022  مطوّل OK للافتراضي  \u2022  رجوع للأقسام'))
-        self.setProperty('cc.hint_cyc', tr('OK للتغيير  \u2022  رجوع للأقسام'))
-        # v5.10.598: the picture behind the page on skins other than Dex Hub's (which has the Home's own)
-        try:
-            self.setProperty('cc.bg', self.backdrop)
-        except Exception:
-            pass
+        for n, (button, does) in enumerate((('OK', 'فتح أو تغيير'), (tr('مطوّل'), 'للافتراضي'), (tr('رجوع'), 'للأقسام')), 1):
+            self.setProperty('cc.k%d' % n, button)
+            self.setProperty('cc.w%d' % n, tr(does))
         try:
             from .. import skin_theme
             skin_theme.publish_theme()
@@ -754,6 +881,9 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         # v5.10.358: back from an entry's page: the focus on that entry
         entry = xbmcgui.Window(10000).getProperty(ENTRY_PROP)
         xbmcgui.Window(10000).clearProperty(ENTRY_PROP)
+        at = next((n for n, (_tab, rows) in enumerate(self.groups) if entry and any(row[0] == entry for row in rows)), None)
+        if at:
+            self._show_tab(at)
         keys = [li.getProperty('key') for li in self.items]
         if entry and entry in keys:
             try:
@@ -772,8 +902,24 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             title = tr('نتائج «%s»') % query
             line = (tr('النتائج: %d') % len(entries)) if entries else tr('ما لقينا خيار بهالكلمة، جرّب كلمة ثانية')
         else:
-            title, line = tr('بحث في الإعدادات'), tr('اكتب كلمة وتطلع الخيارات من كل الأقسام')
+            title, line = tr('بحث في الإعدادات'), tr('اضغط OK واكتب كلمة. وتحت اللي غيّرته عن الافتراضي')
+            entries = self._changed()
         return (SEARCH, 'search', title, line, list(entries))
+
+    def _changed(self):
+        """v5.10.694: every option that is not at its default, in one place."""
+        out, seen = [], set()
+        for _sid, _icon, _title, _line, entries in sections():
+            for entry in entries:
+                if entry[0] not in seen and self._default(entry[0]) is not None and not self._is_default(entry[0]):
+                    seen.add(entry[0])
+                    out.append(entry)
+        return out
+
+    def _said(self, text):
+        """The interface's words, right to left from the start also when a Latin name opens them."""
+        from ..discover_feed import toward
+        return toward(self.tr(text))
 
     def _ask_search(self):
         """v5.10.657: a word, then the options of every section that have it in their
@@ -793,6 +939,7 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
                 if all(w in text for w in words):
                     seen.add(key)
                     found.append(entry)
+        self.query = query
         self.sections[0] = self._search_section(found, query)
         self._shown = -1
         self._show_section(0)
@@ -804,11 +951,26 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         tr = self.tr
         if not self.sections or self.sections[0][0] != SEARCH:
             self.sections = [self._search_section()] + list(self.sections)
+        everything = [s for s in (self.sections[1:] if self.advanced else sections()) if s[0] != MORE]
+        self._all_count = sum(len(s[4]) for s in everything)
+        if self.sections[-1][0] != MORE:
+            # v5.10.694: Basic and All options swap on the last row of the sections (it stood among the options)
+            self.sections.append((MORE, 'sliders', 'الإعدادات الأساسية' if self.advanced else 'كل الإعدادات',
+                                  'أهم الخيارات في أقسام قصيرة' if self.advanced else tr('%d خيار في كل الأقسام') % self._all_count, []))
         items = []
-        for sid, icon, title, line, _entries in self.sections:
-            li = xbmcgui.ListItem(label=tr(title), label2=tr(line))
+        for sid, icon, title, line, entries in self.sections:
+            li = xbmcgui.ListItem(label=self._said(title), label2=tr(line))
             li.setArt({'icon': self._icon(icon)})
-            li.setProperty('sid', sid)
+            li.setProperties({'sid': sid, 'tint': 'FF' + TINTS.get(sid, '475569'), 'count': str(len(entries)) if entries else ''})
+            self._say(li, title, line)
+            # the panel beside: the tabs of a long section, the first options of a short one
+            held = groups(sid, entries)
+            names = [tab for tab, _rows in held] if len(held) > 1 else [e[3] for e in entries[:8]]
+            if sid == MORE:
+                names = [s[2] for s in sections(basic=self.advanced)]
+            li.setProperty('head', tr('غيّرتها') if sid == SEARCH and entries else tr('فيه') if names else '')
+            for n, name in enumerate(names[:8], 1):
+                li.setProperty('o%d' % n, self._said(name))
             items.append(li)
         try:
             control = self.getControl(SECTIONS)
@@ -816,8 +978,6 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             control.addItems(items)
         except Exception:
             return False
-        everything = self.sections[1:] if self.advanced else sections()
-        self._all_count = sum(len(s[4]) for s in everything)
         self.setProperty('cc.mode', tr('كل الإعدادات') if self.advanced else tr('الإعدادات الأساسية'))
         return True
 
@@ -848,41 +1008,43 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             return
         self._shown = index
         self.section = index
+        if index == 0 and not self.query:
+            self.sections[0] = self._search_section()
         sid, _icon, title, line, entries = self.sections[index]
-        self.setProperty('cc.title', self.tr(title))
-        self.setProperty('cc.desc', self.tr(line))
-        xbmcgui.Window(10000).setProperty(LAST_PROP, sid)
-        items = []
-        for key, kind, icon, name, desc, _where_ in entries:
-            li = xbmcgui.ListItem(label=self.tr(name), label2=self.tr(desc))
-            li.setArt({'icon': self._icon(icon)})
-            li.setProperty('key', key)
-            li.setProperty('kind', kind)
-            # v5.10.657: no 'cyc' mark (the skin's ‹ › and the Left/Right hint): OK changes a value
-            items.append(li)
-        # v5.10.452: the last card swaps Basic and All options (not under search results)
-        if sid == SEARCH:
-            with self._lock:
-                self.items = items
-                self._painted_values = {}
-            self._paint(only_values=True)
+        tint = TINTS.get(sid, '475569')
+        self.setProperty('cc.title', self._said(title))
+        self.setProperty('cc.desc', self._said(line))
+        xbmcgui.Window(10000).setProperty('dhc.tint', 'FF' + tint)
+        xbmcgui.Window(10000).setProperty('dhc.light', '59' + tint)
+        xbmcgui.Window(10000).setProperty('dhc.light2', '2E' + tint)
+        if sid != MORE:
+            xbmcgui.Window(10000).setProperty(LAST_PROP, sid)
+        self.groups = groups(sid, entries)
+        self.setProperty('cc.tabs', '1' if len(self.groups) > 1 else '')
+        self._show_tab(0)
+
+    def _show_tab(self, at):
+        """v5.10.694: one group of the section's options."""
+        self.tab = at = max(0, min(at, len(self.groups) - 1))
+        if len(self.groups) > 1:
             try:
-                control = self.getControl(ENTRIES)
-                control.reset()
-                control.addItems(items)
-            except Exception:
-                pass
-            return
-        if self.advanced:
-            name, desc = self.tr('الإعدادات الأساسية'), self.tr('أهم الخيارات في أربعة أقسام')
-        else:
-            name = self.tr('كل الإعدادات')
-            desc = self.tr('%d خيار في كل الأقسام') % self._all_count
-        li = xbmcgui.ListItem(label=name, label2=desc)
-        li.setArt({'icon': self._icon('sliders')})
-        li.setProperty('key', MORE)
-        li.setProperty('kind', 'toggle')
-        items.append(li)
+                control = self.getControl(TABS)
+                if control.size() != len(self.groups) or control.getListItem(0).getLabel() != self._said(self.groups[0][0]):
+                    control.reset()
+                    control.addItems([xbmcgui.ListItem(self._said(tab)) for tab, _rows in self.groups])
+                for n in range(len(self.groups)):
+                    control.getListItem(n).setProperty('sel', '1' if n == at else '')
+                if control.getSelectedPosition() != at:
+                    control.selectItem(at)
+            except Exception as exc:
+                xbmc.log('[DexHub] control tabs: %s' % exc, xbmc.LOGWARNING)
+        items = []
+        for key, kind, icon, name, desc, _where_ in self.groups[at][1]:
+            li = xbmcgui.ListItem(label=self._said(name), label2=self.tr(desc))
+            li.setArt({'icon': self._icon(icon)})
+            li.setProperties({'key': key, 'kind': kind})
+            self._say(li, name, desc)
+            items.append(li)
         with self._lock:
             self.items = items
             self._painted_values = {}
@@ -893,6 +1055,12 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             control.addItems(items)
         except Exception:
             pass
+
+    def _say(self, li, name, desc):
+        """The panel's words, in lines of our own (Kodi cut the first word of an Arabic line it broke)."""
+        from ..discover_feed import lines
+        li.setProperty('name', lines(self.tr(name), 27, 2))
+        li.setProperty('about', lines(self.tr(desc), 33, 4))
 
     def _paint(self, only_values=False):
         with self._lock:
@@ -909,48 +1077,40 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             previous = self._painted_values.get(key)
             if previous == (li, value, switch):
                 continue
-            li.setProperty('value', value)
+            li.setProperty('value', '' if switch else self._said(value))
             li.setProperty('switch', switch)
-            # v5.10.604: a long name alone on its row (a switch, or no value) takes two lines; Kodi
-            # cannot wrap a list's label, so the window draws a text box for the rows marked here
-            li.setProperty('two', '1' if (switch or not value) and len(li.getLabel()) > self._name_room() else '')
             self._painted_values[key] = (li, value, switch)
             try:
                 self._describe(li, key, value, switch)
             except Exception as exc:
                 xbmc.log('[DexHub] control panel %s: %s' % (key, type(exc).__name__), xbmc.LOGWARNING)
 
-    def _name_room(self):
-        """Characters a row's name has on one line beside a switch (the same at every interface
-        size: the larger ones are the same window zoomed)."""
-        return 23
-
     def _describe(self, li, key, value, switch):
-        """v5.10.598: the panel beside the options (as Nuvio Legacy's settings): what the option is
-        set to now, its choices with the one in use lit, and its default when it was changed."""
+        """v5.10.598: the panel beside the options (v5.10.694: each choice on a line of its own, the one in
+        use marked), and the default when it was changed."""
+        from ..discover_feed import short
         tr = self.tr
-        on, off = tr('شغّال'), tr('مطفي')
-        now = (on if switch == 'on' else off) if switch in ('on', 'off') else (value or '')
-        li.setProperty('now', now)
-        labels, default = [], ''
-        if switch in ('on', 'off'):
-            labels = [on, off]
-            if key in TOGGLES:
-                default = on if str(TOGGLES[key][1]).lower() == 'true' else off
-        elif key in PICKS:
-            labels = [tr(label) for _v, label in PICKS[key][1]]
-            default = labels[0] if labels else ''
-        elif key in SKIN_PICKS:
-            labels = [tr(label) for _v, label in SKIN_PICKS[key][1]]
-        if len(labels) > 1 and len(labels) <= 9:
-            li.setProperty('opts', u'   \u2022   '.join(
-                (u'[COLOR FFFFFFFF][B]%s[/B][/COLOR]' % x) if x == now else x for x in labels))
+        if switch:
+            labels, now = [tr('شغال'), tr('مطفأ')], tr('شغال') if switch == 'on' else tr('مطفأ')
         else:
-            li.setProperty('opts', '')
-        changed = bool(default) and now in labels and now != default
-        li.setProperty('changed', '1' if changed else '')
-        li.setProperty('preview', self._preview(key))
-        li.setProperty('default', (tr('الافتراضي: %s') % default) if changed else '')
+            labels, now = [tr(label) for _v, label in in_order((PICKS.get(key) or SKIN_PICKS.get(key) or ('', ()))[1])], value or ''
+            if key == 'trailers':
+                labels = [tr(label) for _s, label in TRAILER_STEPS] + [tr('متوقفة')]
+        if not labels and now:
+            labels = [now]
+        at = labels.index(now) if now in labels else -1
+        first = max(0, min(at - 4, len(labels) - 8))        # eight are seen: those round the one in use
+        said = {'head': (tr('الاختيارات') if len(labels) > 1 else tr('الحالي')) if labels else tr('اضغط OK للفتح')}
+        for n in range(1, 9):
+            place = first + n - 1
+            said['o%d' % n] = short(labels[place], 32) if place < len(labels) else ''
+            said['o%d.on' % n] = '1' if place == at else ''
+        default = self._default(key)
+        changed = default is not None and not self._is_default(key)
+        said['changed'] = '1' if changed else ''
+        said['default'] = self._said(tr('الافتراضي: %s') % default[1]) if changed else ''
+        said['preview'] = self._preview(key)
+        li.setProperties(said)
 
     def _preview(self, key):
         """v5.10.657: a picture of what the option is set to now, for the panel (the
@@ -974,7 +1134,7 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         """v5.10.545: rows whose value Left/Right change in place (OK still opens
         every choice). The Home's layout and the bar's place rebuild the Home, so
         they stay on OK."""
-        if key in NO_CYCLE or key == MORE:
+        if key in NO_CYCLE:
             return False
         if kind == 'toggle':
             return key in TOGGLES or key in SKIN_TOGGLES
@@ -1023,7 +1183,7 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         except Exception:
             pass
         if aid in A_BACK:
-            if focus == ENTRIES:
+            if focus in (ENTRIES, TABS):
                 # v5.10.545: Back leaves the options for the sections first
                 self.setFocusId(SECTIONS)
                 return
@@ -1036,6 +1196,13 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             except Exception:
                 import traceback
                 xbmc.log('[DexHub] control centre reset:\n%s' % traceback.format_exc(), xbmc.LOGWARNING)
+            return
+        if focus == TABS:
+            at = self.getControl(TABS).getSelectedPosition()
+            if aid in (1, 2) and at == self.tab == 0 and aid == (2 if self.rtl else 1):
+                self.setFocusId(SECTIONS)
+            elif 0 <= at != self.tab:
+                self._show_tab(at)
             return
         if aid in (1, 2) and focus == ENTRIES:       # left, right
             # v5.10.657: Left / Right only move (a value changed by itself when the
@@ -1055,8 +1222,13 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             if self.sections and self.section == 0 and self.sections[0][0] == SEARCH:
                 self._ask_search()
                 return
+            if self.sections and self.sections[self.section][0] == MORE:
+                self._switch_mode()
+                return
             self.setFocusId(ENTRIES)
             return
+        if control_id == TABS:
+            self.setFocusId(ENTRIES)
         if control_id != ENTRIES:
             return
         try:
@@ -1104,7 +1276,8 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         trip through the Home and no centre built again. A route that opens
         a page makes the centre step aside ('opened:' + key: the Menu comes
         back after the page, as before)."""
-        route = ROUTES.get(key)
+        # v5.10.694: and those the Menu opens itself (the centre went away for a list over the Home)
+        route = ROUTES.get(key) or ('skin_menu&key=' + key if key in OVER_ENTRIES else '')
         if not route or key in PAGE_ENTRIES:
             return False
         base = xbmcgui.getCurrentWindowId()
@@ -1230,9 +1403,9 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         its own, and leaves out those it does not use), the cursor kept."""
         try:
             sid = self.sections[self.section][0]
-            focused = self.getControl(ENTRIES).getSelectedPosition()
+            focused, tab = self.getControl(ENTRIES).getSelectedPosition(), self.tab
         except Exception:
-            sid, focused = '', 0
+            sid, focused, tab = '', 0, 0
         self.sections = sections(basic=not self.advanced)
         if not self._fill_sections():
             return
@@ -1243,6 +1416,8 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         except Exception:
             pass
         self._show_section(index)
+        if tab:
+            self._show_tab(tab)
         try:
             self.getControl(ENTRIES).selectItem(min(focused, len(self.items) - 1))
         except Exception:
@@ -1290,6 +1465,7 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
             return True
         setting, options = PICKS[key]
         current = (self.snap.get(setting) or options[0][0]).lower()
+        options = in_order(options)
         preselect = next((i for i, (value, _label) in enumerate(options) if value.lower() == current), 0)
         title = next((e[3] for s in self.sections for e in s[4] if e[0] == key), '')
         if key == 'home_layout_mode':
@@ -1321,9 +1497,6 @@ class ControlCentre(xbmcgui.WindowXMLDialog):
         return True
 
     def _toggle(self, key):
-        if key == MORE:
-            self._switch_mode()
-            return False
         if key in SKIN_TOGGLES:
             string, on_value, _default = SKIN_TOGGLES[key]
             if _default:
@@ -1505,7 +1678,7 @@ def open_centre(tr=None, media=''):
         backdrop = _re.sub(r'(image\.tmdb\.org/t/p/)[a-z0-9]+/', r'\1w300/', backdrop)
         global _LAST_BACKDROP
         _LAST_BACKDROP = backdrop or _LAST_BACKDROP
-        window = ControlCentre(ui_size.xml('dexhub_control.xml'), path, 'Default', '1080i', tr=tr, media=media,
+        window = ControlCentre(ui_size.one_size('dexhub_centre.xml'), path, 'Default', '1080i', tr=tr, media=media,
                                backdrop=_LAST_BACKDROP,
                                version=addon.getAddonInfo('version'),
                                menu_dir=os.path.join(path, 'resources', 'media', 'menu'))

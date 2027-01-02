@@ -14,6 +14,9 @@ import weakref
 import xbmc
 
 
+_LATIN_FIRST = re.compile('[^A-Za-z\u0600-\u06ff\u200f]*[A-Za-z].*[\u0600-\u06ff]', re.S)
+
+
 def mirrored(xml_name):
     """A mirrored window's file: dexhub_my_rtl.xml, or dexhub_my_rtl_hz.xml in Horizon."""
     return '_rtl' in os.path.basename(xml_name or '')
@@ -254,6 +257,13 @@ class RtlWindow(object):
         if cid not in self._rtl_rows_of:
             self._rtl_rows_of[cid] = RowProxy(control, cid, self._rtl_places[cid])
         return self._rtl_rows_of[cid]
+
+    def setProperty(self, name, value):
+        """v5.10.694: an Arabic line that a Latin word opens ("OK يفتح القسم") was laid out from the left, its
+        first word at the end: it says its direction itself."""
+        if self.rtl_on and isinstance(value, str) and _LATIN_FIRST.match(value):
+            value = '[CR]'.join('\u200f' + line if _LATIN_FIRST.match(line) else line for line in value.split('[CR]'))
+        super(RtlWindow, self).setProperty(name, value)
 
     def setFocus(self, control):
         super(RtlWindow, self).setFocus(control.control if isinstance(control, ControlProxy) else control)

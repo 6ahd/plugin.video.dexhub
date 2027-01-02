@@ -11,6 +11,13 @@ if lib_path not in sys.path:
 from resources.lib.thread_registry import install as _no_dangling
 _no_dangling()
 
+# v5.10.694: Arabic lines opened by a Latin name, from the right in Kodi's dialogs (dialog_direction.py)
+try:
+    from resources.lib.dialog_direction import install as _aright
+    _aright()
+except Exception:
+    pass
+
 # v5.10.408: the screensaver's entry is this file too (xbmc.ui.screensaver,
 # library default.py). Kodi 22 beta1 ran screensaver.py for the add-on's
 # plugin:// calls, every widget and row of the Home, and the call then hung

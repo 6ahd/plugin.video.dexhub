@@ -117,10 +117,27 @@ def organize(categories, arabic):
   result.append((category,groups[key]))
  return result,contexts
 
+PLAIN_KEYS=('format_show','format_style')
 VALUE_LABELS={
  'above_info':('فوق بيانات العمل','Above title details'),'artwork':('ألوان العمل','Title artwork'),'auto':('تلقائي','Automatic'),'background':('خلفية الصفحة','Page background'),'black':('أسود','Black'),'blue':('أزرق','Blue'),'both':('أعلى وأسفل','Top and bottom'),'bottom':('أسفل','Bottom'),'bottom_left':('أسفل اليسار','Bottom left'),'bottom_right':('أسفل اليمين','Bottom right'),'card':('داخل البطاقة','Inside the card'),'cinema':('سينمائي بملء الشاشة','Fullscreen cinema'),'cinematic':('سينمائي','Cinematic'),'circle':('دائرة','Circle'),'classic':('كلاسيكي','Classic'),'clean':('نظيف','Clean'),'compact':('مختصر','Compact'),'custom':('مخصص','Custom'),'cyan':('سماوي','Cyan'),'dark':('داكن','Dark'),'dexhub':('بحث Dex Hub','Dex Hub search'),'dot':('نقطة','Dot'),'first':('لغتي الأولى','My first language'),'forest':('أخضر غامق','Forest green'),'full':('عرض كامل','Full layout'),'fullscreen':('خلفية كاملة','Full background'),'glass':('زجاجي','Glass'),'glow':('توهّج','Glow'),'gold':('ذهبي','Gold'),'green':('أخضر','Green'),'icons':('أيقونات','Icons'),'info':('تحت بيانات العمل','Below title details'),'large':('كبير','Large'),'legacy':('التخطيط الكلاسيكي','Legacy layout'),'lift':('ارتفاع','Lift'),'light':('خفيف','Light'),'line':('خط','Line'),'logo':('شعار العمل','Title logo'),'merged':('قائمة موحّدة','Combined list'),'mine':('لغاتي','My languages'),'minimal':('بسيط','Minimal'),'native':('من مصدر المكتبة','Library source'),'navy':('كحلي','Navy'),'none':('بدون','None'),'normal':('متوسط','Medium'),'off':('بدون','None'),'ok':('عند التأكيد','On confirmation'),'orange':('برتقالي','Orange'),'original':('الحجم الأصلي','Original size'),'outline':('إطار','Outline'),'pills':('كبسولات نصية','Text pills'),'pink':('وردي','Pink'),'plum':('بنفسجي غامق','Plum'),'pop':('نبضة','Pop'),'red':('أحمر','Red'),'ring':('حلقة','Ring'),'title':('مع العنوان','With the title'),'seekbar':('فوق شريط التقدم','Above the seek bar'),'separate':('قوائم منفصلة','Separate lists'),'shelf':('رف بطاقات','Card shelf'),'dexhub_tv':('مثل تطبيق Dex Hub TV','Like the Dex Hub TV app'),'short':('مختصر','Compact'),'side':('قائمة جانبية','Sidebar'),'slate':('رمادي مزرق','Slate'),'small':('صغير','Small'),'soft':('هادئ','Soft'),'solid':('واضح','Solid'),'spotlight_posters':('سبوت لايت وبوسترات','Spotlight and posters'),'square':('مربع','Square'),'start':('عند بدء التشغيل','At playback start'),'strong':('قوي','Strong'),'text':('نص','Text'),'theme':('لون الثيم','Theme colour'),'top':('أعلى','Top'),'top_center':('أعلى الوسط','Top centre'),'top_left':('أعلى اليسار','Top left'),'clock':('تحت الساعة','Under the clock'),'top_right':('أعلى اليمين','Top right'),'two_rows':('صفّان','Two rows'),'violet':('بنفسجي','Violet'),'warm':('دافئ','Warm'),'white':('أبيض','White'),'wide':('عريض','Wide'),'wine':('عنابي','Wine'),'zoom':('تكبير','Zoom'),
  'stage':('خلف الصفحة ثم ملء الشاشة','Behind the page, then fullscreen'),'nuvio':('Nuvio','Nuvio'),'appletv':('Apple TV','Apple TV'),'netflix':('Netflix','Netflix'),'infuse':('Infuse','Infuse'),'plex':('Plex','Plex'),'disney':('Disney+','Disney+'),
 }
+
+def centre_label(key,value,arabic):
+ """v5.10.694: the name the settings centre (and the player's look page) gives this choice: these pages showed
+ the stored word itself ("above", "tvos", "dhtv")."""
+ try:
+  from . import osd_look
+  name=osd_look.label(key,value,lambda ar,en:ar if arabic else en)
+  if name!=value:return name
+  from .homeui import control
+  from .i18n import tr
+  for setting,choices in control.PICKS.values():
+   if setting==key:
+    for choice,name in choices or ():
+     if choice==value:return name if arabic else tr(name)
+ except Exception:pass
+ return ''
 
 def value_label(key,value,arabic):
  if value in ('true','false'):return ('مفعّل' if value=='true' else 'مطفأ') if arabic else ('On' if value=='true' else 'Off')
@@ -132,6 +149,10 @@ def value_label(key,value,arabic):
  if key in ('format_show','format_style'):
   from .player_controls import FORMAT_VALUES
   return FORMAT_VALUES[key].get(value,(value,value))[0 if arabic else 1]
+ if key=='dual_sub_position' and value=='above':return 'فوق الأولى' if arabic else 'Above the first'
+ if not key or key not in PLAIN_KEYS:
+  name=centre_label(key,value,arabic)
+  if name:return name
  if value in VALUE_LABELS:return VALUE_LABELS[value][0 if arabic else 1]
  if value.replace('.','',1).isdigit() or value.endswith('p'):return value
  return value

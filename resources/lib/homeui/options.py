@@ -4,7 +4,7 @@
 A centred panel in the Home's design (idea from the Nuvio Hub community
 build) in place of Kodi's context menu and select dialogs: the options of a
 title, of a row, the Home menu, the trailer speed. The skin draws it from
-dexhub_options.xml: list 100 holds the options (label, optional hint on the
+dexhub_sheet.xml (v5.10.694, tools/settings/sheet_xml.py; 'menu': dexhub_cards.xml): list 100 holds the options (label, optional hint on the
 right), window properties do.title and do.subtitle the heading.
 
 choose() returns the chosen index or -1, like Dialog().contextmenu(); if the
@@ -32,13 +32,28 @@ class OptionsDialog(RtlWindow, xbmcgui.WindowXMLDialog):
         self.subtitle = kwargs.get('subtitle') or ''
         self.options = list(kwargs.get('options') or [])
         self.preselect = int(kwargs.get('preselect', -1))
+        self.layout = kwargs.get('layout') or ''
         self.choice = -1
 
     def onInit(self):
-        self.setProperty('do.title', self.heading)
-        self.setProperty('do.subtitle', self.subtitle)
+        from ..discover_feed import short, toward
+        # a panel as tall as its choices, in the middle of the screen (the gallery and the modes have pages of their own)
+        fits = {'menu': (100, 8), 'lines': (92, 8), 'list': (76, 10)}.get(self.layout)
+        if fits:
+            self.setProperty('do.title', toward(self.heading))
+            self.setProperty('do.subtitle', short(self.subtitle, 72 if self.layout == 'list' else 80))
+            try:
+                tall = 156 + fits[0] * min(len(self.options), fits[1])
+                self.getControl(10).setPosition(self.getControl(10).getX(), (1080 - tall) // 2)
+                for cid in (11, 12):
+                    self.getControl(cid).setHeight(tall)
+            except Exception as exc:
+                xbmc.log('[DexHub] options panel: %s' % exc, xbmc.LOGWARNING)
+        else:
+            self.setProperty('do.title', self.heading)
+            self.setProperty('do.subtitle', self.subtitle)
         items = []
-        for option in self.options:
+        for at, option in enumerate(self.options):
             icon = desc = ''
             if isinstance(option, (list, tuple)):
                 label = option[0] if option else ''
@@ -48,9 +63,24 @@ class OptionsDialog(RtlWindow, xbmcgui.WindowXMLDialog):
                 desc = option[3] if len(option) > 3 else ''
             else:
                 label, hint = option, ''
+            switch = ''
+            if self.layout == 'menu':
+                # on and off as a switch, and no line that only says it opens
+                switch = {'مفعّل': 'on', 'On': 'on', 'مطفأ': 'off', 'Off': 'off'}.get(str(desc), '')
+                desc = '' if switch or desc in ('فتح', 'Open') else desc
+            if self.layout == 'gallery':
+                label, desc = short(label, 34), toward(str(desc or ''))
+            if fits:
+                label, hint, desc = toward(str(label or '')), toward(str(hint or '')), toward(str(desc or ''))
             li = xbmcgui.ListItem(label=str(label or ''))
+            if switch:
+                li.setProperty('switch', switch)
+            if fits and at == self.preselect:
+                li.setProperty('sel', '1')
             if hint:
                 li.setProperty('hint', str(hint))
+                if self.layout == 'list' and len(str(label)) > 30 and len(str(hint)) < 14:
+                    li.setProperty('long', '1')
             if icon:
                 li.setArt({'icon': icon})
                 # v5.10.147: a service's own logo keeps its colours (the
@@ -103,13 +133,15 @@ def choose(title, options, preselect=-1, subtitle='', layout='list'):
     try:
         path = xbmcaddon.Addon(ADDON_ID).getAddonInfo('path')
         from . import ui_size
-        name = {'menu': 'dexhub_menu.xml', 'gallery': 'dexhub_gallery.xml'}.get(layout, 'dexhub_options.xml')
+        if layout == 'list' and any(len(str(o[1] or '')) > 26 for o in options if isinstance(o, (list, tuple)) and len(o) > 1):
+            layout = 'lines'              # a sentence beside a name has no room: it goes under it
+        name = {'menu': 'dexhub_cards.xml', 'lines': 'dexhub_lines.xml', 'gallery': 'dexhub_gallery.xml'}.get(layout, 'dexhub_sheet.xml')
         if layout == 'modes':
             # v5.10.676: the Home modes, one size, the same in both directions
             window = ui_size.one_size('dexhub_modes.xml')
         else:
-            window = ui_size.xml(name)
-        dialog = OptionsDialog(window, path, 'Default', '1080i', title=title,
+            window = ui_size.xml(name) if layout == 'gallery' else ui_size.one_size(name)
+        dialog = OptionsDialog(window, path, 'Default', '1080i', title=title, layout=layout,
                                subtitle=subtitle, options=options, preselect=preselect)
         dialog.doModal()
         choice = dialog.choice
